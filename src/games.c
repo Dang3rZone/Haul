@@ -15,6 +15,7 @@
 
 #define PARAM_MAX (256 * 1024)
 #define ICON_MAX (4 * 1024 * 1024)
+#define VERSION_MAX 32
 #define SFO_MAX (64 * 1024)
 #define PKG_MAGIC 0x7f434e54u /* "\x7fCNT" */
 #define PKG_HEADER 0xa0
@@ -114,7 +115,7 @@ json_string(const char *from, const char *key, char *out, size_t out_size) {
 
 /* Reads titleId and the default language's titleName from sce_sys/param.json. */
 static int
-read_param_file(const char *path, char *title_id, char *name) {
+read_param_file(const char *path, char *title_id, char *name, char *version) {
   char lang[32];
   const char *lang_at = NULL;
   char *json;
@@ -122,6 +123,7 @@ read_param_file(const char *path, char *title_id, char *name) {
   if(!(json = read_file(path, PARAM_MAX))) return -1;
   title_id[0] = name[0] = 0;
   json_string(json, "titleId", title_id, 16);
+  if(version && !json_string(json, "contentVersion", version, VERSION_MAX)) version[0] = 0;
   if(json_string(json, "defaultLanguage", lang, sizeof(lang))) {
     char key[40];
     snprintf(key, sizeof(key), "\"%s\"", lang);
@@ -160,7 +162,7 @@ sfo_copy(char *out, size_t out_size, const unsigned char *from, size_t len) {
 /* Reads TITLE_ID and TITLE from PS4 param.sfo data: a 20 byte header, 16 byte index entries, then a
  * key table and a data table, all little-endian. Every offset is checked against the length. */
 static int
-parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name) {
+parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char *version) {
   unsigned keys, data, count;
 
   if(len < 20 || memcmp(buf, "\0PSF", 4)) return -1;
@@ -168,6 +170,7 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name) {
   data = le(buf + 12, 4);
   count = le(buf + 16, 4);
   title_id[0] = name[0] = 0;
+  if(version) version[0] = 0;
   for(unsigned i = 0; i < count && 20 + 16 * (size_t)i + 16 <= len; i++) {
     const unsigned char *entry = buf + 20 + 16 * i;
     size_t key = keys + le(entry, 2), value = data + le(entry + 12, 4), size = le(entry + 4, 4);
@@ -175,6 +178,7 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name) {
     if(key >= len || value >= len || size > len - value) continue;
     if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
     else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, NAME_MAX_BYTES, buf + value, size);
+    else if(version && !strncmp((const char *)buf + key, "APP_VER", len - key)) sfo_copy(version, VERSION_MAX, buf + value, size);
   }
   return 0;
 }
@@ -193,7 +197,7 @@ read_at(FILE *f, unsigned long offset, size_t max, size_t *len) {
 }
 
 static int
-read_sfo(const char *path, char *title_id, char *name) {
+read_sfo(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
   unsigned char *buf;
   size_t len;
@@ -203,7 +207,7 @@ read_sfo(const char *path, char *title_id, char *name) {
   buf = read_at(f, 0, SFO_MAX, &len);
   fclose(f);
   if(!buf) return -1;
-  err = parse_sfo(buf, len, title_id, name);
+  err = parse_sfo(buf, len, title_id, name, version);
   free(buf);
   return err;
 }
@@ -218,7 +222,7 @@ be32(const unsigned char *p) {
  * so the name is read from the first few KB without touching the rest of the file. Same layout as
  * pkg_info.c in owendswang/ps5-web-file-manager. */
 static int
-read_pkg(const char *path, char *title_id, char *name) {
+read_pkg(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
   unsigned char header[PKG_HEADER];
   unsigned char *table = NULL, *sfo = NULL;
@@ -237,7 +241,7 @@ read_pkg(const char *path, char *title_id, char *name) {
     unsigned size = be32(entry + 0x14);
 
     if(be32(entry) != 0x1000 || (be32(entry + 0x08) & 0x80000000u) || !size || size > SFO_MAX) continue;
-    if((sfo = read_at(f, be32(entry + 0x10), size, &len))) err = parse_sfo(sfo, len, title_id, name);
+    if((sfo = read_at(f, be32(entry + 0x10), size, &len))) err = parse_sfo(sfo, len, title_id, name, version);
     break;
   }
 done:
@@ -253,9 +257,9 @@ read_param(const char *dir, char *title_id, char *name) {
   char path[PATH_MAX];
 
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
-  if(!read_param_file(path, title_id, name)) return 0;
+  if(!read_param_file(path, title_id, name, NULL)) return 0;
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.sfo", dir) >= (int)sizeof(path)) return -1;
-  return read_sfo(path, title_id, name);
+  return read_sfo(path, title_id, name, NULL);
 }
 
 /* Finds a PS4/PS5 title ID such as PPSA01234 or CUSA01234 in a file name. */
@@ -276,7 +280,7 @@ games_title_id(const char *name, char *out) {
 
 static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
-            const char *title_id, const char *path, int icon, const struct stat *st) {
+            const char *title_id, const char *path, int icon, const struct stat *st, const char *version) {
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
   strbuf_append(body, ",\"titleId\":");
@@ -285,8 +289,12 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   strbuf_append(body, ",\"path\":");
   strbuf_append_json_string(body, path);
   strbuf_appendf(body, ",\"icon\":%s,\"size\":", icon ? "true" : "false");
-  if(st) strbuf_appendf(body, "%llu}", (unsigned long long)st->st_size);
-  else strbuf_append(body, "null}");
+  if(st) strbuf_appendf(body, "%llu", (unsigned long long)st->st_size);
+  else strbuf_append(body, "null");
+  strbuf_append(body, ",\"version\":");
+  if(version && version[0]) strbuf_append_json_string(body, version);
+  else strbuf_append(body, "null");
+  strbuf_append(body, "}");
   *sep = ",";
 }
 
@@ -312,13 +320,82 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
       if(read_param(path, title_id, name)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
-                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL);
+                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, NULL);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
       if(!kind) continue;
       games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st);
+      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, NULL);
     }
+  }
+  closedir(dir);
+}
+
+/* Web shortcuts such as Haul's own Media tab tile are installed apps too, but not games. */
+static int
+is_media_app(const char *param_json) {
+  char *json = read_file(param_json, PARAM_MAX);
+  const char *p;
+  int media = 0;
+
+  if(!json) return 0;
+  if((p = strstr(json, "\"applicationCategoryType\""))) {
+    p += strlen("\"applicationCategoryType\"");
+    while(isspace((unsigned char)*p) || *p == ':') p++;
+    media = strtol(p, NULL, 10) == 65536;
+  }
+  free(json);
+  return media;
+}
+
+/* The console's metadata for an installed title: <appmeta>/<id>/param.json (PS5) or param.sfo (PS4),
+ * from the drive's own appmeta first, then internal storage's. Copies the folder it was found in. */
+static int
+read_appmeta(const char *const *metas, const char *id, char *title_id, char *name, char *version, char *found) {
+  for(int i = 0; i < 2 && metas[i]; i++) {
+    char param[PATH_MAX];
+
+    if(snprintf(param, sizeof(param), "%s/%s/param.json", metas[i], id) < (int)sizeof(param) &&
+       !read_param_file(param, title_id, name, version) && name[0]) {
+      if(is_media_app(param)) return -1;
+    } else if(snprintf(param, sizeof(param), "%s/%s/param.sfo", metas[i], id) >= (int)sizeof(param) ||
+              read_sfo(param, title_id, name, version) || !name[0]) {
+      continue;
+    }
+    return snprintf(found, PATH_MAX, "%s/%s", metas[i], id) < PATH_MAX ? 0 : -1;
+  }
+  return -1;
+}
+
+/* Games installed through the console (store games and FPKGs) live in <drive>/user/app/<title ID>. They're
+ * listed so everything is in one place, but never moved: the console's own database points at them. */
+static void
+scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta) {
+  const char *metas[2] = {drive->appmeta, strcmp(drive->appmeta, internal_meta) ? internal_meta : NULL};
+  DIR *dir = opendir(drive->apps);
+  struct dirent *e;
+
+  if(!dir) return;
+  while((e = readdir(dir))) {
+    char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
+    char id[16], title_id[16], name[NAME_MAX_BYTES], version[VERSION_MAX];
+    struct stat st;
+
+    games_title_id(e->d_name, id);
+    if(strcmp(id, e->d_name)) continue;
+    if(snprintf(path, sizeof(path), "%s/%s", drive->apps, e->d_name) >= (int)sizeof(path) ||
+       lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
+    meta[0] = 0;
+    if(read_appmeta(metas, id, title_id, name, version, meta)) {
+      /* Installed PS4 games: the metadata is inside app.pkg. */
+      char pkg[PATH_MAX];
+      if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) || read_pkg(pkg, title_id, name, version) ||
+         !name[0]) continue;
+      if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
+    }
+    append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
+                snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode),
+                NULL, version);
   }
   closedir(dir);
 }
@@ -327,9 +404,9 @@ int
 games_title_name(const char *param, char *name) {
   char title_id[16];
   size_t len = strlen(param);
-  int err = len > 4 && !strcmp(param + len - 4, ".sfo")   ? read_sfo(param, title_id, name)
-            : len > 4 && !strcmp(param + len - 4, ".pkg") ? read_pkg(param, title_id, name)
-                                                          : read_param_file(param, title_id, name);
+  int err = len > 4 && !strcmp(param + len - 4, ".sfo")   ? read_sfo(param, title_id, name, NULL)
+            : len > 4 && !strcmp(param + len - 4, ".pkg") ? read_pkg(param, title_id, name, NULL)
+                                                          : read_param_file(param, title_id, name, NULL);
   return err || !name[0] ? -1 : 0;
 }
 
@@ -359,6 +436,7 @@ api_games(struct MHD_Connection *conn) {
   strbuf_append(&body, "{\"games\":[");
   for(size_t i = 0; i < count; i++) {
     for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, drives[i].id, drives[i].roots[r]);
+    scan_installed(&body, &sep, &drives[i], drives[0].appmeta);
   }
   strbuf_append(&body, "]}");
   free(drives);
@@ -403,7 +481,8 @@ item_arg(struct MHD_Connection *conn, enum MHD_Result *error) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
 
   if(!path || !path[0]) *error = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path");
-  else if(strlen(path) >= PATH_MAX || drives_locate(path, 1, NULL, 0)) *error = http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  else if(strlen(path) >= PATH_MAX || (drives_locate(path, 1, NULL, 0) && drives_app_item(path, NULL)))
+    *error = http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   else return path;
   return NULL;
 }
@@ -438,7 +517,18 @@ api_icon(struct MHD_Connection *conn) {
   if(!arg) return error;
   if(snprintf(path, sizeof(path), "%s/sce_sys/icon0.png", arg) >= (int)sizeof(path) ||
      (fd = open(path, O_RDONLY)) < 0) {
-    return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+    /* Installed games keep their icon in the console's appmeta folder instead. */
+    char appmeta[PATH_MAX];
+    const char *id = strrchr(arg, '/') + 1;
+
+    if(drives_app_item(arg, appmeta)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+    if(snprintf(path, sizeof(path), "%s/%s/icon0.png", appmeta, id) >= (int)sizeof(path) ||
+       (fd = open(path, O_RDONLY)) < 0) {
+      if(snprintf(path, sizeof(path), "%s/user/appmeta/%s/icon0.png", drives_root_prefix(), id) >= (int)sizeof(path) ||
+         (fd = open(path, O_RDONLY)) < 0) {
+        return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+      }
+    }
   }
   /* Read into memory: sending straight from the file (sendfile) cut icons short on the console. */
   if(fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > ICON_MAX || !(data = malloc(st.st_size + 1))) {

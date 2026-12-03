@@ -9,12 +9,14 @@ export type Drive = {
 
 export type Game = {
   drive: string;
-  kind: "folder" | "image" | "payload";
+  kind: "folder" | "image" | "payload" | "installed";
   name: string;
   titleId: string | null;
   path: string;
   icon: boolean;
   size: number | null;
+  /** Installed games only: contentVersion (PS5) or APP_VER (PS4). */
+  version?: string | null;
 };
 
 export type FileEntry = { name: string; folder: boolean; link: boolean; size: number | null; mtime: number; title: string | null };

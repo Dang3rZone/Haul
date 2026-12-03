@@ -78,7 +78,11 @@ drives_mounted(drive_t *out) {
     if(i == 0) {
       snprintf(d->roots[0], sizeof(d->roots[0]), "%s/data", prefix);
       snprintf(d->roots[1], sizeof(d->roots[1]), "%s/data/homebrew", prefix);
+      snprintf(d->apps, sizeof(d->apps), "%s/user/app", prefix);
+      snprintf(d->appmeta, sizeof(d->appmeta), "%s/user/appmeta", prefix);
     } else {
+      if(snprintf(d->apps, sizeof(d->apps), "%s/user/app", d->path) >= (int)sizeof(d->apps) ||
+         snprintf(d->appmeta, sizeof(d->appmeta), "%s/user/appmeta", d->path) >= (int)sizeof(d->appmeta)) continue;
       snprintf(d->roots[0], sizeof(d->roots[0]), "%s", d->path);
       if(snprintf(d->roots[1], sizeof(d->roots[1]), "%s/homebrew", d->path) >= (int)sizeof(d->roots[1])) continue;
     }
@@ -109,6 +113,25 @@ drives_locate(const char *path, int item, char *drive_id, size_t size) {
       found = 0;
       if(drive_id) snprintf(drive_id, size, "%s", drives[i].id);
     }
+  }
+  free(drives);
+  return found;
+}
+
+int
+drives_app_item(const char *path, char *appmeta) {
+  const char *name = strrchr(path, '/');
+  drive_t *drives;
+  size_t count;
+  int found = -1;
+
+  if(!name || !name[1] || !strcmp(name, "/.") || !strcmp(name, "/..")) return -1;
+  if(!(drives = malloc(sizeof(drive_t) * DRIVES_MAX))) return -1;
+  count = drives_mounted(drives);
+  for(size_t i = 0; i < count && found; i++) {
+    if(strlen(drives[i].apps) != (size_t)(name - path) || strncmp(drives[i].apps, path, name - path)) continue;
+    found = 0;
+    if(appmeta) snprintf(appmeta, PATH_MAX, "%s", drives[i].appmeta);
   }
   free(drives);
   return found;

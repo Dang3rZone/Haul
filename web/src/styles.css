@@ -454,6 +454,18 @@ svg {
   color: var(--ok);
 }
 
+.kind-installed {
+  color: var(--steel);
+}
+
+.game.installed .info {
+  padding-bottom: 14px;
+}
+
+.version {
+  color: var(--muted);
+}
+
 .info {
   display: grid;
   grid-gap: 3px;
