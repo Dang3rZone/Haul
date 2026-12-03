@@ -28,3 +28,29 @@ export function sfo(fields: Record<string, string>): Buffer {
   });
   return Buffer.concat([header, ...index, keys, ...values.map(pad)]);
 }
+
+/** Builds the start of a PS4 package: a big-endian header, a table of 32 byte entries, then the data.
+ * An encrypted param.sfo entry comes first, so readers must skip it and use the plain one. */
+export function pkg(paramSfo: Buffer): Buffer {
+  const tableOffset = 0x100;
+  const entries = [
+    { id: 0x0001, flags: 0, data: Buffer.from("head") },
+    { id: 0x1000, flags: 0x80000000, data: Buffer.alloc(32, 0xee) },
+    { id: 0x1000, flags: 0, data: paramSfo },
+  ];
+  let offset = tableOffset + entries.length * 32;
+  const table = entries.map(({ id, flags, data }) => {
+    const entry = Buffer.alloc(32);
+    entry.writeUInt32BE(id, 0x00);
+    entry.writeUInt32BE(flags, 0x08);
+    entry.writeUInt32BE(offset, 0x10);
+    entry.writeUInt32BE(data.length, 0x14);
+    offset += data.length;
+    return entry;
+  });
+  const header = Buffer.alloc(tableOffset);
+  header.writeUInt32BE(0x7f434e54, 0x00);
+  header.writeUInt32BE(entries.length, 0x10);
+  header.writeUInt32BE(tableOffset, 0x18);
+  return Buffer.concat([header, ...table, ...entries.map((e) => e.data)]);
+}

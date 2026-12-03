@@ -54,6 +54,8 @@ find_title(const char *path, const char *name, char *title) {
                   : snprintf(param, sizeof(param), "%s/user/appmeta/%s/%s", drives_root_prefix(), id, file);
     if(n < (int)sizeof(param) && !games_title_name(param, title)) return;
   }
+  /* Installed PS4 games: only an app.pkg, with param.sfo inside. */
+  if(snprintf(param, sizeof(param), "%s/app.pkg", path) < (int)sizeof(param) && !games_title_name(param, title)) return;
   title[0] = 0;
 }
 

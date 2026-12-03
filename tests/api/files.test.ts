@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
-import { sfo } from "./sfo";
+import { pkg, sfo } from "./sfo";
 
 let server: Server;
 let root: string;
@@ -25,6 +25,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-files-"));
   file("user/app/PPSA01111/app.pkg", Buffer.alloc(300));
   file("user/app/CUSA03333/app.pkg", "");
+  file("user/app/CUSA00694/app.pkg", pkg(sfo({ TITLE: "Journey", TITLE_ID: "CUSA00694" })));
+  file("user/app/CUSA00666/app.pkg", Buffer.concat([pkg(sfo({ TITLE: "Never shown" })).subarray(0, 0x20), Buffer.alloc(8, 0xff)]));
   file("user/appmeta/CUSA03333/param.sfo", sfo({ TITLE: "Gran Turismo Sport", TITLE_ID: "CUSA03333" }));
   file("user/app/PPSA02222/sce_sys/param.json", title("PPSA02222", "Own Name"));
   file("user/app/PPSA03333-app0/eboot.bin", "");
@@ -59,6 +61,8 @@ test("lists the console root when no path is given", async () => {
 test("lists folders first, then files, with sizes, dates and game names on title ID folders", async () => {
   const { body } = await list(join(root, "user/app"));
   expect(body.entries).toEqual([
+    { name: "CUSA00666", folder: true, link: false, size: null, mtime: expect.any(Number), title: null },
+    { name: "CUSA00694", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Journey" },
     { name: "CUSA03333", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Gran Turismo Sport" },
     { name: "PPSA01111", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Leftover Game" },
     { name: "PPSA02222", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Own Name" },
