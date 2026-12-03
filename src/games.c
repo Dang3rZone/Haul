@@ -26,6 +26,16 @@ has_ext(const char *name, const char *ext) {
   return n > e && !strcasecmp(name + n - e, ext);
 }
 
+/* "payload" or "image" for a file Haul lists, else NULL. */
+static const char *
+file_kind(const char *name) {
+  if(has_ext(name, ".elf")) return "payload";
+  for(size_t i = 0; i < sizeof(image_exts) / sizeof(image_exts[0]); i++) {
+    if(has_ext(name, image_exts[i])) return "image";
+  }
+  return NULL;
+}
+
 static char *
 read_file(const char *path, size_t max) {
   FILE *f = fopen(path, "rb");
@@ -184,16 +194,25 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
                   path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL);
     } else if(S_ISREG(st.st_mode)) {
-      const char *kind = has_ext(e->d_name, ".elf") ? "payload" : NULL;
-      for(size_t i = 0; !kind && i < sizeof(image_exts) / sizeof(image_exts[0]); i++) {
-        if(has_ext(e->d_name, image_exts[i])) kind = "image";
-      }
+      const char *kind = file_kind(e->d_name);
       if(!kind) continue;
       title_id_from_name(e->d_name, title_id);
       append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st);
     }
   }
   closedir(dir);
+}
+
+int
+games_is_movable(const char *path) {
+  char param[PATH_MAX];
+  struct stat st;
+
+  if(lstat(path, &st)) return 0;
+  if(S_ISREG(st.st_mode)) return file_kind(path) != NULL;
+  if(!S_ISDIR(st.st_mode)) return 0;
+  if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) >= (int)sizeof(param)) return 0;
+  return !stat(param, &st) && S_ISREG(st.st_mode);
 }
 
 enum MHD_Result
@@ -244,7 +263,7 @@ item_arg(struct MHD_Connection *conn, enum MHD_Result *error) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
 
   if(!path || !path[0]) *error = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path");
-  else if(strlen(path) >= PATH_MAX || !drives_is_item(path)) *error = http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  else if(strlen(path) >= PATH_MAX || drives_locate(path, 1, NULL, 0)) *error = http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   else return path;
   return NULL;
 }

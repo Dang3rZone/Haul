@@ -7,8 +7,8 @@ import type { Drive, Game } from "../../web/src/api";
 const GB = 1024 ** 3;
 
 const drives: Drive[] = [
-  { id: "internal", label: "Internal", path: "/user", total: 800 * GB, free: 200 * GB },
-  { id: "usb0", label: "USB 1", path: "/mnt/usb0", total: 1000 * GB, free: 1000 * GB },
+  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB },
+  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew"], total: 1000 * GB, free: 1000 * GB },
 ];
 
 const games: Game[] = [
@@ -37,7 +37,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent);
+const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent!.replace(/Move$/, ""));
 
 test("shows a tab per drive with its free space, the first one selected", async () => {
   render(<App />);

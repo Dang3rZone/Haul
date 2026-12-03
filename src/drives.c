@@ -87,22 +87,27 @@ drives_mounted(drive_t *out) {
   return count;
 }
 
-/* True when `path` is a direct child of a scan root, the only paths the games API touches. */
+/* Finds the mounted drive that owns `path`: a scan root itself, or with `item` set, a direct child of
+ * one. Copies the drive id into `drive_id` when given. Returns 0 when found. */
 int
-drives_is_item(const char *path) {
+drives_locate(const char *path, int item, char *drive_id, size_t size) {
   const char *name = strrchr(path, '/');
   drive_t *drives;
-  size_t parent_len;
+  size_t parent_len = strlen(path);
   size_t count;
-  int found = 0;
+  int found = -1;
 
-  if(!name || !name[1] || !strcmp(name, "/.") || !strcmp(name, "/..")) return 0;
-  if(!(drives = malloc(sizeof(drive_t) * DRIVES_MAX))) return 0;
-  parent_len = (size_t)(name - path);
+  if(item) {
+    if(!name || !name[1] || !strcmp(name, "/.") || !strcmp(name, "/..")) return -1;
+    parent_len = (size_t)(name - path);
+  }
+  if(!(drives = malloc(sizeof(drive_t) * DRIVES_MAX))) return -1;
   count = drives_mounted(drives);
-  for(size_t i = 0; i < count && !found; i++) {
-    for(size_t r = 0; r < DRIVE_ROOTS && !found; r++) {
-      found = strlen(drives[i].roots[r]) == parent_len && !strncmp(drives[i].roots[r], path, parent_len);
+  for(size_t i = 0; i < count && found; i++) {
+    for(size_t r = 0; r < DRIVE_ROOTS && found; r++) {
+      if(strlen(drives[i].roots[r]) != parent_len || strncmp(drives[i].roots[r], path, parent_len)) continue;
+      found = 0;
+      if(drive_id) snprintf(drive_id, size, "%s", drives[i].id);
     }
   }
   free(drives);
@@ -122,7 +127,11 @@ api_drives(struct MHD_Connection *conn) {
     strbuf_appendf(&body, "%s{\"id\":\"%s\",\"label\":\"%s\",\"path\":", i ? "," : "", drives[i].id,
                    drives[i].label);
     strbuf_append_json_string(&body, drives[i].path);
-    strbuf_appendf(&body, ",\"total\":%llu,\"free\":%llu}", drives[i].total, drives[i].free);
+    strbuf_append(&body, ",\"roots\":[");
+    strbuf_append_json_string(&body, drives[i].roots[0]);
+    strbuf_append(&body, ",");
+    strbuf_append_json_string(&body, drives[i].roots[1]);
+    strbuf_appendf(&body, "],\"total\":%llu,\"free\":%llu}", drives[i].total, drives[i].free);
   }
   strbuf_append(&body, "]}");
   free(drives);

@@ -2,6 +2,7 @@ export type Drive = {
   id: string;
   label: string;
   path: string;
+  roots: string[];
   total: number;
   free: number;
 };
@@ -16,9 +17,32 @@ export type Game = {
   size: number | null;
 };
 
-async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+export type Task = {
+  id: number;
+  from: string;
+  to: string;
+  state: "queued" | "running" | "done" | "failed" | "canceled";
+  done: number;
+  total: number;
+  error: string | null;
+};
+
+/** An API error with the server's JSON body, e.g. `{ error: "exists", suggestion: "Game (2)" }`. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { error?: string; suggestion?: string; need?: number; free?: number },
+  ) {
+    super(body.error ?? String(status));
+  }
+}
+
+async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw body.error ? new ApiError(response.status, body) : new Error(`${url}: ${response.status}`);
+  }
   return response.json();
 }
 
@@ -28,3 +52,14 @@ export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").the
 export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r) => r.games);
 export const fetchSize = (path: string) => getJson<{ size: number }>(withPath("/api/size", path)).then((r) => r.size);
 export const iconUrl = (path: string) => withPath("/api/icon", path);
+export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
+export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
+
+export function moveItem(path: string, dest: string, name?: string) {
+  const params = new URLSearchParams({ path, dest });
+  if (name) params.set("name", name);
+  return getJson<{ id: number }>(`/api/move?${params}`, { method: "POST" });
+}
+
+export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);

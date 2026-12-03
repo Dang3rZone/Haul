@@ -6,6 +6,7 @@
 #include "assets.h"
 #include "drives.h"
 #include "games.h"
+#include "tasks.h"
 
 typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn);
 
@@ -29,6 +30,9 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/games", api_games},
   {MHD_HTTP_METHOD_GET, "/api/size", api_size},
   {MHD_HTTP_METHOD_GET, "/api/icon", api_icon},
+  {MHD_HTTP_METHOD_POST, "/api/move", api_move},
+  {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks},
+  {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel},
 };
 
 enum MHD_Result

@@ -11,3 +11,4 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 - `GET /api/size?path=`: total size of a listed item, without following links.
 - `GET /api/icon?path=`: the game's `sce_sys/icon0.png`.
 - UI at `/`: a tab per drive with its free space and usage bar, the drive's games with icon, title ID, kind and size (folder sizes load one at a time), and a filter by name or title ID.
+- Move to drive: `POST /api/move?path=&dest=[&name=]` queues a move to any drive's root or `homebrew` folder, `GET /api/tasks` lists moves with progress and `POST /api/tasks/cancel?id=` stops one. Space is checked before anything is copied, a copy only replaces the source once it is complete, and same drive moves are a rename. In the UI, each game has a Move button with the destinations and their free space, a name clash offers a suggested new name, and running moves show progress with a Cancel button.

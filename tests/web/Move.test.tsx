@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "../../web/src/App";
+import type { Drive, Game, Task } from "../../web/src/api";
+
+const GB = 1024 ** 3;
+
+const drives: Drive[] = [
+  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB },
+  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew"], total: 1000 * GB, free: 1 * GB },
+];
+
+let games: Game[];
+let tasks: Task[];
+let moveReply: { status: number; body: unknown };
+let calls: string[];
+
+beforeEach(() => {
+  games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
+  tasks = [];
+  moveReply = { status: 202, body: { id: 1 } };
+  calls = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (init?.method === "POST") calls.push(url);
+    if (url === "/api/drives") return reply({ drives });
+    if (url === "/api/games") return reply({ games });
+    if (url === "/api/tasks") return reply({ tasks });
+    if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
+    if (url.startsWith("/api/tasks/cancel?")) return reply({});
+    return reply({}, 404);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function openMove() {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Move Saros.exfat" }));
+  return screen.getByRole("dialog", { name: "Move Saros.exfat" });
+}
+
+test("offers every drive folder except the current one, with free space", async () => {
+  const dialog = await openMove();
+  expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "Internal › homebrew 200.0 GB free",
+    "USB 1 › root 1.0 GB free",
+    "USB 1 › homebrew 1.0 GB free",
+  ]);
+});
+
+test("disables other drives that are too small for a known size", async () => {
+  games[0].size = 2 * GB;
+  const dialog = await openMove();
+  const buttons = within(dialog).getAllByRole("button").filter((b) => b.textContent!.includes("›"));
+  expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, true, true]);
+});
+
+test("moving queues the task, shows its progress and reloads the games when it finishes", async () => {
+  const dialog = await openMove();
+  tasks = [{ id: 1, from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "running", done: 256 * 1024 ** 2, total: 512 * 1024 ** 2, error: null }];
+  fireEvent.click(within(dialog).getByRole("button", { name: /USB 1 › root/ }));
+  expect(await screen.findByText("50%")).toBeTruthy();
+  expect(calls).toEqual(["/api/move?path=%2Fdata%2FSaros.exfat&dest=%2Fmnt%2Fusb0"]);
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  tasks = [{ ...tasks[0], state: "done", done: tasks[0].total }];
+  games = [{ ...games[0], drive: "usb0", path: "/mnt/usb0/Saros.exfat" }];
+  await act(() => new Promise((r) => setTimeout(r, 1100)));
+  expect(screen.getByText("done")).toBeTruthy();
+  expect(screen.getByText("No games on this drive.")).toBeTruthy();
+});
+
+test("a name clash offers the suggested name to move under instead", async () => {
+  moveReply = { status: 409, body: { error: "exists", suggestion: "Saros (2).exfat" } };
+  const dialog = await openMove();
+  fireEvent.click(within(dialog).getByRole("button", { name: /USB 1 › root/ }));
+  const input = (await within(dialog).findByRole("textbox", { name: "New name" })) as HTMLInputElement;
+  expect(input.value).toBe("Saros (2).exfat");
+  expect(within(dialog).getByRole("alert").textContent).toBe("Saros.exfat already exists there.");
+  moveReply = { status: 202, body: { id: 2 } };
+  fireEvent.change(input, { target: { value: "Saros copy.exfat" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move as this name" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls[1]).toBe("/api/move?path=%2Fdata%2FSaros.exfat&dest=%2Fmnt%2Fusb0&name=Saros+copy.exfat");
+});
+
+test("a move that does not fit says how much space it needs", async () => {
+  moveReply = { status: 507, body: { error: "not enough space", need: 3 * GB, free: GB } };
+  const dialog = await openMove();
+  fireEvent.click(within(dialog).getByRole("button", { name: /Internal › homebrew/ }));
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("Not enough space: needs 3.0 GB, 1.0 GB free.");
+});
+
+test("cancel asks the console to stop the move", async () => {
+  const dialog = await openMove();
+  tasks = [{ id: 1, from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "queued", done: 0, total: 1, error: null }];
+  fireEvent.click(within(dialog).getByRole("button", { name: /USB 1 › root/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel Saros.exfat" }));
+  await vi.waitFor(() => expect(calls).toContain("/api/tasks/cancel?id=1"));
+});
+
+test("shows a move that was already running when the page loads", async () => {
+  tasks = [{ id: 7, from: "/data/Saros.exfat", to: "/mnt/usb0/homebrew/Saros.exfat", state: "running", done: 1, total: 4, error: null }];
+  render(<App />);
+  expect(await screen.findByText("25%")).toBeTruthy();
+  expect(screen.getByText("Saros.exfat → /mnt/usb0/homebrew")).toBeTruthy();
+});

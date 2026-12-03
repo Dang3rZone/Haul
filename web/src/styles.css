@@ -56,7 +56,7 @@ body {
 
 .game {
   display: grid;
-  grid-template-columns: 48px 1fr auto auto 80px;
+  grid-template-columns: 48px 1fr auto auto 80px auto;
   gap: 12px;
   align-items: center;
   padding: 6px 0;
@@ -80,4 +80,46 @@ body {
 .size {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.dialog {
+  position: fixed;
+  inset: 10% 20%;
+  overflow: auto;
+  padding: 16px;
+  background: #1c1c1c;
+  border: 1px solid #eee;
+}
+
+.places {
+  list-style: none;
+  padding: 0;
+}
+
+.places button {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px;
+  text-align: left;
+}
+
+.free,
+.task .state {
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks {
+  margin-top: 16px;
+}
+
+.task {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.task .error {
+  color: #f88;
 }

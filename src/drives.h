@@ -18,5 +18,5 @@ typedef struct {
 } drive_t;
 
 size_t drives_mounted(drive_t *out);
-int drives_is_item(const char *path);
+int drives_locate(const char *path, int item, char *drive_id, size_t size);
 enum MHD_Result api_drives(struct MHD_Connection *conn);

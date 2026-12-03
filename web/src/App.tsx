@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchDrives, fetchGames, fetchSize, iconUrl, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
+import { MoveDialog } from "./MoveDialog";
+import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 
@@ -32,17 +34,21 @@ export function App() {
   const [driveId, setDriveId] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<Game | null>(null);
   const sizes = useSizes(games);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([fetchDrives(), fetchGames()])
       .then(([loadedDrives, loadedGames]) => {
         setDrives(loadedDrives);
         setGames(loadedGames);
-        setDriveId(loadedDrives[0]?.id ?? null);
+        setDriveId((current) => (loadedDrives.some((d) => d.id === current) ? current : (loadedDrives[0]?.id ?? null)));
       })
       .catch((e: Error) => setError(e.message));
   }, []);
+  const { tasks, refresh } = useTasks(load);
+
+  useEffect(load, [load]);
 
   if (error) return <p role="alert">Could not load Haul: {error}</p>;
   if (!drives) return <p>Loading…</p>;
@@ -92,11 +98,27 @@ export function App() {
               <span className="title-id">{game.titleId}</span>
               <span className="kind">{game.kind}</span>
               <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
+              <button onClick={() => setMoving(game)} aria-label={`Move ${game.name}`}>
+                Move
+              </button>
             </li>
           );
         })}
       </ul>
       {visible.length === 0 && <p className="empty">{query ? "Nothing matches the filter." : "No games on this drive."}</p>}
+      <Tasks tasks={tasks} onCancel={refresh} />
+      {moving && (
+        <MoveDialog
+          game={moving}
+          size={moving.size ?? sizes[moving.path]}
+          drives={drives}
+          onClose={() => setMoving(null)}
+          onMoved={() => {
+            setMoving(null);
+            refresh();
+          }}
+        />
+      )}
     </main>
   );
 }
