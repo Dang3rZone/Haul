@@ -15,6 +15,7 @@
 
 #define PARAM_MAX (256 * 1024)
 #define ICON_MAX (4 * 1024 * 1024)
+#define SFO_MAX (64 * 1024)
 #define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
@@ -137,12 +138,59 @@ read_param_file(const char *path, char *title_id, char *name) {
   return 0;
 }
 
+static unsigned
+le(const unsigned char *p, int bytes) {
+  unsigned v = 0;
+  while(bytes--) v = (v << 8) | p[bytes];
+  return v;
+}
+
+/* Copies a NUL-terminated or fixed-length SFO string, without overrunning either side. */
+static void
+sfo_copy(char *out, size_t out_size, const unsigned char *from, size_t len) {
+  size_t n = 0;
+  while(n < len && n + 1 < out_size && from[n]) n++;
+  memcpy(out, from, n);
+  out[n] = 0;
+}
+
+/* Reads TITLE_ID and TITLE from a PS4 param.sfo: a 20 byte header, 16 byte index entries, then a
+ * key table and a data table, all little-endian. Every offset is checked against the file size. */
+static int
+read_sfo(const char *path, char *title_id, char *name) {
+  unsigned char buf[SFO_MAX];
+  unsigned keys, data, count;
+  size_t len;
+  FILE *f = fopen(path, "rb");
+
+  if(!f) return -1;
+  len = fread(buf, 1, sizeof(buf), f);
+  fclose(f);
+  if(len < 20 || memcmp(buf, "\0PSF", 4)) return -1;
+  keys = le(buf + 8, 4);
+  data = le(buf + 12, 4);
+  count = le(buf + 16, 4);
+  title_id[0] = name[0] = 0;
+  for(unsigned i = 0; i < count && 20 + 16 * (size_t)i + 16 <= len; i++) {
+    const unsigned char *entry = buf + 20 + 16 * i;
+    size_t key = keys + le(entry, 2), value = data + le(entry + 12, 4), size = le(entry + 4, 4);
+
+    if(key >= len || value >= len || size > len - value) continue;
+    if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
+    else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, NAME_MAX_BYTES, buf + value, size);
+  }
+  return 0;
+}
+
+/* PS5 games describe themselves in sce_sys/param.json, PS4 games in sce_sys/param.sfo. */
 static int
 read_param(const char *dir, char *title_id, char *name) {
   char path[PATH_MAX];
 
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
-  return read_param_file(path, title_id, name);
+  if(!read_param_file(path, title_id, name)) return 0;
+  if(snprintf(path, sizeof(path), "%s/sce_sys/param.sfo", dir) >= (int)sizeof(path)) return -1;
+  return read_sfo(path, title_id, name);
 }
 
 /* Finds a PS4/PS5 title ID such as PPSA01234 or CUSA01234 in a file name. */
@@ -213,7 +261,9 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
 int
 games_title_name(const char *param, char *name) {
   char title_id[16];
-  return read_param_file(param, title_id, name) || !name[0] ? -1 : 0;
+  size_t len = strlen(param);
+  int err = len > 4 && !strcmp(param + len - 4, ".sfo") ? read_sfo(param, title_id, name) : read_param_file(param, title_id, name);
+  return err || !name[0] ? -1 : 0;
 }
 
 int
@@ -225,6 +275,8 @@ games_is_movable(const char *path) {
   if(S_ISREG(st.st_mode)) return file_kind(path) != NULL;
   if(!S_ISDIR(st.st_mode)) return 0;
   if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) >= (int)sizeof(param)) return 0;
+  if(!stat(param, &st) && S_ISREG(st.st_mode)) return 1;
+  if(snprintf(param, sizeof(param), "%s/sce_sys/param.sfo", path) >= (int)sizeof(param)) return 0;
   return !stat(param, &st) && S_ISREG(st.st_mode);
 }
 
