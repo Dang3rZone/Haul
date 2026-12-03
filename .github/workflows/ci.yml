@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+env:
+  PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+  SDK_URL: https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libmicrohttpd-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: make linux
+      - run: npm test
+
+  ps5:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18
+      - run: curl -sSL -o sdk.zip "$SDK_URL" && sudo unzip -q sdk.zip -d /opt && sudo chown -R "$USER" "$PS5_PAYLOAD_SDK"
+      - run: ./scripts/install-libmicrohttpd.sh
+      - name: Build
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF_TYPE" == tag ]] || VERSION="0.0.0-${GITHUB_SHA::7}"
+          make VERSION="$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: haul-elf
+          path: haul.elf
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" haul.elf --title "Haul $GITHUB_REF_NAME" --notes-from-tag --verify-tag
