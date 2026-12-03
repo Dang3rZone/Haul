@@ -3,6 +3,7 @@ import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-re
 import { fetchDrives, fetchGames, fetchSize, parentOf, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { Files } from "./Files";
+import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
 import { MoveDialog } from "./MoveDialog";
 import { Tasks, useTasks } from "./Tasks";
@@ -57,12 +58,14 @@ function useSizes(games: Game[]) {
 export function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [games, setGames] = useState<Game[]>([]);
-  const [driveId, setDriveId] = useState<string | null>(null);
-  const [folder, setFolder] = useState<string | null>(null);
-  const [filter, setFilter] = useState("");
+  const [start] = useState(readPlace);
+  const [driveId, setDriveId] = useState<string | null>(start.drive);
+  const [folder, setFolder] = useState<string | null>(start.folder);
+  const [filter, setFilter] = useState(start.q);
+  const [filesPath, setFilesPath] = useState<string | null>(start.path);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
-  const [view, setView] = useState<"games" | "files">("games");
+  const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
   const sizes = useSizes(games);
 
@@ -78,6 +81,8 @@ export function App() {
   const { tasks, refresh, dismiss } = useTasks(load);
 
   useEffect(load, [load]);
+
+  useEffect(() => writePlace({ view, drive: driveId, folder, q: filter, path: filesPath }), [view, driveId, folder, filter, filesPath]);
 
   if (error) {
     return (
@@ -161,7 +166,7 @@ export function App() {
 
       <main className="main">
         {view === "files" ? (
-          <Files />
+          <Files start={filesPath} onPath={setFilesPath} />
         ) : (
           <>
             <header className="toolbar">
