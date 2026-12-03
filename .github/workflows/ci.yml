@@ -53,4 +53,7 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" haul.elf --title "Haul $GITHUB_REF_NAME" --notes-from-tag --verify-tag
+        # checkout leaves the tag without its message, so fetch it again for --notes-from-tag.
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" haul.elf --title "Haul $GITHUB_REF_NAME" --notes-from-tag --verify-tag

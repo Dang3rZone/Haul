@@ -4,7 +4,7 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-12-03
 
 ### Added
 - HTTP server on port 8910 with `GET /api/version`.
