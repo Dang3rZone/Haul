@@ -10,6 +10,9 @@ import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 const folderName = (drive: Drive, root: string) => (root === drive.path ? "root" : root.slice(root.lastIndexOf("/") + 1));
+/** The sidebar's folder filter: one of the drive's roots, "installed", or null for everything. */
+const INSTALLED = "installed";
+const inFolder = (game: Game, folder: string) => (folder === INSTALLED ? game.kind === "installed" : game.kind !== "installed" && parentOf(game.path) === folder);
 
 type Layout = "grid" | "list";
 
@@ -97,7 +100,7 @@ export function App() {
   const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
   const visible = onDrive
-    .filter((g) => !folder || parentOf(g.path) === folder)
+    .filter((g) => !folder || inFolder(g, folder))
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -152,10 +155,10 @@ export function App() {
             </div>
             {drive && (
               <div className="folders" aria-label="Folders">
-                {[null, ...drive.roots].map((root) => (
+                {[null, ...drive.roots, ...(onDrive.some((g) => g.kind === "installed") ? [INSTALLED] : [])].map((root) => (
                   <button key={root ?? "all"} aria-pressed={folder === root} onClick={() => setFolder(root)}>
-                    {root ? folderName(drive, root) : "Everything"}
-                    <span className="count">{root ? onDrive.filter((g) => parentOf(g.path) === root).length : onDrive.length}</span>
+                    {root === INSTALLED ? "Installed" : root ? folderName(drive, root) : "Everything"}
+                    <span className="count">{root ? onDrive.filter((g) => inFolder(g, root)).length : onDrive.length}</span>
                   </button>
                 ))}
               </div>
@@ -199,7 +202,7 @@ export function App() {
                   key={game.path}
                   game={game}
                   size={game.size ?? sizes[game.path]}
-                  place={drive ? `${drive.label} › ${folderName(drive, parentOf(game.path))}` : ""}
+                  place={drive ? `${drive.label} › ${game.kind === "installed" ? "installed" : folderName(drive, parentOf(game.path))}` : ""}
                   index={i}
                   onMove={() => setMoving(game)}
                 />

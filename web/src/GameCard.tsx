@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { iconUrl, type Game } from "./api";
 import { formatBytes } from "./format";
 
-const KIND = { folder: "Folder", image: "Image", payload: "Payload" } as const;
+const KIND = { folder: "Folder", image: "Image", payload: "Payload", installed: "Installed" } as const;
 
 /** A stable hue per game, so games without an icon still look different from each other. */
 function hue(text: string) {
@@ -27,7 +27,7 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
   return (
-    <li className="game" style={style}>
+    <li className={game.kind === "installed" ? "game installed" : "game"} style={style}>
       <div className="cover">
         {game.icon ? (
           <img src={iconUrl(game.path)} alt="" loading="lazy" />
@@ -42,13 +42,19 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
         <span className="name">{game.name}</span>
         <span className="place">{place}</span>
         <span className="meta">
-          <span className="title-id">{game.titleId}</span>
+          <span className="title-id">
+            {game.titleId}
+            {game.version && <span className="version"> · v{game.version}</span>}
+          </span>
           <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
         </span>
       </div>
-      <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`}>
-        Haul
-      </button>
+      {/* Installed games are tracked by the console's own database, so their files are never moved. */}
+      {game.kind !== "installed" && (
+        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`}>
+          Haul
+        </button>
+      )}
     </li>
   );
 }

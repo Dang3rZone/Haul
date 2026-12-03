@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
-import { sfo } from "./sfo";
+import { pkg, sfo } from "./sfo";
 
 // Real icons are a few hundred KB; a big one makes sure the whole file is sent.
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
@@ -40,6 +40,20 @@ beforeAll(async () => {
   file("mnt/ext1/notes.txt", "x");
   file("mnt/usb0/homebrew/PPSA07777.FFPKG", Buffer.alloc(10));
   file("outside/sce_sys/icon0.png", PNG);
+  // Installed through the console: store games and FPKGs, with metadata in appmeta or inside app.pkg.
+  file("user/app/PPSA24913/eboot.bin", Buffer.alloc(40));
+  file("user/appmeta/PPSA24913/param.json", '{ "titleId": "PPSA24913", "contentVersion": "01.001.001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ACE COMBAT 8" } } }');
+  file("user/appmeta/PPSA24913/icon0.png", PNG);
+  file("user/app/CUSA00694/app.pkg", pkg(sfo({ APP_VER: "01.00", TITLE: "Journey", TITLE_ID: "CUSA00694" })));
+  file("user/app/HAUL00001/sce_sys/param.json", "{}");
+  file("user/appmeta/HAUL00001/param.json", '{ "applicationCategoryType": 65536, "titleId": "HAUL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Haul" } } }');
+  mkdirSync(join(root, "user/app/CUSA00038"), { recursive: true });
+  // A homebrew folder registered with the console: the real folder is listed, not its registration.
+  file("user/app/TOOL00001/sce_sys/param.json", "{}");
+  file("user/appmeta/TOOL00001/param.json", '{ "titleId": "TOOL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Tool" } } }');
+  file("user/app/notatitle/readme.txt", "x");
+  file("mnt/ext1/user/app/PPSA30000/eboot.bin", "");
+  file("mnt/ext1/user/appmeta/PPSA30000/param.json", '{ "titleId": "PPSA30000", "contentVersion": "02.000.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "On The M.2" } } }');
   symlinkSync(join(root, "outside"), join(root, "data/PPSA01234/link"));
   server = await startServer(root);
 });
@@ -55,12 +69,15 @@ test("lists games, apps, images and payloads in each drive's root and homebrew f
   const { games } = await response.json();
   games.sort((a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1));
   expect(games).toEqual([
-    { drive: "internal", kind: "folder", name: "Café Racer", titleId: "PPSA01234", path: join(root, "data/PPSA01234"), icon: true, size: null },
-    { drive: "internal", kind: "folder", name: "Bloodborne™", titleId: "CUSA00900", path: join(root, "data/homebrew/CUSA00900"), icon: false, size: null },
-    { drive: "internal", kind: "folder", name: "Tool", titleId: "TOOL00001", path: join(root, "data/homebrew/Tool"), icon: false, size: null },
-    { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77 },
-    { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048 },
-    { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10 },
+    { drive: "internal", kind: "folder", name: "Café Racer", titleId: "PPSA01234", path: join(root, "data/PPSA01234"), icon: true, size: null, version: null },
+    { drive: "internal", kind: "folder", name: "Bloodborne™", titleId: "CUSA00900", path: join(root, "data/homebrew/CUSA00900"), icon: false, size: null, version: null },
+    { drive: "internal", kind: "folder", name: "Tool", titleId: "TOOL00001", path: join(root, "data/homebrew/Tool"), icon: false, size: null, version: null },
+    { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77, version: null },
+    { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048, version: null },
+    { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
+    { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
+    { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: false, size: null, version: "01.00" },
+    { drive: "internal", kind: "installed", name: "ACE COMBAT 8", titleId: "PPSA24913", path: join(root, "user/app/PPSA24913"), icon: true, size: null, version: "01.001.001" },
   ]);
 });
 
@@ -68,6 +85,14 @@ test("falls back to the first titleName when the default language has none", asy
   file("data/PPSA02222/sce_sys/param.json", param("PPSA02222", { "fr-FR": "Jeu" }, "en-US"));
   const { games } = await (await get("/api/games")).json();
   expect(games.find((g: { titleId: string }) => g.titleId === "PPSA02222").name).toBe("Jeu");
+});
+
+test("installed games give their icon from appmeta and their size, but can't be hauled", async () => {
+  const game = join(root, "user/app/PPSA24913");
+  expect(Buffer.from(await (await query("/api/icon", game)).arrayBuffer())).toEqual(PNG);
+  expect(await (await query("/api/size", game)).json()).toEqual({ size: 40 });
+  const move = await fetch(server.base + `/api/move?path=${encodeURIComponent(game)}&dest=${encodeURIComponent(join(root, "data"))}`, { method: "POST" });
+  expect(move.status).toBe(404);
 });
 
 test("a broken param.sfo is read safely and the folder name is used", async () => {
