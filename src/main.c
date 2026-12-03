@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "http.h"
+#include "launcher.h"
 #include "notify.h"
 
 #define DEFAULT_PORT 8910
@@ -62,6 +63,7 @@ main(void) {
     notify_user("Haul could not start on port %u", port);
     return 1;
   }
+  launcher_install();
   printf("Haul %s listening on port %u\n", HAUL_VERSION, bound);
   fflush(stdout);
   notify_user("Haul %s\nPort: %u", HAUL_VERSION, bound);
