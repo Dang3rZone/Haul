@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: make linux
       - run: npm test
 
@@ -32,6 +33,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: curl -sSL -o sdk.zip "$SDK_URL" && sudo unzip -q sdk.zip -d /opt && sudo chown -R "$USER" "$PS5_PAYLOAD_SDK"
       - run: ./scripts/install-libmicrohttpd.sh
       - name: Build
