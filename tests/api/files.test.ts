@@ -47,9 +47,9 @@ test("lists the console root when no path is given", async () => {
   expect(body.root).toBe(root);
   expect(body.path).toBe(root);
   expect(body.entries.map((e: { name: string; folder: boolean; link: boolean }) => [e.name, e.folder, e.link])).toEqual([
-    ["data", true, true],
     ["mnt", true, false],
     ["user", true, false],
+    ["data", false, true],
   ]);
 });
 
@@ -65,7 +65,7 @@ test("lists folders first, then files, with sizes, dates and game names on title
   ]);
 });
 
-test("opens a link to a folder", async () => {
+test("lists links without following them, and opens a link to a folder when asked", async () => {
   const { status, body } = await list(join(root, "data"));
   expect(status).toBe(200);
   expect(body.entries.map((e: { name: string }) => e.name)).toEqual(["app", "appmeta"]);

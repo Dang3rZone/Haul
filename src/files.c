@@ -79,7 +79,7 @@ api_files(struct MHD_Connection *conn) {
 
   while((e = readdir(dir))) {
     char path[PATH_MAX];
-    struct stat st, target;
+    struct stat st;
     entry_t *entry;
 
     if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
@@ -92,7 +92,8 @@ api_files(struct MHD_Connection *conn) {
     entry = &entries[count++];
     snprintf(entry->name, sizeof(entry->name), "%s", e->d_name);
     entry->link = S_ISLNK(st.st_mode);
-    entry->folder = S_ISDIR(st.st_mode) || (entry->link && !stat(path, &target) && S_ISDIR(target.st_mode));
+    /* lstat only: following links while listing panicked the console. A link is opened when clicked. */
+    entry->folder = S_ISDIR(st.st_mode);
     entry->size = S_ISREG(st.st_mode) ? (unsigned long long)st.st_size : 0;
     entry->mtime = (long long)st.st_mtime;
     if(entry->folder) find_title(path, e->d_name, entry->title);
