@@ -71,11 +71,25 @@ launcher_install(void) {
   return 0;
 }
 
+int
+launcher_icon(const unsigned char **data, size_t *size) {
+  *data = icon0_png;
+  *size = (size_t)(icon0_png_end - icon0_png);
+  return 0;
+}
+
 #else
 
 int
 launcher_install(void) {
   return 0;
+}
+
+int
+launcher_icon(const unsigned char **data, size_t *size) {
+  (void)data;
+  (void)size;
+  return -1;
 }
 
 #endif

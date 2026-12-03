@@ -29,3 +29,9 @@ test("the page's script is served and cached for good", async () => {
 test("unknown files are 404", async () => {
   expect((await fetch(server.base + "/nope.html")).status).toBe(404);
 });
+
+test("the page asks for the tab icon, which only the PS5 build has", async () => {
+  // The icon is the Media tab tile's icon0.png, built into the PS5 binary only, so Linux answers 404.
+  expect(await (await fetch(server.base + "/")).text()).toContain('<link rel="icon" type="image/png" href="/favicon.png"');
+  expect((await fetch(server.base + "/favicon.png")).status).toBe(404);
+});

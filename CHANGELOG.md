@@ -16,3 +16,4 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 - New look: navy, steel and copper, with drives and their folders in a sidebar, games as cards with big icons (or a list, remembered per browser) and a search box.
 - Haul to panel: slides in from the right, groups destinations by drive and shows how full each drive gets with a before and after bar. Closes on Esc, a click outside it, or when you switch drive or view. Running moves sit in a dock at the bottom right with progress bars.
 - Media tab launcher: on start Haul adds a Haul tile (title ID `HAUL00001`) that opens the UI in the PS5 browser. An existing icon or name is kept.
+- Browser tab icon: `/favicon.png` serves the tile's icon, stored once in the PS5 build.
