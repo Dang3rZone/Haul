@@ -132,7 +132,13 @@ http_start(unsigned short port, unsigned short *bound_port) {
   const union MHD_DaemonInfo *info;
 
   daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_THREAD_PER_CONNECTION,
-                            port, NULL, NULL, &on_request, NULL, MHD_OPTION_END);
+                            port, NULL, NULL, &on_request, NULL,
+#ifndef __PROSPERO__
+                            /* Same small thread stack as on the console, so Linux tests catch a request
+                             * that puts too much on the stack instead of crashing only on the PS5. */
+                            MHD_OPTION_THREAD_STACK_SIZE, (size_t)(64 * 1024),
+#endif
+                            MHD_OPTION_END);
   if(!daemon) return -1;
   info = MHD_get_daemon_info(daemon, MHD_DAEMON_INFO_BIND_PORT);
   *bound_port = info ? info->port : port;

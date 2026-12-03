@@ -158,15 +158,23 @@ sfo_copy(char *out, size_t out_size, const unsigned char *from, size_t len) {
  * key table and a data table, all little-endian. Every offset is checked against the file size. */
 static int
 read_sfo(const char *path, char *title_id, char *name) {
-  unsigned char buf[SFO_MAX];
+  unsigned char *buf;
   unsigned keys, data, count;
   size_t len;
   FILE *f = fopen(path, "rb");
 
   if(!f) return -1;
-  len = fread(buf, 1, sizeof(buf), f);
+  /* On the heap: console request threads have a small stack, and 64 KB there crashed Haul. */
+  if(!(buf = malloc(SFO_MAX))) {
+    fclose(f);
+    return -1;
+  }
+  len = fread(buf, 1, SFO_MAX, f);
   fclose(f);
-  if(len < 20 || memcmp(buf, "\0PSF", 4)) return -1;
+  if(len < 20 || memcmp(buf, "\0PSF", 4)) {
+    free(buf);
+    return -1;
+  }
   keys = le(buf + 8, 4);
   data = le(buf + 12, 4);
   count = le(buf + 16, 4);
@@ -179,6 +187,7 @@ read_sfo(const char *path, char *title_id, char *name) {
     if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
     else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, NAME_MAX_BYTES, buf + value, size);
   }
+  free(buf);
   return 0;
 }
 
