@@ -14,6 +14,7 @@
 #include "http.h"
 
 #define PARAM_MAX (256 * 1024)
+#define ICON_MAX (4 * 1024 * 1024)
 #define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
@@ -303,6 +304,8 @@ api_icon(struct MHD_Connection *conn) {
   struct MHD_Response *resp;
   struct stat st;
   enum MHD_Result ret;
+  size_t len = 0;
+  char *data;
   int fd;
 
   if(!arg) return error;
@@ -310,10 +313,20 @@ api_icon(struct MHD_Connection *conn) {
      (fd = open(path, O_RDONLY)) < 0) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   }
-  if(fstat(fd, &st) || !S_ISREG(st.st_mode) ||
-     !(resp = MHD_create_response_from_fd((uint64_t)st.st_size, fd))) {
+  /* Read into memory: sending straight from the file (sendfile) cut icons short on the console. */
+  if(fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size > ICON_MAX || !(data = malloc(st.st_size + 1))) {
     close(fd);
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  }
+  while(len < (size_t)st.st_size) {
+    ssize_t n = read(fd, data + len, (size_t)st.st_size - len);
+    if(n <= 0) break;
+    len += (size_t)n;
+  }
+  close(fd);
+  if(!(resp = MHD_create_response_from_buffer(len, data, MHD_RESPMEM_MUST_FREE))) {
+    free(data);
+    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   }
   MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "image/png");
   MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "max-age=3600");
