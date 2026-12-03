@@ -104,11 +104,17 @@ export function App() {
           <span>Haul</span>
         </div>
         <nav className="views" aria-label="View">
-          <button aria-pressed={view === "games"} onClick={() => setView("games")}>
+          <button aria-pressed={view === "games"} onClick={() => {
+            setView("games");
+            setMoving(null);
+          }}>
             <Gamepad2 aria-hidden="true" />
             Games
           </button>
-          <button aria-pressed={view === "files"} onClick={() => setView("files")}>
+          <button aria-pressed={view === "files"} onClick={() => {
+            setView("files");
+            setMoving(null);
+          }}>
             <FolderTree aria-hidden="true" />
             Files
           </button>
@@ -125,6 +131,7 @@ export function App() {
                   className="drive"
                   onClick={() => {
                     setDriveId(d.id);
+                    setMoving(null);
                     setFolder(null);
                   }}
                 >

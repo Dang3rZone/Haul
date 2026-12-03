@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Truck } from "lucide-react";
 import { baseName, cancelTask, fetchTasks, type Task } from "./api";
 
 const active = (task: Task) => task.state === "queued" || task.state === "running";
@@ -54,31 +55,40 @@ export function useTasks(onFinished: () => void) {
 
 type Props = { tasks: Task[]; onCancel: () => void; onDismiss: (id: number) => void };
 
+const STATE: Record<Task["state"], string> = { queued: "Waiting", running: "", done: "Done", failed: "Failed", canceled: "Canceled" };
+
 export function Tasks({ tasks, onCancel, onDismiss }: Props) {
   if (tasks.length === 0) return null;
   return (
     <section className="tasks" aria-label="Moves">
-      {[...tasks].reverse().map((task) => (
-        <div key={task.id} className="task">
-          <span>
-            {baseName(task.from)} → {task.to.slice(0, task.to.lastIndexOf("/"))}
-          </span>
-          <span className="state">
-            {task.state === "running" && task.total > 0 ? `${Math.floor((task.done / task.total) * 100)}%` : task.state}
-          </span>
-          {task.error && <span className="error">{task.error}</span>}
-          {active(task) && (
-            <button onClick={() => cancelTask(task.id).finally(onCancel)} aria-label={`Cancel ${baseName(task.from)}`}>
-              Cancel
-            </button>
-          )}
-          {(task.state === "failed" || task.state === "canceled") && (
-            <button onClick={() => onDismiss(task.id)} aria-label={`Dismiss ${baseName(task.from)}`}>
-              Dismiss
-            </button>
-          )}
-        </div>
-      ))}
+      {[...tasks].reverse().map((task) => {
+        const pct = task.total > 0 ? Math.floor((task.done / task.total) * 100) : 0;
+        return (
+          <div key={task.id} className={`task ${task.state}`}>
+            <Truck className="task-icon" aria-hidden="true" />
+            <span className="task-title">
+              {baseName(task.from)} → {task.to.slice(0, task.to.lastIndexOf("/"))}
+            </span>
+            <span className="state">{task.state === "running" ? `${pct}%` : STATE[task.state]}</span>
+            {active(task) && (
+              <span className="bar" aria-hidden="true">
+                <span style={{ width: `${task.state === "running" ? pct : 0}%` }} />
+              </span>
+            )}
+            {task.error && <span className="error">{task.error}</span>}
+            {active(task) && (
+              <button onClick={() => cancelTask(task.id).finally(onCancel)} aria-label={`Cancel ${baseName(task.from)}`}>
+                Cancel
+              </button>
+            )}
+            {(task.state === "failed" || task.state === "canceled") && (
+              <button onClick={() => onDismiss(task.id)} aria-label={`Dismiss ${baseName(task.from)}`}>
+                Dismiss
+              </button>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
