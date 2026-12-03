@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
+import { sfo } from "./sfo";
 
 // Real icons are a few hundred KB; a big one makes sure the whole file is sent.
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
@@ -33,6 +34,7 @@ beforeAll(async () => {
   file("data/notagame/readme.txt", "hi");
   file("data/homebrew/Tool/sce_sys/param.json", '{ "titleId": "TOOL00001" }');
   file("data/homebrew/payload.elf", Buffer.alloc(77));
+  file("data/homebrew/CUSA00900/sce_sys/param.sfo", sfo({ TITLE: "Bloodborne™", TITLE_00: "ブラッドボーン", TITLE_ID: "CUSA00900" }));
   file("mnt/ext1/[Game]-[PPSA05555].exfat", Buffer.alloc(2048));
   file("mnt/ext1/.hidden.exfat", "x");
   file("mnt/ext1/notes.txt", "x");
@@ -54,6 +56,7 @@ test("lists games, apps, images and payloads in each drive's root and homebrew f
   games.sort((a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1));
   expect(games).toEqual([
     { drive: "internal", kind: "folder", name: "Café Racer", titleId: "PPSA01234", path: join(root, "data/PPSA01234"), icon: true, size: null },
+    { drive: "internal", kind: "folder", name: "Bloodborne™", titleId: "CUSA00900", path: join(root, "data/homebrew/CUSA00900"), icon: false, size: null },
     { drive: "internal", kind: "folder", name: "Tool", titleId: "TOOL00001", path: join(root, "data/homebrew/Tool"), icon: false, size: null },
     { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77 },
     { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048 },
@@ -65,6 +68,14 @@ test("falls back to the first titleName when the default language has none", asy
   file("data/PPSA02222/sce_sys/param.json", param("PPSA02222", { "fr-FR": "Jeu" }, "en-US"));
   const { games } = await (await get("/api/games")).json();
   expect(games.find((g: { titleId: string }) => g.titleId === "PPSA02222").name).toBe("Jeu");
+});
+
+test("a broken param.sfo is read safely and the folder name is used", async () => {
+  const bad = sfo({ TITLE: "Never shown", TITLE_ID: "CUSA00001" });
+  bad.writeUInt32LE(0xffffff00, 12); // data table far past the end of the file
+  file("data/homebrew/Broken/sce_sys/param.sfo", bad);
+  const { games } = await (await get("/api/games")).json();
+  expect(games.find((g: { path: string }) => g.path.endsWith("/Broken"))).toMatchObject({ name: "Broken", titleId: null });
 });
 
 test("size adds up a folder tree without following links", async () => {

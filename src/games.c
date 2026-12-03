@@ -15,6 +15,10 @@
 
 #define PARAM_MAX (256 * 1024)
 #define ICON_MAX (4 * 1024 * 1024)
+#define SFO_MAX (64 * 1024)
+#define PKG_MAGIC 0x7f434e54u /* "\x7fCNT" */
+#define PKG_HEADER 0xa0
+#define PKG_ENTRIES_MAX 65536
 #define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
@@ -137,12 +141,121 @@ read_param_file(const char *path, char *title_id, char *name) {
   return 0;
 }
 
+static unsigned
+le(const unsigned char *p, int bytes) {
+  unsigned v = 0;
+  while(bytes--) v = (v << 8) | p[bytes];
+  return v;
+}
+
+/* Copies a NUL-terminated or fixed-length SFO string, without overrunning either side. */
+static void
+sfo_copy(char *out, size_t out_size, const unsigned char *from, size_t len) {
+  size_t n = 0;
+  while(n < len && n + 1 < out_size && from[n]) n++;
+  memcpy(out, from, n);
+  out[n] = 0;
+}
+
+/* Reads TITLE_ID and TITLE from PS4 param.sfo data: a 20 byte header, 16 byte index entries, then a
+ * key table and a data table, all little-endian. Every offset is checked against the length. */
+static int
+parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name) {
+  unsigned keys, data, count;
+
+  if(len < 20 || memcmp(buf, "\0PSF", 4)) return -1;
+  keys = le(buf + 8, 4);
+  data = le(buf + 12, 4);
+  count = le(buf + 16, 4);
+  title_id[0] = name[0] = 0;
+  for(unsigned i = 0; i < count && 20 + 16 * (size_t)i + 16 <= len; i++) {
+    const unsigned char *entry = buf + 20 + 16 * i;
+    size_t key = keys + le(entry, 2), value = data + le(entry + 12, 4), size = le(entry + 4, 4);
+
+    if(key >= len || value >= len || size > len - value) continue;
+    if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
+    else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, NAME_MAX_BYTES, buf + value, size);
+  }
+  return 0;
+}
+
+/* Reads up to `max` bytes at `offset` into a new heap buffer (request threads have a small stack). */
+static unsigned char *
+read_at(FILE *f, unsigned long offset, size_t max, size_t *len) {
+  unsigned char *buf = malloc(max ? max : 1);
+
+  if(!buf) return NULL;
+  if(fseek(f, (long)offset, SEEK_SET) || (*len = fread(buf, 1, max, f)) == 0) {
+    free(buf);
+    return NULL;
+  }
+  return buf;
+}
+
+static int
+read_sfo(const char *path, char *title_id, char *name) {
+  FILE *f = fopen(path, "rb");
+  unsigned char *buf;
+  size_t len;
+  int err;
+
+  if(!f) return -1;
+  buf = read_at(f, 0, SFO_MAX, &len);
+  fclose(f);
+  if(!buf) return -1;
+  err = parse_sfo(buf, len, title_id, name);
+  free(buf);
+  return err;
+}
+
+static unsigned
+be32(const unsigned char *p) {
+  return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
+}
+
+/* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. A PS4 package starts with a
+ * big-endian header and a table of 32 byte entries, and param.sfo (entry 0x1000) is stored unencrypted,
+ * so the name is read from the first few KB without touching the rest of the file. Same layout as
+ * pkg_info.c in owendswang/ps5-web-file-manager. */
+static int
+read_pkg(const char *path, char *title_id, char *name) {
+  FILE *f = fopen(path, "rb");
+  unsigned char header[PKG_HEADER];
+  unsigned char *table = NULL, *sfo = NULL;
+  unsigned count, table_offset;
+  size_t len;
+  int err = -1;
+
+  if(!f) return -1;
+  if(fread(header, 1, sizeof(header), f) != sizeof(header) || be32(header) != PKG_MAGIC) goto done;
+  count = be32(header + 0x10);
+  table_offset = be32(header + 0x18);
+  if(!count || count > PKG_ENTRIES_MAX || !(table = read_at(f, table_offset, (size_t)count * 32, &len)) ||
+     len != (size_t)count * 32) goto done;
+  for(unsigned i = 0; i < count; i++) {
+    const unsigned char *entry = table + 32 * (size_t)i;
+    unsigned size = be32(entry + 0x14);
+
+    if(be32(entry) != 0x1000 || (be32(entry + 0x08) & 0x80000000u) || !size || size > SFO_MAX) continue;
+    if((sfo = read_at(f, be32(entry + 0x10), size, &len))) err = parse_sfo(sfo, len, title_id, name);
+    break;
+  }
+done:
+  free(sfo);
+  free(table);
+  fclose(f);
+  return err;
+}
+
+/* PS5 games describe themselves in sce_sys/param.json, PS4 games in sce_sys/param.sfo. */
 static int
 read_param(const char *dir, char *title_id, char *name) {
   char path[PATH_MAX];
 
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
-  return read_param_file(path, title_id, name);
+  if(!read_param_file(path, title_id, name)) return 0;
+  if(snprintf(path, sizeof(path), "%s/sce_sys/param.sfo", dir) >= (int)sizeof(path)) return -1;
+  return read_sfo(path, title_id, name);
 }
 
 /* Finds a PS4/PS5 title ID such as PPSA01234 or CUSA01234 in a file name. */
@@ -213,7 +326,11 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
 int
 games_title_name(const char *param, char *name) {
   char title_id[16];
-  return read_param_file(param, title_id, name) || !name[0] ? -1 : 0;
+  size_t len = strlen(param);
+  int err = len > 4 && !strcmp(param + len - 4, ".sfo")   ? read_sfo(param, title_id, name)
+            : len > 4 && !strcmp(param + len - 4, ".pkg") ? read_pkg(param, title_id, name)
+                                                          : read_param_file(param, title_id, name);
+  return err || !name[0] ? -1 : 0;
 }
 
 int
@@ -225,6 +342,8 @@ games_is_movable(const char *path) {
   if(S_ISREG(st.st_mode)) return file_kind(path) != NULL;
   if(!S_ISDIR(st.st_mode)) return 0;
   if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) >= (int)sizeof(param)) return 0;
+  if(!stat(param, &st) && S_ISREG(st.st_mode)) return 1;
+  if(snprintf(param, sizeof(param), "%s/sce_sys/param.sfo", path) >= (int)sizeof(param)) return 0;
   return !stat(param, &st) && S_ISREG(st.st_mode);
 }
 

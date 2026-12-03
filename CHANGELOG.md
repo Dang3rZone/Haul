@@ -4,6 +4,9 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+- PS4 games: names and title IDs come from `sce_sys/param.sfo` when there is no `param.json`, so PS4 game folders show up in Games and CUSA folders get their names in Files. Installed PS4 games have only an `app.pkg`, so their name is read from the `param.sfo` stored unencrypted at the start of the package.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

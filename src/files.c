@@ -37,8 +37,8 @@ valid_path(const char *path, const char *prefix) {
   return 1;
 }
 
-/* The game name for a folder named after a title ID: from its own param.json, or from the console's
- * appmeta copy, which is still there for leftovers whose game is gone. */
+/* The game name for a folder named after a title ID: from its own param.json or param.sfo, or from the
+ * console's appmeta copy, which is still there for leftovers whose game is gone. */
 static void
 find_title(const char *path, const char *name, char *title) {
   char id[16];
@@ -47,9 +47,16 @@ find_title(const char *path, const char *name, char *title) {
   title[0] = 0;
   games_title_id(name, id);
   if(!id[0]) return;
-  if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) < (int)sizeof(param) && !games_title_name(param, title)) return;
-  snprintf(param, sizeof(param), "%s/user/appmeta/%s/param.json", drives_root_prefix(), id);
-  if(games_title_name(param, title)) title[0] = 0;
+  /* PS5 titles use param.json, PS4 (CUSA) titles param.sfo. */
+  for(int i = 0; i < 4; i++) {
+    const char *file = i % 2 ? "param.sfo" : "param.json";
+    int n = i < 2 ? snprintf(param, sizeof(param), "%s/sce_sys/%s", path, file)
+                  : snprintf(param, sizeof(param), "%s/user/appmeta/%s/%s", drives_root_prefix(), id, file);
+    if(n < (int)sizeof(param) && !games_title_name(param, title)) return;
+  }
+  /* Installed PS4 games: only an app.pkg, with param.sfo inside. */
+  if(snprintf(param, sizeof(param), "%s/app.pkg", path) < (int)sizeof(param) && !games_title_name(param, title)) return;
+  title[0] = 0;
 }
 
 static int
