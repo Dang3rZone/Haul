@@ -7,7 +7,7 @@ Work in progress.
 ## Use
 
 1. Send `haul.elf` to your console's ELF loader (port 9021).
-2. Open `http://<PS5_IP>:8910/` in a browser.
+2. Open `http://<PS5_IP>:8910/` in a browser. On the console, open Haul from the Media tab.
 
 ## Build
 
