@@ -56,7 +56,7 @@ body {
 
 .game {
   display: grid;
-  grid-template-columns: 48px 1fr auto auto 80px auto;
+  grid-template-columns: 48px 1fr auto auto auto 80px auto;
   gap: 12px;
   align-items: center;
   padding: 6px 0;
@@ -104,6 +104,8 @@ body {
 }
 
 .free,
+.place,
+.now,
 .task .state {
   color: #999;
   font-variant-numeric: tabular-nums;

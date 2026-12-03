@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
+import { DONE_VISIBLE_MS } from "../../web/src/Tasks";
 import type { Drive, Game, Task } from "../../web/src/api";
 
 const GB = 1024 ** 3;
@@ -15,17 +16,22 @@ let games: Game[];
 let tasks: Task[];
 let moveReply: { status: number; body: unknown };
 let calls: string[];
+let gameLoads: number;
 
 beforeEach(() => {
   games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
   tasks = [];
   moveReply = { status: 202, body: { id: 1 } };
   calls = [];
+  gameLoads = 0;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
-    if (url === "/api/games") return reply({ games });
+    if (url === "/api/games") {
+      gameLoads++;
+      return reply({ games });
+    }
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
@@ -59,6 +65,7 @@ test("disables other drives that are too small for a known size", async () => {
   const dialog = await openMove();
   const buttons = within(dialog).getAllByRole("button").filter((b) => b.textContent!.includes("›"));
   expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, true, true]);
+  expect(buttons[1].textContent).toBe("USB 1 › root needs 1.0 GB more");
 });
 
 test("moving queues the task, shows its progress and reloads the games when it finishes", async () => {
@@ -110,4 +117,38 @@ test("shows a move that was already running when the page loads", async () => {
   render(<App />);
   expect(await screen.findByText("25%")).toBeTruthy();
   expect(screen.getByText("Saros.exfat → /mnt/usb0/homebrew")).toBeTruthy();
+});
+
+test("each game and the move dialog say which folder it is in now", async () => {
+  const dialog = await openMove();
+  expect(within(dialog).getByText("Now in Internal › data")).toBeTruthy();
+  expect(screen.getAllByRole("listitem")[0].textContent).toBe("Saros.exfatInternal › dataPPSA07632image512.0 MBMove");
+});
+
+test("a move that ends before the first progress check still reloads the games", async () => {
+  const dialog = await openMove();
+  tasks = [{ id: 3, from: "/data/Saros.exfat", to: "/data/homebrew/Saros.exfat", state: "done", done: 1, total: 1, error: null }];
+  games = [{ ...games[0], path: "/data/homebrew/Saros.exfat" }];
+  const before = gameLoads;
+  fireEvent.click(within(dialog).getByRole("button", { name: /Internal › homebrew/ }));
+  await vi.waitFor(() => expect(gameLoads).toBe(before + 1));
+  expect(await screen.findByText("Internal › homebrew")).toBeTruthy();
+});
+
+test("finished moves leave the panel, failed ones stay until dismissed", async () => {
+  tasks = [{ id: 9, from: "/data/Old.exfat", to: "/mnt/usb0/Old.exfat", state: "done", done: 1, total: 1, error: null }];
+  const dialog = await openMove();
+  expect(screen.queryByText("Old.exfat → /mnt/usb0")).toBeNull();
+
+  tasks = [
+    { id: 10, from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "done", done: 1, total: 1, error: null },
+    { id: 11, from: "/data/Big.exfat", to: "/mnt/usb0/Big.exfat", state: "failed", done: 0, total: 1, error: "No space left on device" },
+  ];
+  fireEvent.click(within(dialog).getByRole("button", { name: /USB 1 › root/ }));
+  expect(await screen.findByText("Saros.exfat → /mnt/usb0")).toBeTruthy();
+  await act(() => new Promise((r) => setTimeout(r, DONE_VISIBLE_MS + 100)));
+  expect(screen.queryByText("Saros.exfat → /mnt/usb0")).toBeNull();
+  expect(screen.getByText("No space left on device")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss Big.exfat" }));
+  expect(screen.queryByText("No space left on device")).toBeNull();
 });

@@ -18,6 +18,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const here = parentOf(game.path);
+  const current = drives.find((d) => d.id === game.drive);
 
   async function send(root: string, newName?: string) {
     setError(null);
@@ -40,6 +41,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
   return (
     <div className="dialog" role="dialog" aria-label={`Move ${game.name}`}>
       <h2>Move {game.name}</h2>
+      {current && <p className="now">Now in {placeLabel(current, here)}</p>}
       {name === null ? (
         <ul className="places">
           {drives.flatMap((drive) =>
@@ -50,7 +52,10 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
                 return (
                   <li key={root}>
                     <button disabled={tooBig} onClick={() => send(root)}>
-                      {placeLabel(drive, root)} <span className="free">{formatBytes(drive.free)} free</span>
+                      {placeLabel(drive, root)}{" "}
+                      <span className="free">
+                        {tooBig ? `needs ${formatBytes(size! - drive.free)} more` : `${formatBytes(drive.free)} free`}
+                      </span>
                     </button>
                   </li>
                 );
