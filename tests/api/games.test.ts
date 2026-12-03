@@ -48,6 +48,9 @@ beforeAll(async () => {
   file("user/app/HAUL00001/sce_sys/param.json", "{}");
   file("user/appmeta/HAUL00001/param.json", '{ "applicationCategoryType": 65536, "titleId": "HAUL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Haul" } } }');
   mkdirSync(join(root, "user/app/CUSA00038"), { recursive: true });
+  // A homebrew folder registered with the console: the real folder is listed, not its registration.
+  file("user/app/TOOL00001/sce_sys/param.json", "{}");
+  file("user/appmeta/TOOL00001/param.json", '{ "titleId": "TOOL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Tool" } } }');
   file("user/app/notatitle/readme.txt", "x");
   file("mnt/ext1/user/app/PPSA30000/eboot.bin", "");
   file("mnt/ext1/user/appmeta/PPSA30000/param.json", '{ "titleId": "PPSA30000", "contentVersion": "02.000.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "On The M.2" } } }');

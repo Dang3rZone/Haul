@@ -299,7 +299,7 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
 }
 
 static void
-scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root) {
+scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, strbuf_t *seen) {
   DIR *dir = opendir(root);
   struct dirent *e;
 
@@ -321,11 +321,13 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
                   path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, NULL);
+      if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
       if(!kind) continue;
       games_title_id(e->d_name, title_id);
       append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, NULL);
+      if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     }
   }
   closedir(dir);
@@ -368,9 +370,10 @@ read_appmeta(const char *const *metas, const char *id, char *title_id, char *nam
 }
 
 /* Games installed through the console (store games and FPKGs) live in <drive>/user/app/<title ID>. They're
- * listed so everything is in one place, but never moved: the console's own database points at them. */
+ * listed so everything is in one place, but never moved: the console's own database points at them.
+ * `seen` holds "|ID|ID|" for every folder and image already listed. */
 static void
-scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta) {
+scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta, const strbuf_t *seen) {
   const char *metas[2] = {drive->appmeta, strcmp(drive->appmeta, internal_meta) ? internal_meta : NULL};
   DIR *dir = opendir(drive->apps);
   struct dirent *e;
@@ -378,11 +381,14 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
   if(!dir) return;
   while((e = readdir(dir))) {
     char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
-    char id[16], title_id[16], name[NAME_MAX_BYTES], version[VERSION_MAX];
+    char id[16], key[20], title_id[16], name[NAME_MAX_BYTES], version[VERSION_MAX];
     struct stat st;
 
     games_title_id(e->d_name, id);
     if(strcmp(id, e->d_name)) continue;
+    /* A folder or image registered with the console also shows up here. List only the real one. */
+    snprintf(key, sizeof(key), "|%s|", id);
+    if(seen->data && strstr(seen->data, key)) continue;
     if(snprintf(path, sizeof(path), "%s/%s", drive->apps, e->d_name) >= (int)sizeof(path) ||
        lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
     meta[0] = 0;
@@ -427,17 +433,19 @@ games_is_movable(const char *path) {
 enum MHD_Result
 api_games(struct MHD_Connection *conn) {
   drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
-  strbuf_t body = {0};
+  strbuf_t body = {0}, seen = {0};
   const char *sep = "";
   size_t count;
 
   if(!drives) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   count = drives_mounted(drives);
   strbuf_append(&body, "{\"games\":[");
+  strbuf_append(&seen, "|");
   for(size_t i = 0; i < count; i++) {
-    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, drives[i].id, drives[i].roots[r]);
-    scan_installed(&body, &sep, &drives[i], drives[0].appmeta);
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, drives[i].id, drives[i].roots[r], &seen);
   }
+  for(size_t i = 0; i < count; i++) scan_installed(&body, &sep, &drives[i], drives[0].appmeta, &seen);
+  strbuf_free(&seen);
   strbuf_append(&body, "]}");
   free(drives);
   return http_send_json(conn, MHD_HTTP_OK, &body);
