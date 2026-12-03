@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
 
-const PNG = Buffer.from("89504e470d0a1a0a0000", "hex");
+// Real icons are a few hundred KB; a big one makes sure the whole file is sent.
+const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
 
 let server: Server;
 let root: string;
