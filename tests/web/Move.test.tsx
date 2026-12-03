@@ -47,7 +47,7 @@ afterEach(() => {
 
 async function openMove() {
   render(<App />);
-  fireEvent.click(await screen.findByRole("button", { name: "Move Saros.exfat" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Saros.exfat" }));
   return screen.getByRole("dialog", { name: "Move Saros.exfat" });
 }
 
@@ -80,7 +80,7 @@ test("moving queues the task, shows its progress and reloads the games when it f
   games = [{ ...games[0], drive: "usb0", path: "/mnt/usb0/Saros.exfat" }];
   await act(() => new Promise((r) => setTimeout(r, 1100)));
   expect(screen.getByText("done")).toBeTruthy();
-  expect(screen.getByText("No games on this drive.")).toBeTruthy();
+  expect(screen.getByText("No games here yet.")).toBeTruthy();
 });
 
 test("a name clash offers the suggested name to move under instead", async () => {
@@ -122,7 +122,7 @@ test("shows a move that was already running when the page loads", async () => {
 test("each game and the move dialog say which folder it is in now", async () => {
   const dialog = await openMove();
   expect(within(dialog).getByText("Now in Internal › data")).toBeTruthy();
-  expect(screen.getAllByRole("listitem")[0].textContent).toBe("Saros.exfatInternal › dataPPSA07632image512.0 MBMove");
+  expect(screen.getAllByRole("listitem")[0].querySelector(".place")!.textContent).toBe("Internal › data");
 });
 
 test("a move that ends before the first progress check still reloads the games", async () => {

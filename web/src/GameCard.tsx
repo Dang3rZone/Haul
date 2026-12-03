@@ -1,0 +1,54 @@
+import type { CSSProperties } from "react";
+import { iconUrl, type Game } from "./api";
+import { formatBytes } from "./format";
+
+const KIND = { folder: "Folder", image: "Image", payload: "Payload" } as const;
+
+/** A stable hue per game, so games without an icon still look different from each other. */
+function hue(text: string) {
+  let h = 0;
+  for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 360;
+  return h;
+}
+
+const initials = (name: string) =>
+  name
+    .replace(/\.[a-z0-9]+$/i, "")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+
+type Props = { game: Game; size: number | undefined; place: string; index: number; onMove: () => void };
+
+export function GameCard({ game, size, place, index, onMove }: Props) {
+  const h = hue(game.titleId ?? game.name);
+  const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
+
+  return (
+    <li className="game" style={style}>
+      <div className="cover">
+        {game.icon ? (
+          <img src={iconUrl(game.path)} alt="" loading="lazy" />
+        ) : (
+          <span className="monogram" aria-hidden="true">
+            {initials(game.name) || "?"}
+          </span>
+        )}
+        <span className={`kind kind-${game.kind}`}>{KIND[game.kind]}</span>
+      </div>
+      <div className="info">
+        <span className="name">{game.name}</span>
+        <span className="place">{place}</span>
+        <span className="meta">
+          <span className="title-id">{game.titleId}</span>
+          <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
+        </span>
+      </div>
+      <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`}>
+        Haul
+      </button>
+    </li>
+  );
+}

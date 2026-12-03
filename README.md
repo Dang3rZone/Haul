@@ -21,6 +21,8 @@ Run `npm ci` first: the UI is built with Vite and embedded into the binary.
 
 Parts of Haul are based on [ps5-web-file-manager](https://github.com/owendswang/ps5-web-file-manager) by owendswang (GPL-3.0). The files that use its code say so at the top.
 
+The UI uses [Barlow Condensed](https://github.com/googlefonts/barlow) (SIL Open Font License 1.1) and [Lucide](https://lucide.dev) icons (ISC).
+
 ## License
 
 GPL-3.0. See [LICENSE](LICENSE).
