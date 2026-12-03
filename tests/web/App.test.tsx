@@ -53,12 +53,12 @@ test("shows each drive in the sidebar with its free space, the first one selecte
 
 test("shows the selected drive's games as cards, with icon and sizes loaded afterwards", async () => {
   render(<App />);
-  await screen.findByText("Saros");
+  // The folder size arrives after the list, so wait for it instead of racing the "…" placeholder.
+  expect(await screen.findByText("70.0 GB")).toBeTruthy();
   expect(cards()).toEqual([
     ["Astro Bot.exfat", "Internal › data", "PPSA05555", "2.0 GB"],
-    ["Saros", "Internal › data", "PPSA07632", "…"],
+    ["Saros", "Internal › data", "PPSA07632", "70.0 GB"],
   ]);
-  expect(await screen.findByText("70.0 GB")).toBeTruthy();
   expect(sizeRequests).toEqual(["/data/PPSA07632"]);
   const icon = within(screen.getAllByRole("listitem")[1]).getByRole("presentation") as HTMLImageElement;
   expect(icon.getAttribute("src")).toBe("/api/icon?path=%2Fdata%2FPPSA07632");
