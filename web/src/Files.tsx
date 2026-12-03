@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
 import { fetchFiles, fetchFolderSize, type FileEntry, type Listing } from "./api";
 import { formatBytes } from "./format";
+import { Viewer } from "./Viewer";
 
 const day = (mtime: number) => new Date(mtime * 1000).toISOString().slice(0, 10);
 const join = (folder: string, name: string) => (folder === "/" ? "" : folder) + "/" + name;
 const nameOf = (listing: Listing) => (listing.path === listing.root ? "/" : listing.path.slice(listing.path.lastIndexOf("/") + 1));
 
-/** Moves focus to the next or previous folder button in the same column. */
+/** Moves focus to the next or previous row in the same column. */
 function step(e: KeyboardEvent<HTMLButtonElement>, by: number) {
   const buttons = Array.from(e.currentTarget.closest("ul")!.querySelectorAll<HTMLButtonElement>("button.row"));
   buttons[buttons.indexOf(e.currentTarget) + by]?.focus();
@@ -26,6 +27,7 @@ export function Files({ start = null, onPath }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<{ path: string; entry: FileEntry } | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -134,23 +136,19 @@ export function Files({ start = null, onPath }: Props) {
                   );
                   return (
                     <li key={entry.name} title={`${entry.name} · ${day(entry.mtime)}`}>
-                      {entry.folder || entry.link ? (
-                        <button
-                          className="row"
-                          aria-pressed={next?.path === path}
-                          onClick={() => open(path, depth + 1)}
-                          onKeyDown={(e) => {
-                            if (e.key === "ArrowDown") step(e, 1);
-                            else if (e.key === "ArrowUp") step(e, -1);
-                            else if (e.key === "ArrowRight") open(path, depth + 1);
-                            else if ((e.key === "ArrowLeft" || e.key === "Backspace") && depth > 0) setColumns(columns.slice(0, depth));
-                          }}
-                        >
-                          {body}
-                        </button>
-                      ) : (
-                        <div className="row file">{body}</div>
-                      )}
+                      <button
+                        className={entry.folder || entry.link ? "row" : "row file"}
+                        aria-pressed={entry.folder || entry.link ? next?.path === path : undefined}
+                        onClick={() => (entry.folder || entry.link ? open(path, depth + 1) : setViewing({ path, entry }))}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowDown") step(e, 1);
+                          else if (e.key === "ArrowUp") step(e, -1);
+                          else if (e.key === "ArrowRight") e.currentTarget.click();
+                          else if ((e.key === "ArrowLeft" || e.key === "Backspace") && depth > 0) setColumns(columns.slice(0, depth));
+                        }}
+                      >
+                        {body}
+                      </button>
                     </li>
                   );
                 })}
@@ -160,6 +158,7 @@ export function Files({ start = null, onPath }: Props) {
           );
         })}
       </div>
+      {viewing && <Viewer path={viewing.path} entry={viewing.entry} onClose={() => setViewing(null)} />}
     </section>
   );
 }

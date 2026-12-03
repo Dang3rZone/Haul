@@ -5,6 +5,7 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 ## [Unreleased]
 
 ### Added
+- File viewer: click a file in Files to read it (JSON pretty-printed, images shown as images, up to 1 MB of text). `GET /api/files/read?path=` only reads regular files of up to 8 MB.
 - Haul remembers where you were: the view, drive, folder, search and Files path live in the address, so a refresh or a bookmark lands in the same place.
 - PS4 games: names and title IDs come from `sce_sys/param.sfo` when there is no `param.json`, so PS4 game folders show up in Games and CUSA folders get their names in Files. Installed PS4 games have only an `app.pkg`, so their name is read from the `param.sfo` stored unencrypted at the start of the package.
 

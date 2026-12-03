@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -105,4 +106,29 @@ test("refuses folder sizes outside game drives, so system folders are never walk
   expect((await size(join(root, "system"))).status).toBe(403);
   expect((await size(root + "/user/../mnt")).status).toBe(400);
   expect((await size(join(root, "user/nope"))).status).toBe(404);
+});
+
+const read = (path: string) => fetch(server.base + `/api/files/read?path=${encodeURIComponent(path)}`);
+
+test("reads a file for the viewer: text as plain text, images with their type", async () => {
+  file("user/app/PPSA01111/app.json", '{"numberOfSplitFiles":1}');
+  file("user/app/PPSA01111/sce_sys/icon0.png", Buffer.from("89504e470d0a1a0a", "hex"));
+  const text = await read(join(root, "user/app/PPSA01111/app.json"));
+  expect(text.status).toBe(200);
+  expect(text.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(await text.text()).toBe('{"numberOfSplitFiles":1}');
+  const image = await read(join(root, "user/app/PPSA01111/sce_sys/icon0.png"));
+  expect(image.headers.get("content-type")).toBe("image/png");
+  expect(Buffer.from(await image.arrayBuffer())).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
+});
+
+test("the viewer only reads regular files of up to 8 MB", async () => {
+  execFileSync("mkfifo", [join(root, "user/pipe")]);
+  file("user/big.bin", Buffer.alloc(8 * 1024 * 1024 + 1));
+  expect((await read(join(root, "user/pipe"))).status).toBe(400);
+  expect((await read(join(root, "user/app"))).status).toBe(400);
+  expect((await read(join(root, "user/app/link.txt"))).status).toBe(400);
+  expect((await read(join(root, "user/big.bin"))).status).toBe(413);
+  expect((await read(join(root, "user/nope.txt"))).status).toBe(404);
+  expect((await read("/etc/passwd")).status).toBe(400);
 });

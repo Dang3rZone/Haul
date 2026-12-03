@@ -1024,6 +1024,41 @@ button.row svg {
 }
 
 .row.file {
+  color: var(--steel);
+}
+
+button.row.file svg {
+  color: var(--steel);
+}
+
+/* File viewer: the Haul to panel's sheet, wider. */
+
+.sheet.viewer {
+  width: 860px;
+}
+
+.viewer .text {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font: 13px/1.55 var(--mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.viewer .preview {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: repeating-conic-gradient(#1b2b4a 0 25%, #14213a 0 50%) 0 0 / 20px 20px;
+}
+
+.viewer .note {
   color: var(--muted);
 }
 
