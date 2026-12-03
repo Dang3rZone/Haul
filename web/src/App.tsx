@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchDrives, fetchGames, fetchSize, iconUrl, type Drive, type Game } from "./api";
+import { fetchDrives, fetchGames, fetchSize, iconUrl, parentOf, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { Files } from "./Files";
-import { MoveDialog } from "./MoveDialog";
+import { MoveDialog, placeLabel } from "./MoveDialog";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
@@ -48,7 +48,7 @@ export function App() {
       })
       .catch((e: Error) => setError(e.message));
   }, []);
-  const { tasks, refresh } = useTasks(load);
+  const { tasks, refresh, dismiss } = useTasks(load);
 
   useEffect(load, [load]);
 
@@ -105,10 +105,12 @@ export function App() {
           <ul className="games">
             {visible.map((game) => {
               const size = game.size ?? sizes[game.path];
+              const drive = drives.find((d) => d.id === game.drive);
               return (
                 <li key={game.path} className="game">
                   {game.icon ? <img src={iconUrl(game.path)} alt="" loading="lazy" /> : <span className="no-icon" />}
                   <span className="name">{game.name}</span>
+                  <span className="place">{drive ? placeLabel(drive, parentOf(game.path)) : ""}</span>
                   <span className="title-id">{game.titleId}</span>
                   <span className="kind">{game.kind}</span>
                   <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
@@ -122,7 +124,7 @@ export function App() {
           {visible.length === 0 && <p className="empty">{query ? "Nothing matches the filter." : "No games on this drive."}</p>}
         </>
       )}
-      <Tasks tasks={tasks} onCancel={refresh} />
+      <Tasks tasks={tasks} onCancel={refresh} onDismiss={dismiss} />
       {moving && (
         <MoveDialog
           game={moving}

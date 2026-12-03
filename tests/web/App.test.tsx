@@ -50,7 +50,7 @@ test("shows a tab per drive with its free space, the first one selected", async 
 test("lists the selected drive's games by name, with icon and sizes loaded afterwards", async () => {
   render(<App />);
   await screen.findByText("Saros");
-  expect(rows()).toEqual(["Astro Bot.exfatPPSA05555image2.0 GB", expect.stringMatching(/^SarosPPSA07632folder/)]);
+  expect(rows()).toEqual(["Astro Bot.exfatInternal › dataPPSA05555image2.0 GB", expect.stringMatching(/^SarosInternal › dataPPSA07632folder/)]);
   expect(await screen.findByText("70.0 GB")).toBeTruthy();
   expect(sizeRequests).toEqual(["/data/PPSA07632"]);
   const icon = within(screen.getAllByRole("listitem")[1]).getByRole("presentation") as HTMLImageElement;
@@ -62,7 +62,7 @@ test("filters by name or title ID as you type", async () => {
   await screen.findByText("Saros");
   const filter = screen.getByRole("searchbox", { name: "Filter" });
   fireEvent.change(filter, { target: { value: "astro" } });
-  expect(rows()).toEqual(["Astro Bot.exfatPPSA05555image2.0 GB"]);
+  expect(rows()).toEqual(["Astro Bot.exfatInternal › dataPPSA05555image2.0 GB"]);
   fireEvent.change(filter, { target: { value: "ppsa0763" } });
   expect(rows().map((r) => r!.slice(0, 5))).toEqual(["Saros"]);
   fireEvent.change(filter, { target: { value: "zelda" } });
