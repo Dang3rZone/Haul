@@ -42,8 +42,11 @@ export function Files() {
       <ul className="files">
         {listing.entries.map((entry) => (
           <li key={entry.name} className="file">
-            {entry.folder ? (
-              <button onClick={() => setPath(join(listing.path, entry.name))}>{entry.name}/</button>
+            {entry.folder || entry.link ? (
+              <button onClick={() => setPath(join(listing.path, entry.name))}>
+                {entry.name}
+                {entry.folder ? "/" : ""}
+              </button>
             ) : (
               <span>{entry.name}</span>
             )}

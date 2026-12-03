@@ -8,7 +8,8 @@ const DAY = Date.UTC(2026, 11, 3) / 1000;
 const folder = (name: string, title: string | null = null, link = false): FileEntry => ({ name, folder: true, link, size: null, mtime: DAY, title });
 
 const listings: Record<string, Listing> = {
-  "/": { root: "/", path: "/", entries: [folder("data", null, true), folder("user")] },
+  "/": { root: "/", path: "/", entries: [{ ...folder("data"), folder: false, link: true }, folder("user")] },
+  "/data": { root: "/", path: "/data", entries: [] },
   "/user": { root: "/", path: "/user", entries: [folder("app")] },
   "/user/app": {
     root: "/",
@@ -55,7 +56,7 @@ const crumbs = () => within(screen.getByRole("navigation", { name: "Path" })).ge
 test("starts at the console root with folders you can open", async () => {
   const files = await openFiles();
   expect(await within(files).findByRole("button", { name: "user/" })).toBeTruthy();
-  expect(rows(files)).toEqual(["data/link2026-12-03", "user/2026-12-03"]);
+  expect(rows(files)).toEqual(["datalink2026-12-03", "user/2026-12-03"]);
   expect(crumbs()).toEqual(["/"]);
   expect(requested).toEqual(["/"]);
 });
@@ -81,4 +82,11 @@ test("a folder that cannot be opened shows an error and keeps the current list",
   fireEvent.click(await within(files).findByRole("button", { name: "locked/" }));
   expect((await within(files).findByRole("alert")).textContent).toBe("Could not open /user/locked: not found");
   expect(within(files).getByRole("button", { name: "app/" })).toBeTruthy();
+});
+
+test("a link can be opened by clicking it", async () => {
+  const files = await openFiles();
+  fireEvent.click(await within(files).findByRole("button", { name: "data" }));
+  expect(await within(files).findByText("This folder is empty.")).toBeTruthy();
+  expect(requested).toEqual(["/", "/data"]);
 });
