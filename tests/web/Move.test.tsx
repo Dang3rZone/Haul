@@ -48,24 +48,40 @@ afterEach(() => {
 async function openMove() {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Haul Saros.exfat" }));
-  return screen.getByRole("dialog", { name: "Move Saros.exfat" });
+  return screen.getByRole("dialog", { name: "Haul Saros.exfat" });
 }
 
-test("offers every drive folder except the current one, with free space", async () => {
+const destinations = (dialog: HTMLElement) =>
+  within(dialog).getAllByRole("button").filter((b) => b.classList.contains("destination")) as HTMLButtonElement[];
+
+test("offers every drive folder except the current one, with the space left after the move", async () => {
   const dialog = await openMove();
-  expect(within(dialog).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-    "Internal › homebrew 200.0 GB free",
-    "USB 1 › root 1.0 GB free",
-    "USB 1 › homebrew 1.0 GB free",
+  expect(destinations(dialog).map((b) => b.getAttribute("aria-label"))).toEqual([
+    "Internal › homebrew instant, same drive",
+    "USB 1 › root 512.0 MB free after",
+    "USB 1 › homebrew 512.0 MB free after",
   ]);
 });
 
-test("disables other drives that are too small for a known size", async () => {
+test("disables other drives that are too small for a known size and says how much is missing", async () => {
   games[0].size = 2 * GB;
   const dialog = await openMove();
-  const buttons = within(dialog).getAllByRole("button").filter((b) => b.textContent!.includes("›"));
-  expect(buttons.map((b) => (b as HTMLButtonElement).disabled)).toEqual([false, true, true]);
-  expect(buttons[1].textContent).toBe("USB 1 › root needs 1.0 GB more");
+  expect(destinations(dialog).map((b) => b.disabled)).toEqual([false, true, true]);
+  expect(destinations(dialog)[1].getAttribute("aria-label")).toBe("USB 1 › root needs 1.0 GB more");
+});
+
+test("the panel closes with Esc, a click outside it, or when you pick another drive", async () => {
+  await openMove();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Haul Saros.exfat" }));
+  fireEvent.click(screen.getByTestId("backdrop"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Haul Saros.exfat" }));
+  fireEvent.click(screen.getByRole("tab", { name: /USB 1/ }));
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("moving queues the task, shows its progress and reloads the games when it finishes", async () => {
@@ -79,7 +95,7 @@ test("moving queues the task, shows its progress and reloads the games when it f
   tasks = [{ ...tasks[0], state: "done", done: tasks[0].total }];
   games = [{ ...games[0], drive: "usb0", path: "/mnt/usb0/Saros.exfat" }];
   await act(() => new Promise((r) => setTimeout(r, 1100)));
-  expect(screen.getByText("done")).toBeTruthy();
+  expect(screen.getByText("Done")).toBeTruthy();
   expect(screen.getByText("No games here yet.")).toBeTruthy();
 });
 
@@ -92,7 +108,7 @@ test("a name clash offers the suggested name to move under instead", async () =>
   expect(within(dialog).getByRole("alert").textContent).toBe("Saros.exfat already exists there.");
   moveReply = { status: 202, body: { id: 2 } };
   fireEvent.change(input, { target: { value: "Saros copy.exfat" } });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Move as this name" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Haul as this name" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(calls[1]).toBe("/api/move?path=%2Fdata%2FSaros.exfat&dest=%2Fmnt%2Fusb0&name=Saros+copy.exfat");
 });
