@@ -9,6 +9,8 @@ int games_is_movable(const char *path);
 void games_title_id(const char *name, char *out);
 /* Reads the game name from the param.json at `param` into `name` (GAMES_NAME_MAX bytes). Returns 0 when found. */
 int games_title_name(const char *param, char *name);
+/* Total size of a file or folder tree, counting links without following them. */
+unsigned long long games_tree_size(const char *path);
 enum MHD_Result api_games(struct MHD_Connection *conn);
 enum MHD_Result api_size(struct MHD_Connection *conn);
 enum MHD_Result api_icon(struct MHD_Connection *conn);

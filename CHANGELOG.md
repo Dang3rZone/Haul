@@ -17,3 +17,4 @@ All notable changes to Haul are listed here. Versions follow [Semantic Versionin
 - Haul to panel: slides in from the right, groups destinations by drive and shows how full each drive gets with a before and after bar. Closes on Esc, a click outside it, or when you switch drive or view. Running moves sit in a dock at the bottom right with progress bars.
 - Media tab launcher: on start Haul adds a Haul tile (title ID `HAUL00001`) that opens the UI in the PS5 browser. An existing icon or name is kept.
 - Browser tab icon: `/favicon.png` serves the tile's icon, stored once in the PS5 build.
+- Files as columns: each folder you open adds a column, whole rows are clickable, Up and the path go back, arrow keys move around, and folders on game drives show their size (`GET /api/files/size?path=`, refused outside game drives).

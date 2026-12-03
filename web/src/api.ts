@@ -56,6 +56,7 @@ export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r
 export const fetchSize = (path: string) => getJson<{ size: number }>(withPath("/api/size", path)).then((r) => r.size);
 export const iconUrl = (path: string) => withPath("/api/icon", path);
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
+export const fetchFolderSize = (path: string) => getJson<{ size: number }>(withPath("/api/files/size", path)).then((r) => r.size);
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
 

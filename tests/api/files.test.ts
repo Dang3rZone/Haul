@@ -81,3 +81,20 @@ test("answers 404 for a missing folder or a file", async () => {
   expect((await list(join(root, "user/nope"))).status).toBe(404);
   expect((await list(join(root, "user/app/notes.txt"))).status).toBe(404);
 });
+
+const size = async (path: string) => {
+  const res = await fetch(server.base + `/api/files/size?path=${encodeURIComponent(path)}`);
+  return { status: res.status, body: await res.json() };
+};
+
+test("works out a folder's size on a game drive", async () => {
+  expect(await size(join(root, "user/app/PPSA01111"))).toEqual({ status: 200, body: { size: 300 } });
+  expect(await size(join(root, "mnt/usb0"))).toEqual({ status: 200, body: { size: 0 } });
+});
+
+test("refuses folder sizes outside game drives, so system folders are never walked", async () => {
+  expect((await size(join(root, "mnt"))).status).toBe(403);
+  expect((await size(join(root, "system"))).status).toBe(403);
+  expect((await size(root + "/user/../mnt")).status).toBe(400);
+  expect((await size(join(root, "user/nope"))).status).toBe(404);
+});

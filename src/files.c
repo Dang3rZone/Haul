@@ -124,3 +124,38 @@ api_files(struct MHD_Connection *conn) {
   free(entries);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
+
+/* Folder sizes walk the whole tree, so they're only worked out on game drives (internal storage,
+ * /data, M.2, extended storage, USB), never in system folders. */
+static int
+on_game_drive(const char *path) {
+  const char *prefix = drives_root_prefix();
+  char data[PATH_MAX];
+  drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
+  size_t count;
+  int found = 0;
+
+  if(!drives) return 0;
+  count = drives_mounted(drives);
+  snprintf(data, sizeof(data), "%s/data", prefix);
+  for(size_t i = 0; i <= count && !found; i++) {
+    const char *base = i < count ? drives[i].path : data;
+    size_t len = strlen(base);
+    found = !strncmp(path, base, len) && (!path[len] || path[len] == '/');
+  }
+  free(drives);
+  return found;
+}
+
+enum MHD_Result
+api_files_size(struct MHD_Connection *conn) {
+  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  strbuf_t body = {0};
+  struct stat st;
+
+  if(!path || !valid_path(path, drives_root_prefix())) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  if(!on_game_drive(path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  strbuf_appendf(&body, "{\"size\":%llu}", games_tree_size(path));
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
