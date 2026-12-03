@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchDrives, fetchGames, fetchSize, iconUrl, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
+import { Files } from "./Files";
 import { MoveDialog } from "./MoveDialog";
 import { Tasks, useTasks } from "./Tasks";
 
@@ -35,6 +36,7 @@ export function App() {
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
+  const [view, setView] = useState<"games" | "files">("games");
   const sizes = useSizes(games);
 
   const load = useCallback(() => {
@@ -61,51 +63,65 @@ export function App() {
 
   return (
     <main>
-      <nav className="drives" role="tablist" aria-label="Drives">
-        {drives.map((drive) => (
-          <button
-            key={drive.id}
-            role="tab"
-            aria-selected={drive.id === driveId}
-            className="drive"
-            onClick={() => setDriveId(drive.id)}
-          >
-            <span className="drive-label">{drive.label}</span>
-            <span className="usage" aria-hidden="true">
-              <span style={{ width: `${usedPercent(drive)}%` }} />
-            </span>
-            <span className="drive-free">
-              {formatBytes(drive.free)} free of {formatBytes(drive.total)}
-            </span>
-          </button>
-        ))}
+      <nav className="views" aria-label="View">
+        <button aria-pressed={view === "games"} onClick={() => setView("games")}>
+          Games
+        </button>
+        <button aria-pressed={view === "files"} onClick={() => setView("files")}>
+          Files
+        </button>
       </nav>
-      <input
-        type="search"
-        className="filter"
-        placeholder="Filter by name or title ID"
-        aria-label="Filter"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      />
-      <ul className="games">
-        {visible.map((game) => {
-          const size = game.size ?? sizes[game.path];
-          return (
-            <li key={game.path} className="game">
-              {game.icon ? <img src={iconUrl(game.path)} alt="" loading="lazy" /> : <span className="no-icon" />}
-              <span className="name">{game.name}</span>
-              <span className="title-id">{game.titleId}</span>
-              <span className="kind">{game.kind}</span>
-              <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
-              <button onClick={() => setMoving(game)} aria-label={`Move ${game.name}`}>
-                Move
+      {view === "files" ? (
+        <Files />
+      ) : (
+        <>
+          <nav className="drives" role="tablist" aria-label="Drives">
+            {drives.map((drive) => (
+              <button
+                key={drive.id}
+                role="tab"
+                aria-selected={drive.id === driveId}
+                className="drive"
+                onClick={() => setDriveId(drive.id)}
+              >
+                <span className="drive-label">{drive.label}</span>
+                <span className="usage" aria-hidden="true">
+                  <span style={{ width: `${usedPercent(drive)}%` }} />
+                </span>
+                <span className="drive-free">
+                  {formatBytes(drive.free)} free of {formatBytes(drive.total)}
+                </span>
               </button>
-            </li>
-          );
-        })}
-      </ul>
-      {visible.length === 0 && <p className="empty">{query ? "Nothing matches the filter." : "No games on this drive."}</p>}
+            ))}
+          </nav>
+          <input
+            type="search"
+            className="filter"
+            placeholder="Filter by name or title ID"
+            aria-label="Filter"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          <ul className="games">
+            {visible.map((game) => {
+              const size = game.size ?? sizes[game.path];
+              return (
+                <li key={game.path} className="game">
+                  {game.icon ? <img src={iconUrl(game.path)} alt="" loading="lazy" /> : <span className="no-icon" />}
+                  <span className="name">{game.name}</span>
+                  <span className="title-id">{game.titleId}</span>
+                  <span className="kind">{game.kind}</span>
+                  <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
+                  <button onClick={() => setMoving(game)} aria-label={`Move ${game.name}`}>
+                    Move
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {visible.length === 0 && <p className="empty">{query ? "Nothing matches the filter." : "No games on this drive."}</p>}
+        </>
+      )}
       <Tasks tasks={tasks} onCancel={refresh} />
       {moving && (
         <MoveDialog

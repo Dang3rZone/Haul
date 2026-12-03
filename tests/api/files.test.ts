@@ -1,0 +1,83 @@
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { startServer, type Server } from "./server";
+
+let server: Server;
+let root: string;
+
+function file(path: string, content: string | Buffer = "") {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), content);
+}
+
+const title = (id: string, name: string) =>
+  `{ "localizedParameters" : { "en-US" : { "titleName" : "${name}" }, "defaultLanguage" : "en-US" }, "titleId" : "${id}" }`;
+
+const list = async (path?: string) => {
+  const res = await fetch(server.base + "/api/files" + (path === undefined ? "" : `?path=${encodeURIComponent(path)}`));
+  return { status: res.status, body: await res.json() };
+};
+
+beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), "haul-files-"));
+  file("user/app/PPSA01111/app.pkg", Buffer.alloc(300));
+  file("user/app/PPSA02222/sce_sys/param.json", title("PPSA02222", "Own Name"));
+  file("user/app/PPSA03333-app0/eboot.bin", "");
+  file("user/app/notes.txt", "hello");
+  file("user/app/.hidden", "");
+  file("user/appmeta/PPSA01111/param.json", title("PPSA01111", "Leftover Game"));
+  file("user/appmeta/PPSA02222/param.json", title("PPSA02222", "Appmeta Name"));
+  file("user/appmeta/PPSA03333/param.json", title("PPSA03333", "Dump Game"));
+  mkdirSync(join(root, "mnt/usb0"), { recursive: true });
+  symlinkSync(join(root, "user"), join(root, "data"));
+  symlinkSync(join(root, "user/app/notes.txt"), join(root, "user/app/link.txt"));
+  server = await startServer(root);
+});
+
+afterAll(async () => {
+  await server.stop();
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("lists the console root when no path is given", async () => {
+  const { status, body } = await list();
+  expect(status).toBe(200);
+  expect(body.root).toBe(root);
+  expect(body.path).toBe(root);
+  expect(body.entries.map((e: { name: string; folder: boolean; link: boolean }) => [e.name, e.folder, e.link])).toEqual([
+    ["data", true, true],
+    ["mnt", true, false],
+    ["user", true, false],
+  ]);
+});
+
+test("lists folders first, then files, with sizes, dates and game names on title ID folders", async () => {
+  const { body } = await list(join(root, "user/app"));
+  expect(body.entries).toEqual([
+    { name: "PPSA01111", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Leftover Game" },
+    { name: "PPSA02222", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Own Name" },
+    { name: "PPSA03333-app0", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Dump Game" },
+    { name: ".hidden", folder: false, link: false, size: 0, mtime: expect.any(Number), title: null },
+    { name: "link.txt", folder: false, link: true, size: null, mtime: expect.any(Number), title: null },
+    { name: "notes.txt", folder: false, link: false, size: 5, mtime: Math.floor(statSync(join(root, "user/app/notes.txt")).mtimeMs / 1000), title: null },
+  ]);
+});
+
+test("opens a link to a folder", async () => {
+  const { status, body } = await list(join(root, "data"));
+  expect(status).toBe(200);
+  expect(body.entries.map((e: { name: string }) => e.name)).toEqual(["app", "appmeta"]);
+});
+
+test("refuses paths outside the console or with . and .. parts", async () => {
+  for (const path of ["/etc", root + "/user/../..", root + "/user/./app", root + "//user", root + "/user/", root + "x"]) {
+    expect((await list(path)).status, path).toBe(400);
+  }
+});
+
+test("answers 404 for a missing folder or a file", async () => {
+  expect((await list(join(root, "user/nope"))).status).toBe(404);
+  expect((await list(join(root, "user/app/notes.txt"))).status).toBe(404);
+});

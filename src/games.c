@@ -14,7 +14,7 @@
 #include "http.h"
 
 #define PARAM_MAX (256 * 1024)
-#define NAME_MAX_BYTES 256
+#define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
 
@@ -109,13 +109,11 @@ json_string(const char *from, const char *key, char *out, size_t out_size) {
 
 /* Reads titleId and the default language's titleName from sce_sys/param.json. */
 static int
-read_param(const char *dir, char *title_id, char *name) {
-  char path[PATH_MAX];
+read_param_file(const char *path, char *title_id, char *name) {
   char lang[32];
   const char *lang_at = NULL;
   char *json;
 
-  if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
   if(!(json = read_file(path, PARAM_MAX))) return -1;
   title_id[0] = name[0] = 0;
   json_string(json, "titleId", title_id, 16);
@@ -138,9 +136,17 @@ read_param(const char *dir, char *title_id, char *name) {
   return 0;
 }
 
+static int
+read_param(const char *dir, char *title_id, char *name) {
+  char path[PATH_MAX];
+
+  if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
+  return read_param_file(path, title_id, name);
+}
+
 /* Finds a PS4/PS5 title ID such as PPSA01234 or CUSA01234 in a file name. */
-static void
-title_id_from_name(const char *name, char *out) {
+void
+games_title_id(const char *name, char *out) {
   out[0] = 0;
   for(const char *p = name; strlen(p) >= 9; p++) {
     int ok = isupper((unsigned char)p[0]) && isupper((unsigned char)p[1]) &&
@@ -196,11 +202,17 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root)
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
       if(!kind) continue;
-      title_id_from_name(e->d_name, title_id);
+      games_title_id(e->d_name, title_id);
       append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st);
     }
   }
   closedir(dir);
+}
+
+int
+games_title_name(const char *param, char *name) {
+  char title_id[16];
+  return read_param_file(param, title_id, name) || !name[0] ? -1 : 0;
 }
 
 int

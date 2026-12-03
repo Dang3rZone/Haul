@@ -34,8 +34,8 @@ static const candidate_t candidates[DRIVES_MAX] = {
 };
 
 /* Tests on Linux point Haul at a fake console tree; the PS5 build always uses the real paths. */
-static const char *
-root_prefix(void) {
+const char *
+drives_root_prefix(void) {
 #ifdef __PROSPERO__
   return "";
 #else
@@ -66,7 +66,7 @@ drives_mounted(drive_t *out) {
     drive_t *d = &out[count];
     struct stat st;
     struct statvfs vfs;
-    const char *prefix = root_prefix();
+    const char *prefix = drives_root_prefix();
 
     snprintf(d->path, sizeof(d->path), "%s%s", prefix, candidates[i].path);
     if(stat(d->path, &st) || !S_ISDIR(st.st_mode) || statvfs(d->path, &vfs)) continue;
