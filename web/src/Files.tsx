@@ -1,62 +1,129 @@
-import { useEffect, useState } from "react";
-import { fetchFiles, type Listing } from "./api";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
+import { fetchFiles, fetchFolderSize, type FileEntry, type Listing } from "./api";
 import { formatBytes } from "./format";
 
 const day = (mtime: number) => new Date(mtime * 1000).toISOString().slice(0, 10);
 const join = (folder: string, name: string) => (folder === "/" ? "" : folder) + "/" + name;
+const nameOf = (listing: Listing) => (listing.path === listing.root ? "/" : listing.path.slice(listing.path.lastIndexOf("/") + 1));
 
-/** Read-only browser for the whole console, starting at /. */
+/** Moves focus to the next or previous folder button in the same column. */
+function step(e: KeyboardEvent<HTMLButtonElement>, by: number) {
+  const buttons = Array.from(e.currentTarget.closest("ul")!.querySelectorAll<HTMLButtonElement>("button.row"));
+  buttons[buttons.indexOf(e.currentTarget) + by]?.focus();
+  e.preventDefault();
+}
+
+/** Read-only column browser for the whole console: each folder you open adds a column to the right. */
 export function Files() {
-  const [path, setPath] = useState<string | undefined>(undefined);
-  const [listing, setListing] = useState<Listing | null>(null);
+  const [columns, setColumns] = useState<Listing[]>([]);
+  const [sizes, setSizes] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+
+  async function open(path: string | undefined, depth: number) {
+    setError(null);
+    try {
+      const listing = await fetchFiles(path);
+      setColumns((cols) => [...cols.slice(0, depth), listing]);
+      if (depth > 0) {
+        // Only answered on game drives; elsewhere the column just shows no size.
+        fetchFolderSize(listing.path)
+          .then((size) => setSizes((s) => ({ ...s, [listing.path]: size })))
+          .catch(() => setSizes((s) => ({ ...s, [listing.path]: null })));
+      }
+    } catch (e) {
+      setError(`Could not open ${path}: ${(e as Error).message}`);
+    }
+  }
 
   useEffect(() => {
-    let current = true;
-    setError(null);
-    fetchFiles(path)
-      .then((loaded) => current && setListing(loaded))
-      .catch((e: Error) => current && setError(`Could not open ${path}: ${e.message}`));
-    return () => {
-      current = false;
-    };
-  }, [path]);
+    open(undefined, 0);
+  }, []);
 
-  if (!listing) return error ? <p role="alert">{error}</p> : <p>Loading…</p>;
+  // Keep the newest column in view.
+  useEffect(() => {
+    if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
+  }, [columns.length]);
 
-  const { root } = listing;
-  const parts = listing.path.slice(root.length).split("/").filter(Boolean);
-  const crumbPath = (count: number) => parts.slice(0, count).reduce(join, root);
+  if (columns.length === 0) return error ? <p role="alert">{error}</p> : <p className="loading">Loading…</p>;
+
+  const up = () => setColumns((cols) => (cols.length > 1 ? cols.slice(0, -1) : cols));
 
   return (
-    <section aria-label="Files">
-      <nav className="crumbs" aria-label="Path">
-        <button onClick={() => setPath(root)}>/</button>
-        {parts.map((part, i) => (
-          <button key={i} onClick={() => setPath(crumbPath(i + 1))}>
-            {part}
-          </button>
-        ))}
-      </nav>
+    <section className="browser" aria-label="Files">
+      <header className="browser-bar">
+        <button className="icon" onClick={up} disabled={columns.length === 1} aria-label="Up">
+          <ArrowUp aria-hidden="true" />
+        </button>
+        <nav className="crumbs" aria-label="Path">
+          {columns.map((col, i) => (
+            <button key={col.path} aria-current={i === columns.length - 1 ? "location" : undefined} onClick={() => setColumns(columns.slice(0, i + 1))}>
+              {nameOf(col)}
+            </button>
+          ))}
+        </nav>
+      </header>
       {error && <p role="alert">{error}</p>}
-      <ul className="files">
-        {listing.entries.map((entry) => (
-          <li key={entry.name} className="file">
-            {entry.folder || entry.link ? (
-              <button onClick={() => setPath(join(listing.path, entry.name))}>
-                {entry.name}
-                {entry.folder ? "/" : ""}
-              </button>
-            ) : (
-              <span>{entry.name}</span>
-            )}
-            <span className="title">{entry.title ?? ""}</span>
-            <span className="size">{entry.link ? "link" : entry.size === null ? "" : formatBytes(entry.size)}</span>
-            <span className="date">{day(entry.mtime)}</span>
-          </li>
-        ))}
-      </ul>
-      {listing.entries.length === 0 && <p className="empty">This folder is empty.</p>}
+
+      <div className="columns" ref={strip}>
+        {columns.map((col, depth) => {
+          const next = columns[depth + 1];
+          const size = sizes[col.path];
+          return (
+            <div key={col.path} className="column" aria-label={col.path}>
+              <div className="column-head">
+                <span className="column-name">{nameOf(col)}</span>
+                <span className="column-meta">
+                  {col.entries.length} items
+                  {depth > 0 && size !== null && ` · ${size === undefined ? "…" : formatBytes(size)}`}
+                </span>
+              </div>
+              <ul className="entries">
+                {col.entries.map((entry: FileEntry) => {
+                  const path = join(col.path, entry.name);
+                  const Icon = entry.link ? FolderSymlink : entry.folder ? Folder : File;
+                  const body = (
+                    <>
+                      <Icon aria-hidden="true" />
+                      <span className="entry-name">{entry.name}</span>
+                      {entry.title && (
+                        <span className="entry-title">
+                          <Gamepad2 aria-hidden="true" />
+                          {entry.title}
+                        </span>
+                      )}
+                      <span className="entry-size">{entry.size === null ? "" : formatBytes(entry.size)}</span>
+                    </>
+                  );
+                  return (
+                    <li key={entry.name} title={`${entry.name} · ${day(entry.mtime)}`}>
+                      {entry.folder || entry.link ? (
+                        <button
+                          className="row"
+                          aria-pressed={next?.path === path}
+                          onClick={() => open(path, depth + 1)}
+                          onKeyDown={(e) => {
+                            if (e.key === "ArrowDown") step(e, 1);
+                            else if (e.key === "ArrowUp") step(e, -1);
+                            else if (e.key === "ArrowRight") open(path, depth + 1);
+                            else if ((e.key === "ArrowLeft" || e.key === "Backspace") && depth > 0) setColumns(columns.slice(0, depth));
+                          }}
+                        >
+                          {body}
+                        </button>
+                      ) : (
+                        <div className="row file">{body}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {col.entries.length === 0 && <p className="column-empty">This folder is empty.</p>}
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

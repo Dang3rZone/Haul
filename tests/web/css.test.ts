@@ -16,6 +16,7 @@ test.each([
   [":focus-visible", /:focus-visible/],
   [":is() / :where() / :has()", /:(is|where|has)\(/],
   ["calc() inside a colour", /(hsl|rgb)a?\([^)]*calc\(/],
+  ["gradient-clipped text (the HAUL wordmark rendered nearly invisible)", /background-clip:\s*text/],
 ])("styles avoid %s", (_name, pattern) => {
   for (const { file, css } of sheets) expect(css, file).not.toMatch(pattern);
 });

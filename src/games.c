@@ -271,6 +271,14 @@ tree_size(char *path, size_t len, size_t cap) {
   return total;
 }
 
+unsigned long long
+games_tree_size(const char *path) {
+  char buf[PATH_MAX];
+
+  snprintf(buf, sizeof(buf), "%s", path);
+  return tree_size(buf, strlen(buf), sizeof(buf));
+}
+
 static const char *
 item_arg(struct MHD_Connection *conn, enum MHD_Result *error) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");

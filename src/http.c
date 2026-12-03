@@ -33,6 +33,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/size", api_size},
   {MHD_HTTP_METHOD_GET, "/api/icon", api_icon},
   {MHD_HTTP_METHOD_GET, "/api/files", api_files},
+  {MHD_HTTP_METHOD_GET, "/api/files/size", api_files_size},
   {MHD_HTTP_METHOD_POST, "/api/move", api_move},
   {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks},
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel},
