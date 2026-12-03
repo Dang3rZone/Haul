@@ -11,8 +11,11 @@ Work in progress.
 
 ## Build
 
+Run `npm ci` first: the UI is built with Vite and embedded into the binary.
+
 - PS5: install the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk), run `scripts/install-libmicrohttpd.sh`, then `make`.
-- Linux (for tests): install `libmicrohttpd-dev`, then `make linux`, `npm ci` and `npm test`.
+- Linux (for tests): install `libmicrohttpd-dev`, then `make linux` and `npm test`.
+- UI against a console: `HAUL_TARGET=http://<PS5_IP>:8910 npm run dev`.
 
 ## Credits
 

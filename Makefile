@@ -1,7 +1,8 @@
 VERSION ?= 0.1.0-dev
 
-SRCS := $(wildcard src/*.c)
+SRCS := $(wildcard src/*.c) build/assets.c
 HDRS := $(wildcard src/*.h)
+WEB  := $(shell find web -type f) package.json vite.config.ts
 
 PS5_BIN   := haul.elf
 LINUX_BIN := haul-linux
@@ -13,7 +14,11 @@ all: $(PS5_BIN)
 linux: $(LINUX_BIN)
 
 clean:
-	rm -f $(PS5_BIN) $(LINUX_BIN)
+	rm -rf $(PS5_BIN) $(LINUX_BIN) build
+
+build/assets.c: $(WEB) scripts/embed.mjs
+	npx vite build
+	node scripts/embed.mjs build/web $@
 
 $(PS5_BIN): $(SRCS) $(HDRS) Makefile
 ifndef PS5_PAYLOAD_SDK

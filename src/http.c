@@ -3,7 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "assets.h"
 #include "drives.h"
+#include "files.h"
+#include "games.h"
+#include "tasks.h"
 
 typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn);
 
@@ -24,6 +28,13 @@ api_version(struct MHD_Connection *conn) {
 static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/version", api_version},
   {MHD_HTTP_METHOD_GET, "/api/drives", api_drives},
+  {MHD_HTTP_METHOD_GET, "/api/games", api_games},
+  {MHD_HTTP_METHOD_GET, "/api/size", api_size},
+  {MHD_HTTP_METHOD_GET, "/api/icon", api_icon},
+  {MHD_HTTP_METHOD_GET, "/api/files", api_files},
+  {MHD_HTTP_METHOD_POST, "/api/move", api_move},
+  {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks},
+  {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel},
 };
 
 enum MHD_Result
@@ -57,6 +68,27 @@ http_send_error(struct MHD_Connection *conn, unsigned int status, const char *me
   return http_send_json(conn, status, &body);
 }
 
+/* Serves the embedded UI. Built files under /assets/ have hashed names, so they can be cached for good. */
+static enum MHD_Result
+serve_asset(struct MHD_Connection *conn, const char *url) {
+  struct MHD_Response *resp;
+  enum MHD_Result ret;
+
+  if(!strcmp(url, "/")) url = "/index.html";
+  for(size_t i = 0; i < assets_count; i++) {
+    if(strcmp(url, assets[i].path)) continue;
+    resp = MHD_create_response_from_buffer(assets[i].size, (void *)assets[i].data, MHD_RESPMEM_PERSISTENT);
+    if(!resp) return MHD_NO;
+    MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, assets[i].type);
+    MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL,
+                            strncmp(url, "/assets/", 8) ? "no-store" : "max-age=31536000, immutable");
+    ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
+    MHD_destroy_response(resp);
+    return ret;
+  }
+  return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+}
+
 static enum MHD_Result
 on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *method,
            const char *version, const char *upload_data, size_t *upload_data_size,
@@ -74,6 +106,7 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
     if(!strcmp(method, routes[i].method)) return routes[i].handler(conn);
   }
   if(url_known) return http_send_error(conn, MHD_HTTP_METHOD_NOT_ALLOWED, "method not allowed");
+  if(strncmp(url, "/api/", 5) && !strcmp(method, MHD_HTTP_METHOD_GET)) return serve_asset(conn, url);
   return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
 }
 

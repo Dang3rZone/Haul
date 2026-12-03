@@ -1,0 +1,162 @@
+body {
+  margin: 0;
+  padding: 16px;
+  font-family: system-ui, sans-serif;
+  background: #111;
+  color: #eee;
+}
+
+.drives {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.drive {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  padding: 8px;
+  text-align: left;
+  color: inherit;
+  background: #1c1c1c;
+  border: 1px solid #333;
+}
+
+.drive[aria-selected="true"] {
+  border-color: #eee;
+}
+
+.usage {
+  display: block;
+  height: 4px;
+  background: #333;
+}
+
+.usage span {
+  display: block;
+  height: 100%;
+  background: #eee;
+}
+
+.filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  margin-bottom: 12px;
+}
+
+.games {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.game {
+  display: grid;
+  grid-template-columns: 48px 1fr auto auto 80px auto;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #222;
+}
+
+.game img,
+.no-icon {
+  width: 48px;
+  height: 48px;
+  background: #222;
+}
+
+.title-id,
+.kind {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: #999;
+}
+
+.size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.dialog {
+  position: fixed;
+  inset: 10% 20%;
+  overflow: auto;
+  padding: 16px;
+  background: #1c1c1c;
+  border: 1px solid #eee;
+}
+
+.places {
+  list-style: none;
+  padding: 0;
+}
+
+.places button {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px;
+  text-align: left;
+}
+
+.free,
+.task .state {
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks {
+  margin-top: 16px;
+}
+
+.task {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.task .error {
+  color: #f88;
+}
+
+.views {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.views button[aria-pressed="true"] {
+  border-color: #eee;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.files {
+  list-style: none;
+  padding: 0;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: 1fr auto 80px 100px;
+  gap: 12px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.file .title,
+.file .size,
+.file .date {
+  color: #999;
+  font-variant-numeric: tabular-nums;
+}
