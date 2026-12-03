@@ -1,11 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchDrives, fetchGames, fetchSize, iconUrl, parentOf, type Drive, type Game } from "./api";
+import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
+import { fetchDrives, fetchGames, fetchSize, parentOf, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { Files } from "./Files";
-import { MoveDialog, placeLabel } from "./MoveDialog";
+import { GameCard } from "./GameCard";
+import { MoveDialog } from "./MoveDialog";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
+const folderName = (drive: Drive, root: string) => (root === drive.path ? "root" : root.slice(root.lastIndexOf("/") + 1));
+
+type Layout = "grid" | "list";
+
+/** Remembers grid or list per browser. Storage can be missing or blocked, so failures fall back to grid. */
+function useLayout(): [Layout, (layout: Layout) => void] {
+  const [layout, setLayout] = useState<Layout>(() => {
+    try {
+      return localStorage.getItem("haul.layout") === "list" ? "list" : "grid";
+    } catch {
+      return "grid";
+    }
+  });
+  const save = (next: Layout) => {
+    setLayout(next);
+    try {
+      localStorage.setItem("haul.layout", next);
+    } catch {
+      /* not saved, still applied */
+    }
+  };
+  return [layout, save];
+}
 
 /** Fetches folder sizes one at a time so a big scan never floods the console. */
 function useSizes(games: Game[]) {
@@ -33,10 +58,12 @@ export function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [games, setGames] = useState<Game[]>([]);
   const [driveId, setDriveId] = useState<string | null>(null);
+  const [folder, setFolder] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
   const [view, setView] = useState<"games" | "files">("games");
+  const [layout, setLayout] = useLayout();
   const sizes = useSizes(games);
 
   const load = useCallback(() => {
@@ -52,78 +79,127 @@ export function App() {
 
   useEffect(load, [load]);
 
-  if (error) return <p role="alert">Could not load Haul: {error}</p>;
-  if (!drives) return <p>Loading…</p>;
+  if (error) {
+    return (
+      <p role="alert" className="fatal">
+        Could not load Haul: {error}
+      </p>
+    );
+  }
+  if (!drives) return <p className="loading">Loading…</p>;
 
+  const drive = drives.find((d) => d.id === driveId);
+  const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
-  const visible = games
-    .filter((g) => g.drive === driveId)
+  const visible = onDrive
+    .filter((g) => !folder || parentOf(g.path) === folder)
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <main>
-      <nav className="views" aria-label="View">
-        <button aria-pressed={view === "games"} onClick={() => setView("games")}>
-          Games
-        </button>
-        <button aria-pressed={view === "files"} onClick={() => setView("files")}>
-          Files
-        </button>
-      </nav>
-      {view === "files" ? (
-        <Files />
-      ) : (
-        <>
-          <nav className="drives" role="tablist" aria-label="Drives">
-            {drives.map((drive) => (
-              <button
-                key={drive.id}
-                role="tab"
-                aria-selected={drive.id === driveId}
-                className="drive"
-                onClick={() => setDriveId(drive.id)}
-              >
-                <span className="drive-label">{drive.label}</span>
-                <span className="usage" aria-hidden="true">
-                  <span style={{ width: `${usedPercent(drive)}%` }} />
-                </span>
-                <span className="drive-free">
-                  {formatBytes(drive.free)} free of {formatBytes(drive.total)}
-                </span>
-              </button>
-            ))}
-          </nav>
-          <input
-            type="search"
-            className="filter"
-            placeholder="Filter by name or title ID"
-            aria-label="Filter"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-          <ul className="games">
-            {visible.map((game) => {
-              const size = game.size ?? sizes[game.path];
-              const drive = drives.find((d) => d.id === game.drive);
-              return (
-                <li key={game.path} className="game">
-                  {game.icon ? <img src={iconUrl(game.path)} alt="" loading="lazy" /> : <span className="no-icon" />}
-                  <span className="name">{game.name}</span>
-                  <span className="place">{drive ? placeLabel(drive, parentOf(game.path)) : ""}</span>
-                  <span className="title-id">{game.titleId}</span>
-                  <span className="kind">{game.kind}</span>
-                  <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
-                  <button onClick={() => setMoving(game)} aria-label={`Move ${game.name}`}>
-                    Move
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">
+          <Truck aria-hidden="true" />
+          <span>Haul</span>
+        </div>
+        <nav className="views" aria-label="View">
+          <button aria-pressed={view === "games"} onClick={() => setView("games")}>
+            <Gamepad2 aria-hidden="true" />
+            Games
+          </button>
+          <button aria-pressed={view === "files"} onClick={() => setView("files")}>
+            <FolderTree aria-hidden="true" />
+            Files
+          </button>
+        </nav>
+        {view === "games" && (
+          <>
+            <h2 className="section-title">Drives</h2>
+            <div className="drives" role="tablist" aria-label="Drives">
+              {drives.map((d) => (
+                <button
+                  key={d.id}
+                  role="tab"
+                  aria-selected={d.id === driveId}
+                  className="drive"
+                  onClick={() => {
+                    setDriveId(d.id);
+                    setFolder(null);
+                  }}
+                >
+                  <span className="drive-label">{d.label}</span>
+                  <span className="gauge" aria-hidden="true">
+                    <span style={{ width: `${usedPercent(d)}%` }} />
+                  </span>
+                  <span className="drive-free">
+                    {formatBytes(d.free)} free of {formatBytes(d.total)}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {drive && (
+              <div className="folders" aria-label="Folders">
+                {[null, ...drive.roots].map((root) => (
+                  <button key={root ?? "all"} aria-pressed={folder === root} onClick={() => setFolder(root)}>
+                    {root ? folderName(drive, root) : "Everything"}
+                    <span className="count">{root ? onDrive.filter((g) => parentOf(g.path) === root).length : onDrive.length}</span>
                   </button>
-                </li>
-              );
-            })}
-          </ul>
-          {visible.length === 0 && <p className="empty">{query ? "Nothing matches the filter." : "No games on this drive."}</p>}
-        </>
-      )}
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </aside>
+
+      <main className="main">
+        {view === "files" ? (
+          <Files />
+        ) : (
+          <>
+            <header className="toolbar">
+              <h1>
+                {drive?.label ?? "No drives"}
+                <span className="count">{visible.length}</span>
+              </h1>
+              <label className="search">
+                <Search aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder="Search by name or title ID"
+                  aria-label="Filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+              </label>
+              <div className="layout-toggle">
+                <button aria-pressed={layout === "grid"} aria-label="Grid view" onClick={() => setLayout("grid")}>
+                  <LayoutGrid aria-hidden="true" />
+                </button>
+                <button aria-pressed={layout === "list"} aria-label="List view" onClick={() => setLayout("list")}>
+                  <List aria-hidden="true" />
+                </button>
+              </div>
+            </header>
+            <ul className={`games ${layout}`}>
+              {visible.map((game, i) => (
+                <GameCard
+                  key={game.path}
+                  game={game}
+                  size={game.size ?? sizes[game.path]}
+                  place={drive ? `${drive.label} › ${folderName(drive, parentOf(game.path))}` : ""}
+                  index={i}
+                  onMove={() => setMoving(game)}
+                />
+              ))}
+            </ul>
+            {visible.length === 0 && (
+              <p className="empty">{query ? "Nothing matches the search." : "No games here yet."}</p>
+            )}
+          </>
+        )}
+      </main>
+
       <Tasks tasks={tasks} onCancel={refresh} onDismiss={dismiss} />
       {moving && (
         <MoveDialog
@@ -137,6 +213,6 @@ export function App() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

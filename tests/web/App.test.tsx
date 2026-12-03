@@ -37,24 +37,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const rows = () => screen.getAllByRole("listitem").map((li) => li.textContent!.replace(/Move$/, ""));
+/** Each game card as [name, place, title ID, size]. */
+const cards = () =>
+  screen.getAllByRole("listitem").map((li) =>
+    [".name", ".place", ".title-id", ".size"].map((c) => li.querySelector(c)?.textContent),
+  );
 
-test("shows a tab per drive with its free space, the first one selected", async () => {
+test("shows each drive in the sidebar with its free space, the first one selected", async () => {
   render(<App />);
   const tabs = await screen.findAllByRole("tab");
   expect(tabs.map((t) => t.textContent)).toEqual(["Internal200.0 GB free of 800.0 GB", "USB 11000.0 GB free of 1000.0 GB"]);
   expect(tabs[0].getAttribute("aria-selected")).toBe("true");
-  expect((tabs[0].querySelector(".usage span") as HTMLElement).style.width).toBe("75%");
+  expect((tabs[0].querySelector(".gauge span") as HTMLElement).style.width).toBe("75%");
 });
 
-test("lists the selected drive's games by name, with icon and sizes loaded afterwards", async () => {
+test("shows the selected drive's games as cards, with icon and sizes loaded afterwards", async () => {
   render(<App />);
   await screen.findByText("Saros");
-  expect(rows()).toEqual(["Astro Bot.exfatInternal › dataPPSA05555image2.0 GB", expect.stringMatching(/^SarosInternal › dataPPSA07632folder/)]);
+  expect(cards()).toEqual([
+    ["Astro Bot.exfat", "Internal › data", "PPSA05555", "2.0 GB"],
+    ["Saros", "Internal › data", "PPSA07632", "…"],
+  ]);
   expect(await screen.findByText("70.0 GB")).toBeTruthy();
   expect(sizeRequests).toEqual(["/data/PPSA07632"]);
   const icon = within(screen.getAllByRole("listitem")[1]).getByRole("presentation") as HTMLImageElement;
   expect(icon.getAttribute("src")).toBe("/api/icon?path=%2Fdata%2FPPSA07632");
+  expect(within(screen.getAllByRole("listitem")[0]).getByText("AB")).toBeTruthy();
 });
 
 test("filters by name or title ID as you type", async () => {
@@ -62,18 +70,44 @@ test("filters by name or title ID as you type", async () => {
   await screen.findByText("Saros");
   const filter = screen.getByRole("searchbox", { name: "Filter" });
   fireEvent.change(filter, { target: { value: "astro" } });
-  expect(rows()).toEqual(["Astro Bot.exfatInternal › dataPPSA05555image2.0 GB"]);
+  expect(cards().map((c) => c[0])).toEqual(["Astro Bot.exfat"]);
   fireEvent.change(filter, { target: { value: "ppsa0763" } });
-  expect(rows().map((r) => r!.slice(0, 5))).toEqual(["Saros"]);
+  expect(cards().map((c) => c[0])).toEqual(["Saros"]);
   fireEvent.change(filter, { target: { value: "zelda" } });
-  expect(screen.getByText("Nothing matches the filter.")).toBeTruthy();
+  expect(screen.getByText("Nothing matches the search.")).toBeTruthy();
 });
 
-test("switching tabs shows that drive's games", async () => {
+test("the drive's folders narrow the list, with a count each", async () => {
+  render(<App />);
+  await screen.findByText("Saros");
+  const folders = screen.getByLabelText("Folders");
+  expect(within(folders).getAllByRole("button").map((b) => b.textContent)).toEqual(["Everything2", "data2", "homebrew0"]);
+  fireEvent.click(within(folders).getByRole("button", { name: /homebrew/ }));
+  expect(screen.getByText("No games here yet.")).toBeTruthy();
+  fireEvent.click(within(folders).getByRole("button", { name: /data/ }));
+  expect(cards()).toHaveLength(2);
+});
+
+test("switching drives shows that drive's games", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("tab", { name: /USB 1/ }));
   expect(screen.queryAllByRole("listitem")).toEqual([]);
-  expect(screen.getByText("No games on this drive.")).toBeTruthy();
+  expect(screen.getByText("No games here yet.")).toBeTruthy();
+});
+
+test("grid or list view is remembered", async () => {
+  localStorage.removeItem("haul.layout");
+  render(<App />);
+  await screen.findByText("Saros");
+  const list = () => screen.getByText("Saros").closest("ul")!;
+  expect(list().className).toBe("games grid");
+  fireEvent.click(screen.getByRole("button", { name: "List view" }));
+  expect(list().className).toBe("games list");
+  cleanup();
+  render(<App />);
+  await screen.findByText("Saros");
+  expect(list().className).toBe("games list");
+  localStorage.removeItem("haul.layout");
 });
 
 test("shows an error when the console can't be reached", async () => {
