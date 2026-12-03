@@ -7,6 +7,7 @@
 #include "drives.h"
 #include "files.h"
 #include "games.h"
+#include "launcher.h"
 #include "tasks.h"
 
 typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn);
@@ -85,6 +86,20 @@ serve_asset(struct MHD_Connection *conn, const char *url) {
     ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
     MHD_destroy_response(resp);
     return ret;
+  }
+  if(!strcmp(url, "/favicon.png")) {
+    const unsigned char *icon;
+    size_t size;
+
+    /* The tab icon is the tile's icon0.png, so the picture is stored once. */
+    if(!launcher_icon(&icon, &size) &&
+       (resp = MHD_create_response_from_buffer(size, (void *)icon, MHD_RESPMEM_PERSISTENT))) {
+      MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "image/png");
+      MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "max-age=86400");
+      ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
+      MHD_destroy_response(resp);
+      return ret;
+    }
   }
   return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
 }
