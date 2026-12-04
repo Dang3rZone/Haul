@@ -58,6 +58,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - Before the source is deleted, every copied file is flushed with `fsync`, and so is the destination folder after the rename. `sync()` isn't used: it may return before the data is written. A failed flush fails the task and keeps the source.
 - Copying into the same folder is a clash, so it gets a new name. Moving onto itself is refused.
 - Cancel: a queued task is cancelled at once, a running copy stops at its next 1 MB chunk.
+- Leftovers: at start, once an older Haul is gone and before the server opens, every `.haul-*` directly in a scan root is removed. Those can only be half copies from a move that was interrupted (Haul relaunched, a crash, rest mode, a pulled drive).
 - History: the last 20 finished tasks, in memory.
 
 ## Files actions
@@ -78,5 +79,6 @@ Deliberate gaps, so nobody fixes them by accident.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
 - A running delete can't be cancelled.
+- Only the scan roots are cleaned at start. An interrupted Files copy into any other folder leaves its `.haul-` copy there.
 - The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
 - No login. Haul is a LAN tool and anyone on the network can use it.
