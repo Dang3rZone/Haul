@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderSize, makeFolder, pasteItem, renameItem, type FileEntry, type Listing } from "./api";
-import { ActionBar, ConfirmDelete, NamePrompt, type Clip, type Selected } from "./FileActions";
+import { ApiError, deleteItem, fetchFiles, fetchFolderSize, fetchPins, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
+import { ActionBar, ConfirmDelete, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
@@ -30,7 +30,7 @@ type Props = {
   onQueued?: () => void;
 };
 
-type Dialog = { kind: "mkdir" } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string };
+type Dialog = { kind: "mkdir" } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
@@ -41,6 +41,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [pins, setPins] = useState<Pin[]>([]);
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -99,6 +100,11 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     if (fresh.length) setColumns(fresh);
   }
 
+  // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.
+  useEffect(() => {
+    fetchPins().then(setPins, () => {});
+  }, [refresh]);
+
   useEffect(() => {
     if (refresh) reloadAll();
     // Only when a task finishes.
@@ -112,17 +118,20 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const failed = (e: unknown) => setDialogError((e as Error).message);
   const last = columns[columns.length - 1];
 
-  async function paste(name?: string) {
-    if (!clipboard || !last) return;
+  const pinned = !!last && pins.some((pin) => pin.path === last.path);
+  const pin = (path: string, on: boolean) => setPinned(path, on).then(setPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
+
+  async function paste(dest: string, name?: string) {
+    if (!clipboard) return;
     try {
-      await pasteItem(clipboard.cut, clipboard.path, last.path, name);
+      await pasteItem(clipboard.cut, clipboard.path, dest, name);
       if (clipboard.cut) setClipboard(null);
       closeDialog();
       onQueued?.();
     } catch (e) {
       if (e instanceof ApiError && e.body.error === "exists") {
         setDialogError(name ? `${name} is taken there too.` : null);
-        setDialog({ kind: "copyas", suggestion: e.body.suggestion ?? "" });
+        setDialog({ kind: "copyas", suggestion: e.body.suggestion ?? "", dest });
       } else if (e instanceof ApiError && e.body.error === "not enough space") {
         closeDialog();
         setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
@@ -172,9 +181,12 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
         onCut={() => setClipboard(selected && { ...selected, cut: true })}
         onCancelCopy={() => setClipboard(null)}
         onView={() => selected && setViewing(selected)}
-        onPaste={() => paste()}
+        onPaste={() => last && paste(last.path)}
+        pinned={pinned}
+        onPin={() => last && pin(last.path, !pinned)}
         onDelete={() => selected && setDialog({ kind: "delete", target: selected })}
       />
+      {clipboard && pins.length > 0 && <PinnedFolders pins={pins} onPaste={paste} onUnpin={(path) => pin(path, false)} />}
       {error && <p role="alert">{error}</p>}
 
       <div className="columns" ref={strip}>
@@ -282,7 +294,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
           action="Paste"
           error={dialogError}
           onClose={closeDialog}
-          onSubmit={(name) => paste(name)}
+          onSubmit={(name) => paste(dialog.dest, name)}
         />
       )}
       {dialog?.kind === "delete" && (

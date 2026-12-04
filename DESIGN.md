@@ -48,6 +48,9 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | POST /api/files/copy?path=&dest=[&name=] | 202 `{id}`: queued. 400 into itself. |
 | POST /api/files/move?path=&dest=[&name=] | 202 `{id}`: queued. path follows the delete rules, dest the copy rules. 400 into itself. |
 | POST /api/move?path=&dest=[&name=] | 202 `{id}`: queued. path must be a listed game, dest a scan root. |
+| GET /api/pins | `{pins: [{path, missing}]}`: the pinned destination folders. missing is true when the folder is gone. |
+| POST /api/pins/add?path= | the new list. Only folders where Files may paste (403 elsewhere, 404 if not a folder), 409 "already pinned" or "too many pins" (32). |
+| POST /api/pins/remove?path= | the new list, 404 if not pinned. Works on a missing folder too. |
 | GET /api/tasks | `{tasks: [{id, kind, from, to, state, done, total, error}]}`. kind is move, copy or delete. to is null for a delete. state is queued, running, done, failed or canceled. |
 | POST /api/tasks/cancel?id= | `{}`, 404 if no such active task. |
 
@@ -64,10 +67,10 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - History: the last 20 finished tasks, in memory.
 
 ## Files actions
-Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Move (Cut, then Paste) takes its source away, so like delete it can't take an area's top or anything in `user/`, and it uses the same rename or copy, flush, then delete as Games. A copy stays on the clipboard for more pastes, a cut is used up by its paste. Delete, copy and move go through the task queue. Download is a plain GET the browser handles itself. It works on regular files anywhere and on folders on game drives, and the listing's `downloadable` greys the button out elsewhere, so the browser never lands on an error page. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
+Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Move (Cut, then Paste) takes its source away, so like delete it can't take an area's top or anything in `user/`, and it uses the same rename or copy, flush, then delete as Games. A copy stays on the clipboard for more pastes, a cut is used up by its paste. Delete, copy and move go through the task queue. Download is a plain GET the browser handles itself. It works on regular files anywhere and on folders on game drives, and the listing's `downloadable` greys the button out elsewhere, so the browser never lands on an error page. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403. Pin here pins the open folder as a paste destination (only where Paste works). While something is copied or cut, the pinned folders show as a row of full paths under the actions, and one press pastes there. A pinned folder that's gone shows as missing, can't take a paste and can be unpinned.
 
 ## Haul's own files
-`/data/haul/` is reserved for Haul's own files (log, settings). `temp` holds the path of the hidden copy in use (see Leftovers). The tile lives in `/user/app/HAUL00001`.
+`/data/haul/` is reserved for Haul's own files (log, settings). `temp` holds the path of the hidden copy in use (see Leftovers). `pins` holds the pinned destination folders, one path per line, written to a temp file, flushed and renamed into place. The tile lives in `/user/app/HAUL00001`.
 
 ## UI
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.

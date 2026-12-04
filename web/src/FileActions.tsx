@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Scissors, Trash2, X } from "lucide-react";
-import type { FileEntry } from "./api";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, X } from "lucide-react";
+import type { FileEntry, Pin } from "./api";
 import { useClose } from "./close";
 
 export type Selected = { path: string; entry: FileEntry };
@@ -19,12 +19,15 @@ type BarProps = {
   onCancelCopy: () => void;
   onView: () => void;
   onPaste: () => void;
+  /** The open folder is a pinned destination. */
+  pinned: boolean;
+  onPin: () => void;
   onDelete: () => void;
 };
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onPaste, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onPaste, pinned, onPin, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   return (
@@ -44,6 +47,11 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
       <button onClick={onNewFolder} disabled={!canAdd}>
         <FolderPlus aria-hidden="true" />
         New folder
+      </button>
+      {/* Pins the open folder, where New folder and Paste go, as a paste destination. */}
+      <button onClick={onPin} disabled={!canAdd && !pinned}>
+        {pinned ? <PinOff aria-hidden="true" /> : <PinIcon aria-hidden="true" />}
+        {pinned ? "Unpin here" : "Pin here"}
       </button>
       <button onClick={onRename} disabled={!canChange}>
         <Pencil aria-hidden="true" />
@@ -74,6 +82,26 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         Delete
       </button>
       <span className="selected-name">{selected ? selected.entry.name : "Select a file or folder"}</span>
+    </div>
+  );
+}
+
+/** Pinned folders, shown while something is copied or cut: one press pastes there. A pin whose folder is
+ * gone shows as missing and can only be unpinned. Full paths, since many drives have a homebrew folder. */
+export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste: (path: string) => void; onUnpin: (path: string) => void }) {
+  return (
+    <div className="actions" role="toolbar" aria-label="Pinned folders">
+      {pins.map((pin) => (
+        <span key={pin.path} className="paste-group armed">
+          <button onClick={() => onPaste(pin.path)} disabled={pin.missing} title={`Paste into ${pin.path}`}>
+            <PinIcon aria-hidden="true" />
+            {pin.missing ? `${pin.path} (missing)` : pin.path}
+          </button>
+          <button className="cancel-copy" onClick={() => onUnpin(pin.path)} aria-label={`Unpin ${pin.path}`}>
+            <X aria-hidden="true" />
+          </button>
+        </span>
+      ))}
     </div>
   );
 }
