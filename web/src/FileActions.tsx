@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, FolderPlus, Pencil, Trash2 } from "lucide-react";
+import { ClipboardPaste, Copy, Eye, FolderPlus, Pencil, Trash2, X } from "lucide-react";
 import type { FileEntry } from "./api";
 
 export type Selected = { path: string; entry: FileEntry };
@@ -12,16 +12,23 @@ type BarProps = {
   onNewFolder: () => void;
   onRename: () => void;
   onCopy: () => void;
+  onCancelCopy: () => void;
+  onView: () => void;
   onPaste: () => void;
   onDelete: () => void;
 };
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onPaste, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCancelCopy, onView, onPaste, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
+  const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   return (
     <div className="actions" role="toolbar" aria-label="File actions">
+      <button onClick={onView} disabled={!isFile}>
+        <Eye aria-hidden="true" />
+        View
+      </button>
       <button onClick={onNewFolder} disabled={!canAdd}>
         <FolderPlus aria-hidden="true" />
         New folder
@@ -38,6 +45,11 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         <ClipboardPaste aria-hidden="true" />
         {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
       </button>
+      {clipboard && (
+        <button className="icon" onClick={onCancelCopy} aria-label={`Cancel copying ${clipboard.entry.name}`} title="Cancel (Esc)">
+          <X aria-hidden="true" />
+        </button>
+      )}
       <button className="danger" onClick={onDelete} disabled={!canChange}>
         <Trash2 aria-hidden="true" />
         Delete

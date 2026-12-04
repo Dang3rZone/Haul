@@ -149,29 +149,29 @@ async function openDocs() {
   return screen.findByLabelText("/user/docs", { selector: ".column" });
 }
 
-test("clicking a text file shows it, and JSON comes out pretty-printed", async () => {
+test("double-clicking a text file shows it, and JSON comes out pretty-printed", async () => {
   const docs = await openDocs();
-  fireEvent.click(within(docs).getByRole("button", { name: /notes.txt/ }));
+  fireEvent.doubleClick(within(docs).getByRole("button", { name: /notes.txt/ }));
   const viewer = screen.getByRole("dialog", { name: "View notes.txt" });
   expect(await within(viewer).findByText("hello world")).toBeTruthy();
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
 
-  fireEvent.click(within(docs).getByRole("button", { name: /app.json/ }));
+  fireEvent.doubleClick(within(docs).getByRole("button", { name: /app.json/ }));
   const json = await screen.findByText(/numberOfSplitFiles/);
   expect(json.textContent).toBe('{\n  "numberOfSplitFiles": 1\n}');
 });
 
 test("images show as images, and binary or huge files say why they aren't shown", async () => {
   const docs = await openDocs();
-  fireEvent.click(within(docs).getByRole("button", { name: /icon0.png/ }));
+  fireEvent.doubleClick(within(docs).getByRole("button", { name: /icon0.png/ }));
   expect(screen.getByRole("img", { name: "icon0.png" }).getAttribute("src")).toBe("/api/files/read?path=%2Fuser%2Fdocs%2Ficon0.png");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
-  fireEvent.click(within(docs).getByRole("button", { name: /blob.bin/ }));
+  fireEvent.doubleClick(within(docs).getByRole("button", { name: /blob.bin/ }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/binary file/);
   fireEvent.click(screen.getByTestId("backdrop"));
 
-  fireEvent.click(within(docs).getByRole("button", { name: /huge.log/ }));
+  fireEvent.doubleClick(within(docs).getByRole("button", { name: /huge.log/ }));
   expect(screen.getByText(/Too big to show here \(2.0 MB\)/)).toBeTruthy();
 });

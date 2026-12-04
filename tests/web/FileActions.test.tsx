@@ -26,7 +26,7 @@ beforeEach(() => {
     const path = params.get("path") ?? "/";
     if (init?.method === "POST") {
       posts.push(url);
-      if (url.startsWith("/api/files/copy") && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
+      if (url.startsWith("/api/files/copy") && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
       return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
     }
     if (url === "/api/drives") return reply({ drives: [] });
@@ -135,4 +135,54 @@ test("after queueing, the dock says what a copy or delete is doing", async () =>
   fireEvent.click(within(screen.getByRole("dialog", { name: "Delete notes.txt" })).getByRole("button", { name: "Delete" }));
   const dock = await screen.findByRole("region", { name: "Moves" });
   expect(Array.from(dock.querySelectorAll(".task-title")).map((t) => t.textContent)).toEqual(["Delete notes.txt", "Copy Game → /mnt/usb0"]);
+});
+
+test("one click selects a file, and double click, Enter or View opens it", async () => {
+  const data = await openData();
+  const notes = within(data).getByRole("button", { name: /notes.txt/ });
+  fireEvent.click(notes);
+  expect(notes.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(action("View"));
+  expect(screen.getByRole("dialog", { name: "View notes.txt" })).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.doubleClick(notes);
+  expect(screen.getByRole("dialog", { name: "View notes.txt" })).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.keyDown(notes, { key: "Enter" });
+  expect(screen.getByRole("dialog", { name: "View notes.txt" })).toBeTruthy();
+});
+
+test("a pending copy can be cancelled with its button or Esc, and goes away when pasted or deleted", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
+  fireEvent.click(action("Copy"));
+  fireEvent.click(action("Cancel copying notes.txt"));
+  expect(action("Paste").disabled).toBe(true);
+
+  fireEvent.click(action("Copy"));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(action("Paste").disabled).toBe(true);
+
+  listings["/data"].entries.push(entry("other.txt", false, true, 1));
+  fireEvent.click(action("Copy"));
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Paste notes.txt"));
+  await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
+  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame"]);
+  listings["/data"].entries.pop();
+});
+
+test("deleting a folder also drops a pending copy of something inside it", async () => {
+  listings["/data/Game"].entries.push(entry("save.dat", false, true, 1));
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  fireEvent.click(within(await column("/data/Game")).getByRole("button", { name: /save.dat/ }));
+  fireEvent.click(action("Copy"));
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  fireEvent.click(action("Delete"));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Game" })).getByRole("button", { name: "Delete" }));
+  await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
+  listings["/data/Game"].entries.pop();
 });

@@ -104,6 +104,14 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
+  // Esc cancels a pending copy, unless a dialog or the viewer is open (they close first).
+  useEffect(() => {
+    if (!clipboard || dialog || viewing) return;
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setClipboard(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [clipboard, dialog, viewing]);
+
   const closeDialog = () => {
     setDialog(null);
     setDialogError(null);
@@ -115,6 +123,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     if (!clipboard || !last) return;
     try {
       await copyItem(clipboard.path, last.path, name);
+      setClipboard(null);
       closeDialog();
       onQueued?.();
     } catch (e) {
@@ -165,6 +174,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
         onNewFolder={() => setDialog({ kind: "mkdir" })}
         onRename={() => selected && setDialog({ kind: "rename", target: selected })}
         onCopy={() => setClipboard(selected)}
+        onCancelCopy={() => setClipboard(null)}
+        onView={() => selected && setViewing(selected)}
         onPaste={() => paste()}
         onDelete={() => selected && setDialog({ kind: "delete", target: selected })}
       />
@@ -204,16 +215,21 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
                     <li key={entry.name} title={`${entry.name} · ${day(entry.mtime)}`}>
                       <button
                         className={entry.folder || entry.link ? "row" : "row file"}
-                        aria-pressed={entry.folder || entry.link ? next?.path === path : undefined}
+                        aria-pressed={entry.folder || entry.link ? next?.path === path : selected?.path === path}
                         onClick={() => {
                           setSelected({ path, entry });
                           if (entry.folder || entry.link) open(path, depth + 1);
-                          else setViewing({ path, entry });
                         }}
+                        onDoubleClick={() => !(entry.folder || entry.link) && setViewing({ path, entry })}
                         onKeyDown={(e) => {
+                          const file = !(entry.folder || entry.link);
                           if (e.key === "ArrowDown") step(e, 1);
                           else if (e.key === "ArrowUp") step(e, -1);
-                          else if (e.key === "ArrowRight") e.currentTarget.click();
+                          else if (file && (e.key === "Enter" || e.key === "ArrowRight")) {
+                            e.preventDefault();
+                            setSelected({ path, entry });
+                            setViewing({ path, entry });
+                          } else if (e.key === "ArrowRight") e.currentTarget.click();
                           else if ((e.key === "ArrowLeft" || e.key === "Backspace") && depth > 0) setColumns(columns.slice(0, depth));
                         }}
                       >
@@ -290,7 +306,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
           onConfirm={() =>
             deleteItem(dialog.target.path)
               .then(() => {
-                if (clipboard?.path === dialog.target.path) setClipboard(null);
+                const gone = dialog.target.path;
+                if (clipboard && (clipboard.path === gone || clipboard.path.indexOf(gone + "/") === 0)) setClipboard(null);
                 setSelected(null);
                 closeDialog();
                 onQueued?.();
