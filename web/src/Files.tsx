@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
-import { ApiError, copyItem, deleteItem, fetchFiles, fetchFolderSize, makeFolder, renameItem, type FileEntry, type Listing } from "./api";
-import { ActionBar, ConfirmDelete, NamePrompt, type Selected } from "./FileActions";
+import { ApiError, deleteItem, fetchFiles, fetchFolderSize, makeFolder, pasteItem, renameItem, type FileEntry, type Listing } from "./api";
+import { ActionBar, ConfirmDelete, NamePrompt, type Clip, type Selected } from "./FileActions";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
 
@@ -17,15 +17,15 @@ function step(e: KeyboardEvent<HTMLButtonElement>, by: number) {
 }
 
 /** Column browser for the whole console: each folder you open adds a column to the right. Changes
- * (new folder, rename, copy, delete) are only allowed on game drives. */
+ * (new folder, rename, copy, move, delete) are only allowed on game drives. */
 type Props = {
   /** Folder to reopen, with every column on the way to it. */
   start?: string | null;
   /** Called with the deepest open folder, or null at the root. */
   onPath?: (path: string | null) => void;
-  /** Bumped when a copy or delete finishes, so the open folders are read again. */
+  /** Bumped when a copy, move or delete finishes, so the open folders are read again. */
   refresh?: number;
-  /** Called after a copy or delete is queued, so the moves dock starts following it. */
+  /** Called after a copy, move or delete is queued, so the moves dock starts following it. */
   onQueued?: () => void;
 };
 
@@ -37,7 +37,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ path: string; entry: FileEntry } | null>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
-  const [clipboard, setClipboard] = useState<Selected | null>(null);
+  const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -122,7 +122,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   async function paste(name?: string) {
     if (!clipboard || !last) return;
     try {
-      await copyItem(clipboard.path, last.path, name);
+      await pasteItem(clipboard.cut, clipboard.path, last.path, name);
+      if (clipboard.cut) setClipboard(null);
       closeDialog();
       onQueued?.();
     } catch (e) {
@@ -134,7 +135,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
         setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
       } else {
         closeDialog();
-        setError(`Could not copy ${clipboard.entry.name}: ${(e as Error).message}`);
+        setError(`Could not ${clipboard.cut ? "move" : "copy"} ${clipboard.entry.name}: ${(e as Error).message}`);
       }
     }
   }
@@ -172,7 +173,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
         clipboard={clipboard}
         onNewFolder={() => setDialog({ kind: "mkdir" })}
         onRename={() => selected && setDialog({ kind: "rename", target: selected })}
-        onCopy={() => setClipboard(selected)}
+        onCopy={() => setClipboard(selected && { ...selected, cut: false })}
+        onCut={() => setClipboard(selected && { ...selected, cut: true })}
         onCancelCopy={() => setClipboard(null)}
         onView={() => selected && setViewing(selected)}
         onPaste={() => paste()}
@@ -280,7 +282,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
       {dialog?.kind === "copyas" && clipboard && (
         <NamePrompt
           title={`${clipboard.entry.name} is already there`}
-          label="Copy as"
+          label={clipboard.cut ? "Move as" : "Copy as"}
           initial={dialog.suggestion}
           action="Paste"
           error={dialogError}

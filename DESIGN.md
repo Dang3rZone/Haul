@@ -46,11 +46,12 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | POST /api/files/rename?path=&name= | 200 `{path}`, 409 if the new name exists or a task is using it. |
 | POST /api/files/delete?path= | 202 `{id}`: queued. 409 if a task is using it. |
 | POST /api/files/copy?path=&dest=[&name=] | 202 `{id}`: queued. 400 into itself. |
+| POST /api/files/move?path=&dest=[&name=] | 202 `{id}`: queued. path follows the delete rules, dest the copy rules. 400 into itself. |
 | POST /api/move?path=&dest=[&name=] | 202 `{id}`: queued. path must be a listed game, dest a scan root. |
 | GET /api/tasks | `{tasks: [{id, kind, from, to, state, done, total, error}]}`. kind is move, copy or delete. to is null for a delete. state is queued, running, done, failed or canceled. |
 | POST /api/tasks/cancel?id= | `{}`, 404 if no such active task. |
 
-Move and copy share the clash and space answers: 409 `{error: "exists", suggestion}` with a free name like `Game (2)` (a file keeps its extension), and 507 `{error: "not enough space", need, free}`. 409 "already queued" when the same source already has an active task. Names can't contain `/`, be `.` or `..`, or start with `.haul-`.
+Move and copy share the clash and space answers: 409 `{error: "exists", suggestion}` with a free name like `Game (2)` (a file keeps its extension), and 507 `{error: "not enough space", need, free}`. 409 "already queued" when the same source already has an active task, and for a move 409 "in use by another task" when an active task reads or writes anything inside it. Names can't contain `/`, be `.` or `..`, or start with `.haul-`.
 
 ## Moves and copies
 - Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
@@ -59,14 +60,14 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - Before the source is deleted, every copied file is flushed with `fsync`, and so is the destination folder after the rename. `sync()` isn't used: it may return before the data is written. A failed flush fails the task and keeps the source.
 - Copying into the same folder is a clash, so it gets a new name. Moving onto itself is refused.
 - Cancel: a queued task is cancelled at once, a running copy stops at its next 1 MB chunk.
-- Leftovers: at start, once an older Haul is gone and before the server opens, every `.haul-*` directly in a scan root is removed. Those can only be half copies from a move that was interrupted (Haul relaunched, a crash, rest mode, a pulled drive).
+- Leftovers: at start, once an older Haul is gone and before the server opens, every `.haul-*` directly in a scan root is removed, and so is the `.haul-` path listed in `/data/haul/temp`. Those can only be half copies from a move or copy that was interrupted (Haul relaunched, a crash, rest mode, a pulled drive). Before each copy starts, its temp path is written to that file and flushed. One task runs at a time, so it holds one line, and it is only cleared at start: by then nothing runs, so a listed path that still exists is a leftover. A listed path whose name doesn't start with `.haul-` is never removed.
 - History: the last 20 finished tasks, in memory.
 
 ## Files actions
-Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Delete and copy go through the task queue. Download is a plain GET the browser handles itself. It works on regular files anywhere and on folders on game drives, and the listing's `downloadable` greys the button out elsewhere, so the browser never lands on an error page. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
+Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Move (Cut, then Paste) takes its source away, so like delete it can't take an area's top or anything in `user/`, and it uses the same rename or copy, flush, then delete as Games. A copy stays on the clipboard for more pastes, a cut is used up by its paste. Delete, copy and move go through the task queue. Download is a plain GET the browser handles itself. It works on regular files anywhere and on folders on game drives, and the listing's `downloadable` greys the button out elsewhere, so the browser never lands on an error page. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
 
 ## Haul's own files
-`/data/haul/` is reserved for Haul's own files (log, settings). Nothing is written there yet. The tile lives in `/user/app/HAUL00001`.
+`/data/haul/` is reserved for Haul's own files (log, settings). `temp` holds the path of the hidden copy in use (see Leftovers). The tile lives in `/user/app/HAUL00001`.
 
 ## UI
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
@@ -81,7 +82,6 @@ Deliberate gaps, so nobody fixes them by accident.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
 - A running delete can't be cancelled.
-- Only the scan roots are cleaned at start. An interrupted Files copy into any other folder leaves its `.haul-` copy there.
 - The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
 - A folder tar is streamed straight from disk and a download doesn't wait for tasks. If the folder changes meanwhile, a resume restarts from zero (its ETag changes) and a file that shrank is padded with zeros. Only folders and regular files go in the tar, links are skipped.
 - No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.

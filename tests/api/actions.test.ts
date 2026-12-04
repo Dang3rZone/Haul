@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -95,6 +95,37 @@ test("copy refuses system folders and copying a folder into itself", async () =>
   expect((await post("copy", { path: at("data/homebrew/Game"), dest: at("system") })).status).toBe(403);
   expect((await post("copy", { path: at("system/thing.bin"), dest: at("data") })).status).toBe(403);
   expect((await post("copy", { path: at("data/homebrew"), dest: at("data/homebrew/Game") })).status).toBe(400);
+});
+
+test("move renames on the same drive, copies across drives and notes the hidden copy for the next start", async () => {
+  file("data/Moved/a.bin", Buffer.alloc(50, 3));
+  expect((await post("move", { path: at("data/Moved"), dest: at("data/homebrew") })).status).toBe(202);
+  await settle();
+  expect(existsSync(at("data/Moved"))).toBe(false);
+  expect((await post("move", { path: at("data/homebrew/Moved"), dest: at("mnt/usb0") })).status).toBe(202);
+  const tasks = await settle();
+  expect(tasks.slice(-2).map((t: { kind: string; state: string }) => [t.kind, t.state])).toEqual([["move", "done"], ["move", "done"]]);
+  expect(readFileSync(at("mnt/usb0/Moved/a.bin"))).toEqual(Buffer.alloc(50, 3));
+  expect(existsSync(at("data/homebrew/Moved")) || existsSync(at("mnt/usb0/.haul-Moved"))).toBe(false);
+  expect(readFileSync(at("data/haul/temp"), "utf8")).toBe(at("mnt/usb0/.haul-Moved"));
+});
+
+test("move refuses what Files can't take away: installed games, user folders, area tops and system folders", async () => {
+  for (const path of ["user/app/PPSA00001", "mnt/usb0/user/app/PPSA00002", "data", "mnt/usb0", "system/thing.bin"]) {
+    expect((await post("move", { path: at(path), dest: at("mnt/usb0/Game") })).status, path).toBe(403);
+  }
+  expect((await post("move", { path: at("data/homebrew/Game"), dest: at("system") })).status).toBe(403);
+  expect((await post("move", { path: at("data/homebrew"), dest: at("data/homebrew/Game") })).status).toBe(400);
+});
+
+test("move refuses a folder while another task is using something inside it", async () => {
+  file("data/Busy/Big.exfat");
+  truncateSync(at("data/Busy/Big.exfat"), 512 * 1024 ** 2);
+  const { body } = await post("copy", { path: at("data/Busy/Big.exfat"), dest: at("mnt/usb0") });
+  expect(await post("move", { path: at("data/Busy"), dest: at("mnt/usb0") })).toEqual({ status: 409, body: { error: "in use by another task" } });
+  await fetch(`${server.base}/api/tasks/cancel?id=${body.id}`, { method: "POST", headers: { "X-Haul": "1" } });
+  await settle();
+  rmSync(at("data/Busy"), { recursive: true });
 });
 
 test("delete removes a whole folder, but never an area's top folder, system folders or installed games", async () => {

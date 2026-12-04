@@ -1,17 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Trash2, X } from "lucide-react";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Scissors, Trash2, X } from "lucide-react";
 import type { FileEntry } from "./api";
 
 export type Selected = { path: string; entry: FileEntry };
+/** Copied, or cut to be moved. */
+export type Clip = Selected & { cut: boolean };
 
 type BarProps = {
   selected: Selected | null;
   /** The deepest open folder accepts new folders and pastes. */
   canAdd: boolean;
-  clipboard: Selected | null;
+  clipboard: Clip | null;
   onNewFolder: () => void;
   onRename: () => void;
   onCopy: () => void;
+  onCut: () => void;
   onCancelCopy: () => void;
   onView: () => void;
   onPaste: () => void;
@@ -20,7 +23,7 @@ type BarProps = {
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCancelCopy, onView, onPaste, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onPaste, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   return (
@@ -49,14 +52,18 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         <Copy aria-hidden="true" />
         Copy
       </button>
-      {/* The copy stays until it's cancelled, so it can be pasted more than once. */}
+      <button onClick={onCut} disabled={!canChange}>
+        <Scissors aria-hidden="true" />
+        Cut
+      </button>
+      {/* A copy stays until it's cancelled, so it can be pasted more than once. A cut goes with its paste. */}
       <span className={clipboard ? "paste-group armed" : "paste-group"}>
         <button onClick={onPaste} disabled={!canAdd || !clipboard}>
           <ClipboardPaste aria-hidden="true" />
           {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
         </button>
         {clipboard && (
-          <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel copying ${clipboard.entry.name}`} title="Cancel (Esc)">
+          <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel ${clipboard.cut ? "moving" : "copying"} ${clipboard.entry.name}`} title="Cancel (Esc)">
             <X aria-hidden="true" />
           </button>
         )}
