@@ -51,6 +51,16 @@ test("shows each drive in the sidebar with its free space, the first one selecte
   expect((tabs[0].querySelector(".gauge span") as HTMLElement).style.width).toBe("75%");
 });
 
+test("shows the HAUL wordmark with a copper A and the by Dang3rZone credit", async () => {
+  render(<App />);
+  await screen.findAllByRole("tab");
+  const brand = document.querySelector(".brand")!;
+  expect(brand.textContent).toBe("HAUL");
+  expect(brand.querySelector(".brand-a")!.textContent).toBe("A");
+  const credit = screen.getByRole("link", { name: "by Dang3rZone" });
+  expect(credit.getAttribute("href")).toBe("https://github.com/Dang3rZone");
+});
+
 test("shows the selected drive's games as cards, with icon and sizes loaded afterwards", async () => {
   render(<App />);
   // The folder size arrives after the list, so wait for it instead of racing the "…" placeholder.

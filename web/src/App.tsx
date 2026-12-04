@@ -114,7 +114,9 @@ export function App() {
       <aside className="sidebar">
         <div className="brand">
           <Truck aria-hidden="true" />
-          <span>Haul</span>
+          <span>
+            H<span className="brand-a">A</span>UL
+          </span>
         </div>
         <nav className="views" aria-label="View">
           <button aria-pressed={view === "games"} onClick={() => {
@@ -170,6 +172,9 @@ export function App() {
             )}
           </>
         )}
+        <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
+          by Dang3rZone
+        </a>
       </aside>
 
       <main className="main">

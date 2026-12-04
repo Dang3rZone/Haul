@@ -124,6 +124,8 @@ svg {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 22px 18px;
   background: linear-gradient(180deg, rgba(20, 33, 58, 0.92), rgba(12, 20, 36, 0.92));
   border-right: 1px solid var(--line);
@@ -152,8 +154,25 @@ svg {
   width: 32px;
   height: 32px;
   margin-right: 10px;
+  color: var(--steel);
+}
+
+.brand-a {
   color: var(--copper-hi);
-  filter: drop-shadow(0 0 10px var(--copper-glow));
+}
+
+/* The sidebar is a column, so the credit sits at its bottom. */
+.credit {
+  margin: auto 4px 0;
+  padding-top: 18px;
+  line-height: 44px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.credit:hover {
+  color: var(--copper-hi);
 }
 
 .views {
