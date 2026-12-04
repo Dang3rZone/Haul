@@ -13,11 +13,13 @@ const listings: Record<string, Listing> = {
   "/system": { root: "/", path: "/system", writable: false, entries: [entry("thing.bin", false, false, 10)] },
 };
 let posts: string[];
+let postHeaders: unknown[];
 let tasks: unknown[];
 let requested: string[];
 
 beforeEach(() => {
   posts = [];
+  postHeaders = [];
   requested = [];
   tasks = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -26,6 +28,7 @@ beforeEach(() => {
     const path = params.get("path") ?? "/";
     if (init?.method === "POST") {
       posts.push(url);
+      postHeaders.push(init.headers);
       if (url.startsWith("/api/files/copy") && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
       return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
     }
@@ -76,6 +79,7 @@ test("new folder goes into the open folder", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(posts).toEqual(["/api/files/mkdir?path=%2Fdata&name=Backups"]);
+  expect(postHeaders).toEqual([{ "X-Haul": "1" }]);
   expect(requested.slice(-2)).toEqual(["/", "/data"]);
 });
 

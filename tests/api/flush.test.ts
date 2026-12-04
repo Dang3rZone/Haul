@@ -21,7 +21,7 @@ async function moveToUsb(env: Record<string, string>) {
   mkdirSync(join(root, "mnt/usb0"), { recursive: true });
   server = await startServer(root, env);
   const query = new URLSearchParams({ path: join(root, "data/homebrew/Game"), dest: join(root, "mnt/usb0") });
-  expect((await fetch(`${server.base}/api/move?${query}`, { method: "POST" })).status).toBe(202);
+  expect((await fetch(`${server.base}/api/move?${query}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(202);
   for (let i = 0; i < 100; i++) {
     const { tasks } = await (await fetch(server.base + "/api/tasks")).json();
     if (tasks[0].state !== "queued" && tasks[0].state !== "running") return tasks[0];

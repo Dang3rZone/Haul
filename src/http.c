@@ -1,7 +1,11 @@
 #include "http.h"
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "assets.h"
 #include "drives.h"
@@ -110,6 +114,30 @@ serve_asset(struct MHD_Connection *conn, const char *url) {
   return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
 }
 
+/* Haul is reached by IP or as localhost (the tile). Any other Host means a page on some other site
+ * pointed its own domain at the console (DNS rebinding), so it could read and change things. */
+static int
+host_allowed(const char *host) {
+  char name[64];
+  const char *colon;
+  struct in_addr v4;
+  struct in6_addr v6;
+  size_t len;
+
+  if(!host) return 1;
+  if(host[0] == '[') {
+    const char *end = strchr(host, ']');
+    if(!end || (size_t)(end - host - 1) >= sizeof(name)) return 0;
+    snprintf(name, sizeof(name), "%.*s", (int)(end - host - 1), host + 1);
+    return inet_pton(AF_INET6, name, &v6) == 1 && (!end[1] || end[1] == ':');
+  }
+  colon = strchr(host, ':');
+  len = colon ? (size_t)(colon - host) : strlen(host);
+  if(len >= sizeof(name)) return 0;
+  snprintf(name, sizeof(name), "%.*s", (int)len, host);
+  return !strcasecmp(name, "localhost") || inet_pton(AF_INET, name, &v4) == 1;
+}
+
 static enum MHD_Result
 on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *method,
            const char *version, const char *upload_data, size_t *upload_data_size,
@@ -121,6 +149,14 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
   (void)upload_data;
   (void)upload_data_size;
   (void)con_cls;
+  if(!host_allowed(MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_HOST))) {
+    return http_send_error(conn, MHD_HTTP_FORBIDDEN, "open Haul by the console's IP address");
+  }
+  /* A custom header can't be sent by another site's page without a CORS preflight, which Haul never
+   * answers, so every change has to come from Haul's own page. */
+  if(!strcmp(method, MHD_HTTP_METHOD_POST) && !MHD_lookup_connection_value(conn, MHD_HEADER_KIND, "X-Haul")) {
+    return http_send_error(conn, MHD_HTTP_FORBIDDEN, "missing X-Haul header");
+  }
   for(size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     if(strcmp(url, routes[i].url)) continue;
     url_known = 1;

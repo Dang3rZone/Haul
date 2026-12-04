@@ -13,7 +13,7 @@ function file(path: string, content: string | Buffer = "") {
 }
 
 const post = async (action: string, params: Record<string, string>) => {
-  const res = await fetch(`${server.base}/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST" });
+  const res = await fetch(`${server.base}/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST", headers: { "X-Haul": "1" } });
   return { status: res.status, body: await res.json() };
 };
 const at = (path: string) => join(root, path);
