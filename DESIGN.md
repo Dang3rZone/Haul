@@ -55,6 +55,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
 - Same drive move: `rename()`.
 - Different drive, or a copy: copy into a hidden `.haul-<name>` next to the destination, rename it into place once complete, then (for a move) delete the source. A failure or cancel removes the partial copy and leaves the source untouched. Links are recreated, never followed.
+- Before the source is deleted, every copied file is flushed with `fsync`, and so is the destination folder after the rename. `sync()` isn't used: it may return before the data is written. A failed flush fails the task and keeps the source.
 - Copying into the same folder is a clash, so it gets a new name. Moving onto itself is refused.
 - Cancel: a queued task is cancelled at once, a running copy stops at its next 1 MB chunk.
 - History: the last 20 finished tasks, in memory.

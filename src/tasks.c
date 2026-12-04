@@ -117,6 +117,28 @@ canceled(task_t *t) {
   return cancel;
 }
 
+/* Waits until the data is on the disk. sync() isn't enough: it may return before the buffers are written. */
+static int
+flush(int fd) {
+#ifndef __PROSPERO__
+  /* Lets the Linux tests check that a failed flush keeps the original. */
+  if(getenv("HAUL_FAIL_FLUSH")) {
+    errno = EIO;
+    return -1;
+  }
+#endif
+  return fsync(fd);
+}
+
+static int
+flush_path(const char *path) {
+  int fd = open(path, O_RDONLY);
+  int ret = fd < 0 ? -1 : flush(fd);
+
+  if(fd >= 0) close(fd);
+  return ret;
+}
+
 static int
 copy_file(task_t *t, const char *src, const char *dst, mode_t mode, char *buf) {
   int in = open(src, O_RDONLY);
@@ -136,8 +158,8 @@ copy_file(task_t *t, const char *src, const char *dst, mode_t mode, char *buf) {
     t->done += (unsigned long long)n;
     pthread_mutex_unlock(&lock);
   }
-  if(out >= 0 && n == 0) ret = 0;
-  if(out >= 0 && close(out)) ret = -1;
+  if(out >= 0 && n == 0 && !flush(out)) ret = 0;
+  if(out >= 0 && close(out) && !ret) ret = -1;
   if(in >= 0) close(in);
   return ret;
 }
@@ -235,6 +257,9 @@ run(task_t *t) {
     remove_tree(temp);
     return finish(t, FAILED, error);
   }
+  /* Every copied file was flushed. Flush the folder too, so the new name is on the disk before the
+   * original goes: pulling a USB drive or losing power now can't lose the game. */
+  if(flush_path(parent)) return finish(t, FAILED, "the copy could not be flushed to disk, so the original was kept");
   if(t->kind == TASK_COPY) return finish(t, DONE, NULL);
   remove_tree(t->src);
   finish(t, DONE, access(t->src, F_OK) ? NULL : "copied, but the original could not be fully deleted");

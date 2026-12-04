@@ -6,10 +6,10 @@ export type Server = { base: string; stop: () => Promise<void> };
 const BINARY = resolve(process.env.HAUL_BIN ?? "haul-linux");
 
 /** Starts the Linux build on a free port, with paths under `root`, and resolves once it listens. */
-export function startServer(root = ""): Promise<Server> {
+export function startServer(root = "", env: Record<string, string> = {}): Promise<Server> {
   return new Promise((done, fail) => {
     const child = spawn(BINARY, [], {
-      env: { ...process.env, HAUL_PORT: "0", HAUL_ROOT: root },
+      env: { ...process.env, HAUL_PORT: "0", HAUL_ROOT: root, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";
