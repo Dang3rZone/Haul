@@ -1,0 +1,81 @@
+# DESIGN.md
+
+The contract for Haul: what each part does, the API between the C side and `web/src/api.ts`, and the limits that are there on purpose. The tests pin the details. Change this file in the same PR as the code it describes.
+
+## Overview
+One payload process.
+- `main.c` kills any older Haul (found by its thread name, `haul.elf`), starts the HTTP daemon, installs the Media tab tile and sends a console notification with the version and port. Port 8910, fixed. The Linux build reads `HAUL_PORT` (0 picks a free port) and `HAUL_ROOT`, a folder that stands in for the console's `/`.
+- The HTTP daemon (libmicrohttpd) runs a thread per connection. On the console those threads have a small stack (about 64 KB). The Linux build gives them the same 64 KB so the tests catch stack hogs.
+- One worker thread runs the task queue (moves, copies, deletes), one task at a time.
+- `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. Existing tile files are never overwritten, so a replaced icon stays.
+- The UI is built by Vite into `build/web`, turned into C by `scripts/embed.mjs` and served from memory: `/index.html` with `no-store`, `/assets/*` as immutable. `/favicon.png` serves the tile icon (PS5 build only).
+
+## Drives
+| id | Label | Path |
+| --- | --- | --- |
+| internal | Internal | /user |
+| m2 | M.2 SSD | /mnt/ext1 |
+| ext | Extended storage | /mnt/ext0 |
+| usb0 to usb7 | USB 1 to USB 8 | /mnt/usb0 to /mnt/usb7 |
+
+On the console a drive other than Internal counts only when `statfs(path).f_mntonname` equals the path, so an empty mount point is skipped.
+- Scan roots: Internal uses `/data` and `/data/homebrew`. Every other drive uses its root and `homebrew/`. Only direct children of a scan root are games.
+- Installed titles: `/user/app/<title ID>` on Internal, `<drive>/user/app/<title ID>` elsewhere. Their metadata and icon come from `<drive>/user/appmeta/<title ID>/`, then `/user/appmeta/<title ID>/`.
+
+## What counts as a game
+- Folder: has `sce_sys/param.json` (PS5) or `sce_sys/param.sfo` (PS4). Name, title ID and version come from there.
+- Image: `.exfat`, `.ffpkg`, `.ffpfsc`. Named from the file name, title ID taken from it when there is one.
+- Payload: `.elf`.
+- Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). Installed games are never moved or deleted.
+
+## API
+Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Paths are absolute console paths, passed as `path` and `dest` query parameters.
+
+| Route | Answer |
+| --- | --- |
+| GET /api/version | `{name, version}` |
+| GET /api/drives | `{drives: [{id, label, path, roots, total, free}]}` |
+| GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, payload or installed. size is null for folders and installed games (ask /api/size). |
+| GET /api/size?path= | `{size}`: bytes of every regular file below, links not followed. Only for direct children of a scan root or of user/app. |
+| GET /api/icon?path= | the game's icon0.png, from its folder or from appmeta. Same paths as /api/size. |
+| GET /api/files?path= | `{root, path, writable, entries: [{name, folder, link, size, mtime, title, writable}]}`. Folders first. Links are listed, not followed. title is the game name for folders named like a title ID. No path means `/`. |
+| GET /api/files/size?path= | `{size}`. 403 outside game drives (drive paths and /data). |
+| GET /api/files/read?path= | the file's bytes, typed as an image by extension, else `text/plain`. Regular files only, up to 8 MB (413 above). |
+| POST /api/files/mkdir?path=&name= | 201 `{path}`, 409 if it exists. |
+| POST /api/files/rename?path=&name= | 200 `{path}`, 409 if the new name exists or a task is using it. |
+| POST /api/files/delete?path= | 202 `{id}`: queued. 409 if a task is using it. |
+| POST /api/files/copy?path=&dest=[&name=] | 202 `{id}`: queued. 400 into itself. |
+| POST /api/move?path=&dest=[&name=] | 202 `{id}`: queued. path must be a listed game, dest a scan root. |
+| GET /api/tasks | `{tasks: [{id, kind, from, to, state, done, total, error}]}`. kind is move, copy or delete. to is null for a delete. state is queued, running, done, failed or canceled. |
+| POST /api/tasks/cancel?id= | `{}`, 404 if no such active task. |
+
+Move and copy share the clash and space answers: 409 `{error: "exists", suggestion}` with a free name like `Game (2)` (a file keeps its extension), and 507 `{error: "not enough space", need, free}`. 409 "already queued" when the same source already has an active task. Names can't contain `/`, be `.` or `..`, or start with `.haul-`.
+
+## Moves and copies
+- Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
+- Same drive move: `rename()`.
+- Different drive, or a copy: copy into a hidden `.haul-<name>` next to the destination, rename it into place once complete, then (for a move) delete the source. A failure or cancel removes the partial copy and leaves the source untouched. Links are recreated, never followed.
+- Copying into the same folder is a clash, so it gets a new name. Moving onto itself is refused.
+- Cancel: a queued task is cancelled at once, a running copy stops at its next 1 MB chunk.
+- History: the last 20 finished tasks, in memory.
+
+## Files actions
+Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Delete and copy go through the task queue. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
+
+## Haul's own files
+`/data/haul/` is reserved for Haul's own files (log, settings). Nothing is written there yet. The tile lives in `/user/app/HAUL00001`.
+
+## UI
+- Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
+- Where you are (view, drive, folder, search, Files path) lives in the URL hash, so a refresh lands in the same place.
+- The text viewer shows up to 1 MB. Bigger or binary files get a note instead.
+
+## Known limits
+Deliberate gaps, so nobody fixes them by accident.
+- Images are named from the file name. `.pkg` files aren't listed in Games yet.
+- Only direct children of the scan roots are found, not games in subfolders.
+- One task at a time, and the history is lost when Haul restarts.
+- A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
+- A running delete can't be cancelled.
+- The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
+- No login. Haul is a LAN tool and anyone on the network can use it.

@@ -1,0 +1,65 @@
+# AGENTS.md
+
+Instructions for coding agents working on Haul. Read this first, then DESIGN.md.
+
+## What this is
+Haul is a game storage manager for jailbroken PS5 consoles. A small C payload serves a React UI on port 8910, opened from the Haul tile in the Media tab or from any browser on the network. It lists the games on every drive and moves them between drives safely. It doesn't run, install or patch games. Nothing else.
+
+## Layout
+| Path | What |
+| --- | --- |
+| src/main.c | start, single instance, the tile |
+| src/http.c | routes and the embedded UI |
+| src/drives.c | drives and scan roots |
+| src/games.c | game scan, param.json, param.sfo and app.pkg readers, sizes, icons |
+| src/files.c | Files view: listing, folder sizes, viewer, actions |
+| src/tasks.c | the task queue (move, copy, delete) and its worker |
+| src/launcher.c | the Media tab tile (HAUL00001) |
+| src/notify.c, src/json.c | console notifications, JSON helpers |
+| web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, api.ts |
+| tests/api, tests/web | API tests against the Linux build, UI tests |
+| DESIGN.md | the contract: API, paths, moves, known limits |
+
+## Build and check
+- `npm ci` once. The UI is built with Vite and embedded into the binary.
+- `make linux`, then `npm test` and `npm run typecheck`. The C code builds with -Wall -Werror, so no warnings.
+- One test file: `npx vitest run tests/api/move.test.ts` (API tests need `make linux` first).
+- API tests run the Linux build against a fake console tree (HAUL_ROOT), with the console's small request stacks.
+- PS5 build: the PS5 Payload SDK, `scripts/install-libmicrohttpd.sh`, then `make`. CI builds the ELF (artifact haul-elf).
+
+## Before reporting done
+- Run the full test suite and the type check.
+- When you fix a bug, take the fix out once and confirm the new test fails.
+- Linux tests are not console tests. Say plainly what was not tested on a PS5.
+
+## Rules
+- DESIGN.md is the contract. Change it in the same PR as the code.
+- Never write outside game drives: /data, and the M.2, extended storage and USB drives except their user/ folder. Haul's own files go in /data/haul/. Installed games are never moved or deleted.
+- Moves copy into a hidden .haul-<name>, rename it into place once complete, and only then delete the source.
+- Credits: code taken from another project keeps its credit at the top of the file and in the README. Don't name other projects anywhere else: code, comments, docs, issues, PRs or commits.
+- Smallest correct diff, matching the surrounding code. No new dependencies without asking first, and an added one gets its license credited. Comment deliberate shortcuts and their limits. Error messages name the path.
+- C: return type on its own line, two space indent, `if(` without a space, bounds checks on every offset read from a file.
+- Drives are called Internal, M.2 SSD, Extended storage and USB 1 to 8 in the UI.
+
+## PS5 rules
+- Guard PS5 only code with `#ifdef __PROSPERO__`. Link -lSceIpmi before -lSceAppInstUtil.
+- Threads have a small stack on the console (about 64 KB). No big buffers on the stack. Set the stack size of any thread you create.
+- Never use MHD_create_response_from_fd: sendfile cuts files short on the console. Read into memory or stream with a callback.
+- Only read regular files (lstat and S_ISREG). List folders with lstat only and never follow links: following links while listing / panicked the console.
+- Never walk system folders recursively. Walks stay on game drives.
+
+## UI
+- The PS5 browser is old WebKit. The bundle targets safari13 (no ?. or ??) and tests/web/css.test.ts bans the CSS it can't handle.
+- It's used with a D-pad cursor at 1920x1080 and on phones: 44 px targets and a visible focus ring.
+- React 19 and TypeScript, plain CSS with the tokens in web/src/styles.css, lucide-react icons. No CSS framework.
+- No external requests, except the update check.
+
+## Scope
+Every feature serves see, move or reclaim. No new top level views (Games, Files, Reclaim).
+Not planned: installing packages, loading payloads, cheats, save management, a file editor, an FTP server, downloading games or apps from the internet, console themes.
+
+## Pull requests
+- One PR, one change. A second fix or feature goes in another PR.
+- `Closes #N` in the description, and fill in the PR template.
+- Describe only what is in the diff and only the tests you ran.
+- Never change the version, CHANGELOG.md or the release workflow. Only the maintainer releases.
