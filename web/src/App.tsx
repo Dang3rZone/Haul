@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
 import { fetchDrives, fetchGames, fetchSize, parentOf, type Drive, type Game } from "./api";
@@ -97,19 +97,24 @@ export function App() {
   useBackButton(() => view === "files" && (setView("games"), true), () => writePlace(place));
 
   // L1 and R1 switch drives in Games. The controller sends them as F5 and F6 with no key code, so a
-  // keyboard's F5 still reloads. Taking the key stops L1's default, the browser's Back.
+  // keyboard's F5 still reloads. Taking the key stops L1's default, the browser's Back. One listener from
+  // the start reads the latest state, so a press right after the drives load isn't missed.
+  const switchDrive = useRef<(by: number) => boolean>(() => false);
+  switchDrive.current = (by) => {
+    if (view !== "games" || moving || !drives?.length) return false;
+    const next = drives[(drives.findIndex((d) => d.id === driveId) + by + drives.length) % drives.length];
+    setDriveId(next.id);
+    setFolder(null);
+    return true;
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const by = e.code !== "Unidentified" ? 0 : e.key === "F5" ? -1 : e.key === "F6" ? 1 : 0;
-      if (!by || view !== "games" || moving || !drives?.length) return;
-      e.preventDefault();
-      const next = drives[(drives.findIndex((d) => d.id === driveId) + by + drives.length) % drives.length];
-      setDriveId(next.id);
-      setFolder(null);
+      if (by && switchDrive.current(by)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, moving, drives, driveId]);
+  }, []);
 
   if (error) {
     return (
