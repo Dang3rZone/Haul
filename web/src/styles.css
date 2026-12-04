@@ -124,6 +124,8 @@ svg {
   top: 0;
   height: 100vh;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 22px 18px;
   background: linear-gradient(180deg, rgba(20, 33, 58, 0.92), rgba(12, 20, 36, 0.92));
   border-right: 1px solid var(--line);
@@ -137,23 +139,34 @@ svg {
 .brand {
   display: flex;
   align-items: center;
+  justify-content: center;
   margin: 0 4px 26px;
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 34px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  /* Plain colour: gradient-clipped text rendered nearly invisible in some browsers. */
-  color: #eef3fb;
-  text-shadow: 0 2px 18px rgba(169, 186, 211, 0.25);
 }
 
 .brand svg {
   width: 32px;
   height: 32px;
   margin-right: 10px;
+  color: var(--steel);
+}
+
+/* The file is drawn at twice this height, so it stays sharp on phones. */
+.wordmark {
+  height: 34px;
+}
+
+/* The sidebar is a column, so the credit sits at its bottom. */
+.credit {
+  margin: auto 4px 0;
+  padding-top: 18px;
+  line-height: 44px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.credit:hover {
   color: var(--copper-hi);
-  filter: drop-shadow(0 0 10px var(--copper-glow));
 }
 
 .views {

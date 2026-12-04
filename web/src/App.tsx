@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
+import wordmark from "./wordmark.png";
 import { fetchDrives, fetchGames, fetchSize, parentOf, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { Files } from "./Files";
@@ -114,7 +115,7 @@ export function App() {
       <aside className="sidebar">
         <div className="brand">
           <Truck aria-hidden="true" />
-          <span>Haul</span>
+          <img className="wordmark" src={wordmark} alt="Haul" />
         </div>
         <nav className="views" aria-label="View">
           <button aria-pressed={view === "games"} onClick={() => {
@@ -170,6 +171,9 @@ export function App() {
             )}
           </>
         )}
+        <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
+          by Dang3rZone
+        </a>
       </aside>
 
       <main className="main">

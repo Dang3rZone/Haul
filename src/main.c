@@ -69,6 +69,6 @@ main(void) {
   launcher_install();
   printf("Haul %s listening on port %u\n", HAUL_VERSION, bound);
   fflush(stdout);
-  notify_user("Haul %s\nPort: %u", HAUL_VERSION, bound);
+  notify_user("Haul %s by Dang3rZone\nPort: %u", HAUL_VERSION, bound);
   for(;;) pause();
 }

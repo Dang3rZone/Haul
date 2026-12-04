@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 
 #include <ps5/kernel.h>
@@ -28,17 +29,32 @@ INCASSET(icon0_png, "assets/icon0.png");
 int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppInstallAll(void *);
 
-/* Writes a launcher file only when it's missing, so a user's own icon or name is kept. */
+/* Whether the file at path holds exactly these bytes. Reads in small chunks: the stack is small. */
 static int
-write_missing(const char *path, const uint8_t *data, const uint8_t *end) {
+same_file(const char *path, const uint8_t *data, size_t size) {
   struct stat st;
+  uint8_t buf[4096];
+  size_t n, off = 0;
+  FILE *f;
+
+  if(stat(path, &st) || (size_t)st.st_size != size || !(f = fopen(path, "rb"))) return 0;
+  while((n = fread(buf, 1, sizeof(buf), f)) && off + n <= size && !memcmp(buf, data + off, n)) off += n;
+  fclose(f);
+  return !n && off == size;
+}
+
+/* The tile's files are Haul's own: writes one when it's missing or differs from the built-in copy.
+ * Returns 1 when written, 0 when already the same, -1 on error. */
+static int
+write_changed(const char *path, const uint8_t *data, const uint8_t *end) {
+  size_t size = (size_t)(end - data);
   FILE *f;
   int ok;
 
-  if(!stat(path, &st)) return 0;
+  if(same_file(path, data, size)) return 0;
   if(!(f = fopen(path, "wb"))) return -1;
-  ok = fwrite(data, (size_t)(end - data), 1, f) == 1;
-  return fclose(f) || !ok ? -1 : 0;
+  ok = fwrite(data, size, 1, f) == 1;
+  return fclose(f) || !ok ? -1 : 1;
 }
 
 static int
@@ -54,16 +70,18 @@ register_app(void) {
 
 int
 launcher_install(void) {
-  struct stat st;
-  int err;
+  int param = -1, icon = -1, err;
 
-  if(!stat(APP_DIR "/sce_sys/param.json", &st) && !stat(APP_DIR "/sce_sys/icon0.png", &st)) return 0;
-  if((mkdir(APP_DIR, 0755) && errno != EEXIST) || (mkdir(APP_DIR "/sce_sys", 0755) && errno != EEXIST) ||
-     write_missing(APP_DIR "/sce_sys/param.json", param_json, param_json_end) ||
-     write_missing(APP_DIR "/sce_sys/icon0.png", icon0_png, icon0_png_end)) {
+  if((!mkdir(APP_DIR, 0755) || errno == EEXIST) && (!mkdir(APP_DIR "/sce_sys", 0755) || errno == EEXIST)) {
+    param = write_changed(APP_DIR "/sce_sys/param.json", param_json, param_json_end);
+    icon = write_changed(APP_DIR "/sce_sys/icon0.png", icon0_png, icon0_png_end);
+  }
+  if(param < 0 || icon < 0) {
     perror("launcher files");
     return -1;
   }
+  /* Registering again is what makes the home screen pick up changed files, so only then. */
+  if(!param && !icon) return 0;
   if((err = sceAppInstUtilInitialize()) || (err = register_app())) {
     printf("launcher install: error 0x%08X\n", err);
     return -1;

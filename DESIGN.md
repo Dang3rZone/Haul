@@ -4,10 +4,10 @@ The contract for Haul: what each part does, the API between the C side and `web/
 
 ## Overview
 One payload process.
-- `main.c` kills any older Haul (found by its thread name, `haul.elf`), starts the HTTP daemon, installs the Media tab tile and sends a console notification with the version and port. Port 8910, fixed. The Linux build reads `HAUL_PORT` (0 picks a free port) and `HAUL_ROOT`, a folder that stands in for the console's `/`.
+- `main.c` kills any older Haul (found by its thread name, `haul.elf`), starts the HTTP daemon, installs the Media tab tile and sends a console notification with the version, the credit and the port (`Haul 0.2.0 by Dang3rZone`, then `Port: 8910`). Port 8910, fixed. The Linux build reads `HAUL_PORT` (0 picks a free port) and `HAUL_ROOT`, a folder that stands in for the console's `/`.
 - The HTTP daemon (libmicrohttpd) runs a thread per connection. On the console those threads have a small stack (about 64 KB). The Linux build gives them the same 64 KB so the tests catch stack hogs.
 - One worker thread runs the task queue (moves, copies, deletes), one task at a time.
-- `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. Existing tile files are never overwritten, so a replaced icon stays.
+- `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. The tile's files are Haul's own: on start, `param.json` and `icon0.png` are written when missing or different from the copies built into `haul.elf`, and the tile is registered again only then, so the home screen picks up a new icon or name.
 - The UI is built by Vite into `build/web`, turned into C by `scripts/embed.mjs` and served from memory: `/index.html` with `no-store`, `/assets/*` as immutable. `/favicon.png` serves the tile icon (PS5 build only).
 
 ## Drives
@@ -70,6 +70,7 @@ Files can change things only on game drives: `/data`, and the M.2, extended stor
 
 ## UI
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
+- Branding: the sidebar shows the logo's HAUL lettering with the copper A and arrow (`web/src/wordmark.png`) next to the truck icon, and a "by Dang3rZone" link to github.com/Dang3rZone at its bottom.
 - Where you are (view, drive, folder, search, Files path) lives in the URL hash, so a refresh lands in the same place.
 - The text viewer shows up to 1 MB. Bigger or binary files get a note instead.
 
