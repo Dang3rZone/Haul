@@ -18,7 +18,7 @@ export function readPlace(): Place {
   };
 }
 
-/** Replaces the hash rather than adding history entries, so Back still leaves the page. */
+/** Replaces the hash rather than adding history entries: Back steps back inside Haul (see useBackButton). */
 export function writePlace(place: Place) {
   const params = new URLSearchParams();
   if (place.view === "files") {

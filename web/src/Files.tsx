@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
 import { ApiError, deleteItem, fetchFiles, fetchFolderSize, makeFolder, pasteItem, renameItem, type FileEntry, type Listing } from "./api";
 import { ActionBar, ConfirmDelete, NamePrompt, type Clip, type Selected } from "./FileActions";
+import { useBack } from "./close";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
 
@@ -104,14 +105,6 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
 
-  // Esc cancels a pending copy, unless a dialog or the viewer is open (they close first).
-  useEffect(() => {
-    if (!clipboard || dialog || viewing) return;
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setClipboard(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [clipboard, dialog, viewing]);
-
   const closeDialog = () => {
     setDialog(null);
     setDialogError(null);
@@ -144,14 +137,16 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     if (columns.length) onPath?.(columns.length > 1 ? columns[columns.length - 1].path : null);
   }, [columns, onPath]);
 
+  const up = () => setColumns((cols) => (cols.length > 1 ? cols.slice(0, -1) : cols));
+  // Back cancels a pending copy or move first, then goes up a column. Dialogs on top close before either.
+  useBack(() => (clipboard ? (setClipboard(null), true) : columns.length > 1 && (up(), true)));
+
   // Keep the newest column in view.
   useEffect(() => {
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
   }, [columns.length]);
 
   if (columns.length === 0) return error ? <p role="alert">{error}</p> : <p className="loading">Loading…</p>;
-
-  const up = () => setColumns((cols) => (cols.length > 1 ? cols.slice(0, -1) : cols));
 
   return (
     <section className="browser" aria-label="Files">
