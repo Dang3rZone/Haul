@@ -1,4 +1,5 @@
-/* Game metadata readers: PS5 param.json, PS4 param.sfo, and the param.sfo inside a PS4 app.pkg. */
+/* Game metadata readers: PS5 param.json, PS4 param.sfo, and the param.sfo inside a PS4 app.pkg.
+ * The app.pkg layout follows pkg_info.c from ps5-web-file-manager by owendswang (GPL-3.0). */
 #include "meta.h"
 
 #include <ctype.h>
@@ -7,14 +8,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "games.h"
-
 #define PARAM_MAX (256 * 1024)
 #define SFO_MAX (64 * 1024)
 #define PKG_MAGIC 0x7f434e54u /* "\x7fCNT" */
 #define PKG_HEADER 0xa0
 #define PKG_ENTRIES_MAX 65536
-#define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static char *
 read_file(const char *path, size_t max) {
@@ -51,7 +49,7 @@ put_utf8(char **out, char *end, unsigned cp) {
  * value ends, or NULL. Enough for param.json, not a general JSON parser. */
 static const char *
 json_string(const char *from, const char *key, char *out, size_t out_size) {
-  char pattern[NAME_MAX_BYTES];
+  char pattern[META_NAME_MAX];
   const char *p = from;
   char *w = out;
   char *end = out + out_size;
@@ -110,8 +108,8 @@ meta_param_json(const char *path, char *title_id, char *name, char *version) {
       }
     }
   }
-  if(!lang_at || !json_string(lang_at, "titleName", name, NAME_MAX_BYTES)) {
-    json_string(json, "titleName", name, NAME_MAX_BYTES);
+  if(!lang_at || !json_string(lang_at, "titleName", name, META_NAME_MAX)) {
+    json_string(json, "titleName", name, META_NAME_MAX);
   }
   free(json);
   return 0;
@@ -151,7 +149,7 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char
 
     if(key >= len || value >= len || size > len - value) continue;
     if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
-    else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, NAME_MAX_BYTES, buf + value, size);
+    else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, META_NAME_MAX, buf + value, size);
     else if(version && !strncmp((const char *)buf + key, "APP_VER", len - key)) sfo_copy(version, META_VERSION_MAX, buf + value, size);
   }
   return 0;
@@ -193,8 +191,7 @@ be32(const unsigned char *p) {
 
 /* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. A PS4 package starts with a
  * big-endian header and a table of 32 byte entries, and param.sfo (entry 0x1000) is stored unencrypted,
- * so the name is read from the first few KB without touching the rest of the file. Same layout as
- * pkg_info.c in owendswang/ps5-web-file-manager. */
+ * so the name is read from the first few KB without touching the rest of the file. */
 int
 meta_pkg(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");

@@ -1,7 +1,8 @@
 #pragma once
 
-/* The readers fill `title_id` (16 bytes), `name` (GAMES_NAME_MAX bytes) and, when given, `version`
+/* The readers fill `title_id` (16 bytes), `name` (META_NAME_MAX bytes) and, when given, `version`
  * (META_VERSION_MAX bytes). They return 0 when the file was read, even if a field was missing. */
+#define META_NAME_MAX 256
 #define META_VERSION_MAX 32
 
 int meta_param_json(const char *path, char *title_id, char *name, char *version);

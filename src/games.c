@@ -16,7 +16,6 @@
 #include "tree.h"
 
 #define ICON_MAX (4 * 1024 * 1024)
-#define NAME_MAX_BYTES GAMES_NAME_MAX
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
 
@@ -83,7 +82,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
   while((e = readdir(dir))) {
     char path[PATH_MAX];
     char title_id[16];
-    char name[NAME_MAX_BYTES];
+    char name[META_NAME_MAX];
     struct stat st;
 
     if(e->d_name[0] == '.') continue;
@@ -140,7 +139,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
   if(!dir) return;
   while((e = readdir(dir))) {
     char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
-    char id[16], key[20], title_id[16], name[NAME_MAX_BYTES], version[META_VERSION_MAX];
+    char id[16], key[20], title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
     struct stat st;
 
     games_title_id(e->d_name, id);

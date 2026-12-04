@@ -16,7 +16,6 @@
 #include "games.h"
 #include "meta.h"
 #include "http.h"
-#include "tasks.h"
 #include "tree.h"
 
 typedef struct {
@@ -26,7 +25,7 @@ typedef struct {
   int regular;
   unsigned long long size;
   long long mtime;
-  char title[GAMES_NAME_MAX];
+  char title[META_NAME_MAX];
 } entry_t;
 
 /* Accepts the root itself, or a path below it without empty, "." or ".." parts. */

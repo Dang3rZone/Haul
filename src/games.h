@@ -4,8 +4,6 @@
 
 #include "drives.h"
 
-#define GAMES_NAME_MAX 256
-
 int games_is_movable(const char *path);
 /* Copies the 9 character title ID found in `name` into `out` (16 bytes), or "" when there is none. */
 void games_title_id(const char *name, char *out);
