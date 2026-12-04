@@ -6,6 +6,7 @@
 #include "http.h"
 #include "launcher.h"
 #include "notify.h"
+#include "tasks.h"
 
 #define DEFAULT_PORT 8910
 
@@ -58,6 +59,8 @@ main(void) {
   if(env_port) port = (unsigned short)atoi(env_port);
 #endif
   signal(SIGPIPE, SIG_IGN);
+  /* The old instance is gone, so no move is running: anything half copied is a leftover. */
+  tasks_clean_leftovers();
   if(http_start(port, &bound)) {
     perror("http_start");
     notify_user("Haul could not start on port %u", port);

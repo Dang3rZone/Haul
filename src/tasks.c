@@ -540,3 +540,31 @@ tasks_busy(const char *path) {
   pthread_mutex_unlock(&lock);
   return ret;
 }
+
+size_t
+tasks_clean_leftovers(void) {
+  drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
+  size_t count, removed = 0;
+
+  if(!drives) return 0;
+  count = drives_mounted(drives);
+  for(size_t i = 0; i < count; i++) {
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) {
+      DIR *dir = opendir(drives[i].roots[r]);
+      struct dirent *e;
+
+      if(!dir) continue;
+      while((e = readdir(dir))) {
+        char path[PATH_MAX];
+
+        if(strncmp(e->d_name, TEMP_PREFIX, strlen(TEMP_PREFIX)) ||
+           snprintf(path, sizeof(path), "%s/%s", drives[i].roots[r], e->d_name) >= (int)sizeof(path)) continue;
+        remove_tree(path);
+        removed++;
+      }
+      closedir(dir);
+    }
+  }
+  free(drives);
+  return removed;
+}
