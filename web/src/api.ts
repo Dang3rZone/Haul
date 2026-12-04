@@ -84,6 +84,13 @@ export async function fetchText(path: string) {
   return res.text();
 }
 
+/** A pinned destination folder. `missing` when it's gone: it can only be unpinned then. */
+export type Pin = { path: string; missing: boolean };
+const pinsFrom = (url: string, init?: RequestInit) => getJson<{ pins: Pin[] }>(url, init).then((r) => r.pins);
+export const fetchPins = () => pinsFrom("/api/pins");
+/** Pins or unpins a folder and returns the new list. */
+export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/api/pins/${pinned ? "add" : "remove"}`, path), { method: "POST" });
+
 export const fetchFolderSize = (path: string) => getJson<{ size: number }>(withPath("/api/files/size", path)).then((r) => r.size);
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
