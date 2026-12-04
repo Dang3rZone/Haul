@@ -18,7 +18,7 @@
  
 ## What it does
  
-- **All your games in one place.** Game folders, disk images (`.exfat`, `.ffpkg`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games show their real name and title ID.
+- **All your games in one place.** Pkg, Game folders, disk images (`.exfat`, `.ffpkg`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games show their real name and title ID.
 - **Move games safely.** Pick a game, pick a drive, done. Haul checks there's room first, shows the progress and lets you cancel at any time.
 - **Browse the whole console.** The Files view opens any folder, shows the game name next to PPSA and CUSA folders, and works out folder sizes on your game drives.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC.
