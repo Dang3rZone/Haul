@@ -70,7 +70,7 @@ Files can change things only on game drives: `/data`, and the M.2, extended stor
 
 ## UI
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
-- Branding: the sidebar shows the HAUL wordmark with a copper A next to the truck icon, and a "by Dang3rZone" link to github.com/Dang3rZone at its bottom.
+- Branding: the sidebar shows the logo's HAUL lettering with the copper A and arrow (`web/src/wordmark.png`) next to the truck icon, and a "by Dang3rZone" link to github.com/Dang3rZone at its bottom.
 - Where you are (view, drive, folder, search, Files path) lives in the URL hash, so a refresh lands in the same place.
 - The text viewer shows up to 1 MB. Bigger or binary files get a note instead.
 
