@@ -73,6 +73,8 @@ Files can change things only on game drives: `/data`, and the M.2, extended stor
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
 - Branding: the sidebar shows the logo's HAUL lettering with the copper A and arrow (`web/src/wordmark.png`) next to the truck icon, and a "by Dang3rZone" link to github.com/Dang3rZone at its bottom.
 - Where you are (view, drive, folder, search, Files path) lives in the URL hash, so a refresh lands in the same place.
+- Back steps back inside Haul: it closes the open dialog or panel, then cancels a pending copy or move, then goes up a Files column, then returns from Files to Games, and only leaves Haul from the top. Back is Esc, which is also O on the PS5 controller (the browser closes the page unless Haul takes the key), and the browser's own Back (L1 on the controller, the back gesture on phones), for which Haul keeps one spare history entry. See `web/src/close.ts`.
+- In Games, L1 and R1 switch drives. The controller sends them as F5 and F6 with no key code, so a keyboard's F5 still reloads. Triangle (F1) is left to the browser, which reloads the page, and the place survives that.
 - The text viewer shows up to 1 MB. Bigger or binary files get a note instead.
 
 ## Known limits
