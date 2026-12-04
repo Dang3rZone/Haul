@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="docs/banner.png" alt="Haul" width="520">
-</p>
+<img src="docs/banner.jpg" alt="Haul" width="520">
  
 <p align="center">
   <b>Every game on your jailbroken PS5, in one place.</b><br>
