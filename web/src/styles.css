@@ -975,6 +975,33 @@ button.primary svg {
   color: var(--muted);
 }
 
+/* Paste and its cancel X read as one button. */
+.paste-group {
+  display: flex;
+  margin: 0 8px 8px 0;
+}
+
+.actions .paste-group button {
+  margin: 0;
+}
+
+.paste-group.armed button:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.actions .paste-group .cancel-copy {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.actions .cancel-copy svg {
+  margin: 0;
+  color: var(--danger);
+}
+
 .selected-name {
   margin: 0 0 8px 6px;
   overflow: hidden;

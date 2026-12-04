@@ -83,6 +83,14 @@ test("copy keeps the original, offers a new name on a clash, and can back up an 
   expect(existsSync(at("mnt/usb0/Game (2)/eboot.bin"))).toBe(true);
 });
 
+test("copying into the same folder offers a new name instead of refusing", async () => {
+  file("data/save.dat", "s");
+  expect(await post("copy", { path: at("data/save.dat"), dest: at("data") })).toEqual({ status: 409, body: { error: "exists", suggestion: "save (2).dat" } });
+  expect((await post("copy", { path: at("data/save.dat"), dest: at("data"), name: "save (2).dat" })).status).toBe(202);
+  await settle();
+  expect(readFileSync(at("data/save (2).dat"), "utf8")).toBe("s");
+});
+
 test("copy refuses system folders and copying a folder into itself", async () => {
   expect((await post("copy", { path: at("data/homebrew/Game"), dest: at("system") })).status).toBe(403);
   expect((await post("copy", { path: at("system/thing.bin"), dest: at("data") })).status).toBe(403);

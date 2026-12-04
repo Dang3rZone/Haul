@@ -41,15 +41,18 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         <Copy aria-hidden="true" />
         Copy
       </button>
-      <button onClick={onPaste} disabled={!canAdd || !clipboard} title={clipboard ? `Paste ${clipboard.entry.name}` : undefined}>
-        <ClipboardPaste aria-hidden="true" />
-        {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
-      </button>
-      {clipboard && (
-        <button className="icon" onClick={onCancelCopy} aria-label={`Cancel copying ${clipboard.entry.name}`} title="Cancel (Esc)">
-          <X aria-hidden="true" />
+      {/* The copy stays until it's cancelled, so it can be pasted more than once. */}
+      <span className={clipboard ? "paste-group armed" : "paste-group"}>
+        <button onClick={onPaste} disabled={!canAdd || !clipboard}>
+          <ClipboardPaste aria-hidden="true" />
+          {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
         </button>
-      )}
+        {clipboard && (
+          <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel copying ${clipboard.entry.name}`} title="Cancel (Esc)">
+            <X aria-hidden="true" />
+          </button>
+        )}
+      </span>
       <button className="danger" onClick={onDelete} disabled={!canChange}>
         <Trash2 aria-hidden="true" />
         Delete

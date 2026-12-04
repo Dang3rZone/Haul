@@ -123,7 +123,6 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     if (!clipboard || !last) return;
     try {
       await copyItem(clipboard.path, last.path, name);
-      setClipboard(null);
       closeDialog();
       onQueued?.();
     } catch (e) {

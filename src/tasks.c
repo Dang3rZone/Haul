@@ -387,7 +387,9 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
   snprintf(t->to_drive, sizeof(t->to_drive), "%s", to_drive);
   t->kind = kind;
   t->copy = kind == TASK_COPY || strcmp(from_drive, to_drive) != 0;
-  if(snprintf(t->dest, sizeof(t->dest), "%s/%s", root, name) >= (int)sizeof(t->dest) || !strcmp(t->dest, src)) {
+  /* Moving onto itself does nothing. Copying onto itself is a name clash: offer a new name below. */
+  if(snprintf(t->dest, sizeof(t->dest), "%s/%s", root, name) >= (int)sizeof(t->dest) ||
+     (kind == TASK_MOVE && !strcmp(t->dest, src))) {
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "already there");
   }

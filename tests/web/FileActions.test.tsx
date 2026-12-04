@@ -153,7 +153,7 @@ test("one click selects a file, and double click, Enter or View opens it", async
   expect(screen.getByRole("dialog", { name: "View notes.txt" })).toBeTruthy();
 });
 
-test("a pending copy can be cancelled with its button or Esc, and goes away when pasted or deleted", async () => {
+test("a pending copy stays for more pastes until it is cancelled with its button or Esc", async () => {
   const data = await openData();
   fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
   fireEvent.click(action("Copy"));
@@ -169,8 +169,9 @@ test("a pending copy can be cancelled with its button or Esc, and goes away when
   fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
   await column("/data/Game");
   fireEvent.click(action("Paste notes.txt"));
-  await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
-  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame"]);
+  fireEvent.click(action("Paste notes.txt"));
+  await vi.waitFor(() => expect(posts).toHaveLength(2));
+  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame", "/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame"]);
   listings["/data"].entries.pop();
 });
 
