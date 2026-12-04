@@ -10,7 +10,18 @@ const folder = (name: string, title: string | null = null, link = false): FileEn
 const listings: Record<string, Listing> = {
   "/": { root: "/", path: "/", entries: [{ ...folder("data"), folder: false, link: true }, folder("user")] },
   "/data": { root: "/", path: "/data", entries: [] },
-  "/user": { root: "/", path: "/user", entries: [folder("app"), folder("locked")] },
+  "/user": { root: "/", path: "/user", entries: [folder("app"), folder("locked"), folder("docs")] },
+  "/user/docs": {
+    root: "/",
+    path: "/user/docs",
+    entries: [
+      { name: "app.json", folder: false, link: false, size: 30, mtime: DAY, title: null },
+      { name: "notes.txt", folder: false, link: false, size: 11, mtime: DAY, title: null },
+      { name: "icon0.png", folder: false, link: false, size: 900, mtime: DAY, title: null },
+      { name: "blob.bin", folder: false, link: false, size: 20, mtime: DAY, title: null },
+      { name: "huge.log", folder: false, link: false, size: 2 * 1024 * 1024, mtime: DAY, title: null },
+    ],
+  },
   "/user/app": {
     root: "/",
     path: "/user/app",
@@ -23,6 +34,11 @@ const listings: Record<string, Listing> = {
 };
 let requested: string[];
 let sizeRequests: string[];
+const contents: Record<string, string> = {
+  "/user/docs/app.json": '{"numberOfSplitFiles":1}',
+  "/user/docs/notes.txt": "hello world",
+  "/user/docs/blob.bin": "PK\u0000\u0003binary",
+};
 
 beforeEach(() => {
   requested = [];
@@ -33,6 +49,9 @@ beforeEach(() => {
     if (url === "/api/drives") return reply({ drives: [] });
     if (url === "/api/games") return reply({ games: [] });
     if (url === "/api/tasks") return reply({ tasks: [] });
+    if (url.startsWith("/api/files/read")) {
+      return path in contents ? new Response(contents[path], { status: 200 }) : reply({ error: "not found" }, 404);
+    }
     if (url.startsWith("/api/files/size")) {
       sizeRequests.push(path);
       return path.startsWith("/user") ? reply({ size: 3 * 1024 ** 3 }) : reply({ error: "not on a game drive" }, 403);
@@ -121,4 +140,38 @@ test("a folder that cannot be opened shows an error and keeps the columns", asyn
   fireEvent.click(await within(await screen.findByLabelText("/user", { selector: ".column" })).findByRole("button", { name: /locked/ }));
   expect((await screen.findByRole("alert")).textContent).toBe("Could not open /user/locked: not found");
   expect(crumbs()).toEqual(["/", "user"]);
+});
+
+async function openDocs() {
+  await openFiles();
+  fireEvent.click(await screen.findByRole("button", { name: "user" }));
+  fireEvent.click(await within(await screen.findByLabelText("/user", { selector: ".column" })).findByRole("button", { name: /docs/ }));
+  return screen.findByLabelText("/user/docs", { selector: ".column" });
+}
+
+test("clicking a text file shows it, and JSON comes out pretty-printed", async () => {
+  const docs = await openDocs();
+  fireEvent.click(within(docs).getByRole("button", { name: /notes.txt/ }));
+  const viewer = screen.getByRole("dialog", { name: "View notes.txt" });
+  expect(await within(viewer).findByText("hello world")).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.click(within(docs).getByRole("button", { name: /app.json/ }));
+  const json = await screen.findByText(/numberOfSplitFiles/);
+  expect(json.textContent).toBe('{\n  "numberOfSplitFiles": 1\n}');
+});
+
+test("images show as images, and binary or huge files say why they aren't shown", async () => {
+  const docs = await openDocs();
+  fireEvent.click(within(docs).getByRole("button", { name: /icon0.png/ }));
+  expect(screen.getByRole("img", { name: "icon0.png" }).getAttribute("src")).toBe("/api/files/read?path=%2Fuser%2Fdocs%2Ficon0.png");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+  fireEvent.click(within(docs).getByRole("button", { name: /blob.bin/ }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/binary file/);
+  fireEvent.click(screen.getByTestId("backdrop"));
+
+  fireEvent.click(within(docs).getByRole("button", { name: /huge.log/ }));
+  expect(screen.getByText(/Too big to show here \(2.0 MB\)/)).toBeTruthy();
 });

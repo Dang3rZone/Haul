@@ -58,6 +58,18 @@ export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r
 export const fetchSize = (path: string) => getJson<{ size: number }>(withPath("/api/size", path)).then((r) => r.size);
 export const iconUrl = (path: string) => withPath("/api/icon", path);
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
+export const fileUrl = (path: string) => withPath("/api/files/read", path);
+
+/** A file's text for the viewer. Errors come back as JSON with an "error" field. */
+export async function fetchText(path: string) {
+  const res = await fetch(fileUrl(path));
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body);
+  }
+  return res.text();
+}
+
 export const fetchFolderSize = (path: string) => getJson<{ size: number }>(withPath("/api/files/size", path)).then((r) => r.size);
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
