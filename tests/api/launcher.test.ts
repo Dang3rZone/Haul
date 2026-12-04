@@ -15,6 +15,14 @@ test("the launcher is a media app with a valid title ID and the name Haul", () =
   expect(param.localizedParameters[param.localizedParameters.defaultLanguage].titleName).toBe("Haul");
 });
 
+test("the tile's files are rewritten when they differ from the built-in ones, and registered again only then", () => {
+  // The launcher only runs on the console, so this pins its shape: no keep-if-present
+  // shortcut, and the install call sits behind the check that something was written.
+  const src = readFileSync("src/launcher.c", "utf8");
+  expect(src).toMatch(/if\(same_file\(path, data, size\)\) return 0;/);
+  expect(src).toMatch(/if\(!param && !icon\) return 0;\s*if\(\(err = sceAppInstUtilInitialize\(\)\)/);
+});
+
 test("the PS5 build links SceIpmi before SceAppInstUtil, or the payload never starts", () => {
   // Linking only SceAppInstUtil made Haul die before it even opened its port. ftpsrv and
   // ps5-web-file-manager, whose launchers work, both link SceIpmi first.

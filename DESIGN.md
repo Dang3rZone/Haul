@@ -7,7 +7,7 @@ One payload process.
 - `main.c` kills any older Haul (found by its thread name, `haul.elf`), starts the HTTP daemon, installs the Media tab tile and sends a console notification with the version, the credit and the port (`Haul 0.2.0 by Dang3rZone`, then `Port: 8910`). Port 8910, fixed. The Linux build reads `HAUL_PORT` (0 picks a free port) and `HAUL_ROOT`, a folder that stands in for the console's `/`.
 - The HTTP daemon (libmicrohttpd) runs a thread per connection. On the console those threads have a small stack (about 64 KB). The Linux build gives them the same 64 KB so the tests catch stack hogs.
 - One worker thread runs the task queue (moves, copies, deletes), one task at a time.
-- `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. Existing tile files are never overwritten, so a replaced icon stays.
+- `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. The tile's files are Haul's own: on start, `param.json` and `icon0.png` are written when missing or different from the copies built into `haul.elf`, and the tile is registered again only then, so the home screen picks up a new icon or name.
 - The UI is built by Vite into `build/web`, turned into C by `scripts/embed.mjs` and served from memory: `/index.html` with `no-store`, `/assets/*` as immutable. `/favicon.png` serves the tile icon (PS5 build only).
 
 ## Drives
