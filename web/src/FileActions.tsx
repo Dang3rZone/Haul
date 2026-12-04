@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, Eye, FolderPlus, Pencil, Trash2, X } from "lucide-react";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Trash2, X } from "lucide-react";
 import type { FileEntry } from "./api";
 
 export type Selected = { path: string; entry: FileEntry };
@@ -29,6 +29,14 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         <Eye aria-hidden="true" />
         View
       </button>
+      {/* A plain GET the browser downloads itself, so it can pause and resume it. */}
+      <form method="get" action="/api/files/download">
+        <input type="hidden" name="path" value={selected?.path ?? ""} />
+        <button type="submit" disabled={!selected || selected.entry.link}>
+          <Download aria-hidden="true" />
+          Download
+        </button>
+      </form>
       <button onClick={onNewFolder} disabled={!canAdd}>
         <FolderPlus aria-hidden="true" />
         New folder

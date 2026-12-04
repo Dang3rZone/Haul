@@ -191,3 +191,12 @@ test("deleting a folder also drops a pending copy of something inside it", async
   await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
   listings["/data/Game"].entries.pop();
 });
+
+test("download sends the selected file or folder to the browser as a plain GET", async () => {
+  const data = await openData();
+  const download = action("Download");
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  expect(download.disabled).toBe(false);
+  expect([download.form!.method, new URL(download.form!.action).pathname]).toEqual(["get", "/api/files/download"]);
+  expect(new FormData(download.form!).get("path")).toBe("/data/Game");
+});

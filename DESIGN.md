@@ -41,6 +41,7 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | GET /api/files?path= | `{root, path, writable, entries: [{name, folder, link, size, mtime, title, writable}]}`. Folders first. Links are listed, not followed. title is the game name for folders named like a title ID. No path means `/`. |
 | GET /api/files/size?path= | `{size}`. 403 outside game drives (drive paths and /data). |
 | GET /api/files/read?path= | the file's bytes, typed as an image by extension, else `text/plain`. Regular files only, up to 8 MB (413 above). |
+| GET /api/files/download?path= | a regular file as it is, or a folder as an uncompressed tar named `<folder>.tar` that unpacks into the folder. Folders only on game drives (403 elsewhere). Single `Range` requests get 206, an unsatisfiable one 416, and `If-Range` with a stale `ETag` gets the whole thing. |
 | POST /api/files/mkdir?path=&name= | 201 `{path}`, 409 if it exists. |
 | POST /api/files/rename?path=&name= | 200 `{path}`, 409 if the new name exists or a task is using it. |
 | POST /api/files/delete?path= | 202 `{id}`: queued. 409 if a task is using it. |
@@ -62,7 +63,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - History: the last 20 finished tasks, in memory.
 
 ## Files actions
-Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Delete and copy go through the task queue. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
+Files can change things only on game drives: `/data`, and the M.2, extended storage and USB drives except their `user/` folder, which the console manages (installed games live there). The top of each area (`/data`, a drive's root) can't be renamed or deleted, but can take new folders and pastes. Copies can read from anywhere on the game drives, installed games included, so they work as backups. Delete and copy go through the task queue. Download works on any file or folder Files can list, and is a plain GET the browser handles itself. The UI asks before deleting and names exactly what goes. Everywhere else the listing says `writable: false`, the buttons are disabled and the server answers 403.
 
 ## Haul's own files
 `/data/haul/` is reserved for Haul's own files (log, settings). Nothing is written there yet. The tile lives in `/user/app/HAUL00001`.
@@ -81,4 +82,5 @@ Deliberate gaps, so nobody fixes them by accident.
 - A running delete can't be cancelled.
 - Only the scan roots are cleaned at start. An interrupted Files copy into any other folder leaves its `.haul-` copy there.
 - The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
+- A folder tar is streamed straight from disk and a download doesn't wait for tasks. If the folder changes meanwhile, a resume restarts from zero (its ETag changes) and a file that shrank is padded with zeros. Only folders and regular files go in the tar, links are skipped.
 - No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.

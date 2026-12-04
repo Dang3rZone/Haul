@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "download.h"
 #include "drives.h"
 #include "games.h"
 #include "http.h"
@@ -214,6 +215,20 @@ api_files_size(struct MHD_Connection *conn) {
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   strbuf_appendf(&body, "{\"size\":%llu}", games_tree_size(path));
   return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+/* Files anywhere (regular files only, like the viewer), folders only on game drives since the whole tree
+ * is walked. */
+enum MHD_Result
+api_files_download(struct MHD_Connection *conn) {
+  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  struct stat st;
+
+  if(!path || !valid_path(path, drives_root_prefix())) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  if(!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a file or folder");
+  if(S_ISDIR(st.st_mode) && !on_game_drive(path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  return download_send(conn, path, &st);
 }
 
 #define VIEW_MAX (8 * 1024 * 1024)
