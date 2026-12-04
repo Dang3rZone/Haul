@@ -28,6 +28,8 @@ export type FileEntry = {
   title: string | null;
   /** On a game drive, outside the console's own folders: can be renamed or deleted. */
   writable?: boolean;
+  /** Regular files anywhere, folders only on game drives. */
+  downloadable?: boolean;
 };
 export type Listing = { root: string; path: string; entries: FileEntry[]; /** New folders and pastes can go here. */ writable?: boolean };
 

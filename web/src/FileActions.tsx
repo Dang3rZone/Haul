@@ -32,7 +32,7 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
       {/* A plain GET the browser downloads itself, so it can pause and resume it. */}
       <form method="get" action="/api/files/download">
         <input type="hidden" name="path" value={selected?.path ?? ""} />
-        <button type="submit" disabled={!selected || selected.entry.link}>
+        <button type="submit" disabled={!selected?.entry.downloadable}>
           <Download aria-hidden="true" />
           Download
         </button>

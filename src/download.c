@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -17,6 +18,9 @@
 #define BLOCK 512ULL
 #define USTAR_SIZE_MAX 077777777777ULL
 #define HEADER_MAX (PATH_MAX + 4 * BLOCK)
+/* The console's default socket send buffer is too small to fill a gigabit link. */
+#define SEND_BUFFER (512 * 1024)
+#define READ_BLOCK (1024 * 1024)
 
 typedef struct {
   char *path;
@@ -232,13 +236,15 @@ enum MHD_Result
 download_send(struct MHD_Connection *conn, const char *path, const struct stat *st) {
   const char *name = strrchr(path, '/') + 1;
   const char *if_range = MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_IF_RANGE);
+  const union MHD_ConnectionInfo *info = MHD_get_connection_info(conn, MHD_CONNECTION_INFO_CONNECTION_FD);
   download_t *d = calloc(1, sizeof(download_t));
   unsigned long long total = 0, from = 0, to, hash = 14695981039346656037ULL;
   char etag[24], value[64], *disposition;
   struct MHD_Response *resp;
   enum MHD_Result ret;
-  int ranged;
+  int ranged, sndbuf = SEND_BUFFER;
 
+  if(info) setsockopt(info->connect_fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
   if(!d) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   d->fd = -1;
   d->fd_part = d->header_part = (size_t)-1;
@@ -271,7 +277,7 @@ download_send(struct MHD_Connection *conn, const char *path, const struct stat *
     return ret;
   }
   d->offset = from;
-  if(!(resp = MHD_create_response_from_callback(total ? to - from + 1 : 0, 64 * 1024, read_part, d, download_free))) {
+  if(!(resp = MHD_create_response_from_callback(total ? to - from + 1 : 0, READ_BLOCK, read_part, d, download_free))) {
     download_free(d);
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   }

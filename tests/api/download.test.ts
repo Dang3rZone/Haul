@@ -90,7 +90,12 @@ test("files over 8 GB get a pax size, read by range only", async () => {
   expect([tail.status, tail.headers.get("content-range"), tail.body]).toEqual([206, `bytes ${9 * 2 ** 30 - 4}-${9 * 2 ** 30 - 1}/${9 * 2 ** 30}`, Buffer.alloc(4)]);
 });
 
-test("folders download only from game drives", async () => {
+test("folders download only from game drives, and listings say so", async () => {
+  const listing = async (path: string) => (await (await fetch(`${server.base}/api/files?${new URLSearchParams({ path: at(path) })}`)).json()).entries;
+  const flags = (entries: { name: string; downloadable: boolean }[]) => Object.fromEntries(entries.map((e) => [e.name, e.downloadable]));
+  expect(flags(await listing(""))).toEqual({ data: true, system: false });
+  expect(flags(await listing("system"))).toEqual({ "thing.bin": true });
+  expect(flags(await listing("data"))).toMatchObject({ Game: true, "notes ñ.txt": true });
   expect((await download("system")).status).toBe(403);
   expect((await download("system/thing.bin")).body.toString()).toBe("x");
   expect((await download("data/missing")).status).toBe(404);

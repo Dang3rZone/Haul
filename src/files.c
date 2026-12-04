@@ -22,10 +22,13 @@ typedef struct {
   char name[256];
   int folder;
   int link;
+  int regular;
   unsigned long long size;
   long long mtime;
   char title[GAMES_NAME_MAX];
 } entry_t;
+
+static int on_game_drive(const char *path);
 
 /* Accepts the root itself, or a path below it without empty, "." or ".." parts. */
 static int
@@ -120,6 +123,7 @@ api_files(struct MHD_Connection *conn) {
   strbuf_t body = {0};
   struct dirent *e;
   DIR *dir;
+  int game;
 
   snprintf(root, sizeof(root), "%s", prefix[0] ? prefix : "/");
   if(!arg || !arg[0]) arg = root;
@@ -144,6 +148,7 @@ api_files(struct MHD_Connection *conn) {
     entry->link = S_ISLNK(st.st_mode);
     /* lstat only: following links while listing panicked the console. A link is opened when clicked. */
     entry->folder = S_ISDIR(st.st_mode);
+    entry->regular = S_ISREG(st.st_mode);
     entry->size = S_ISREG(st.st_mode) ? (unsigned long long)st.st_size : 0;
     entry->mtime = (long long)st.st_mtime;
     if(entry->folder) find_title(path, e->d_name, entry->title);
@@ -151,6 +156,7 @@ api_files(struct MHD_Connection *conn) {
   }
   closedir(dir);
   qsort(entries, count, sizeof(entry_t), compare);
+  game = on_game_drive(arg);
 
   strbuf_append(&body, "{\"root\":");
   strbuf_append_json_string(&body, root);
@@ -167,10 +173,12 @@ api_files(struct MHD_Connection *conn) {
     if(entry->folder || entry->link) strbuf_append(&body, "null");
     else strbuf_appendf(&body, "%llu", entry->size);
     {
+      /* Folders download only on game drives (the whole tree is walked); a drive's root can be listed from
+       * a folder that isn't one. */
       char child[PATH_MAX];
-      int writable = snprintf(child, sizeof(child), "%s/%s", base, entry->name) < (int)sizeof(child) &&
-                     writable_area(child, 0, NULL);
-      strbuf_appendf(&body, ",\"writable\":%s", writable ? "true" : "false");
+      int fits = snprintf(child, sizeof(child), "%s/%s", base, entry->name) < (int)sizeof(child);
+      strbuf_appendf(&body, ",\"writable\":%s,\"downloadable\":%s", fits && writable_area(child, 0, NULL) ? "true" : "false",
+                     fits && (entry->regular || (entry->folder && (game || on_game_drive(child)))) ? "true" : "false");
     }
     strbuf_appendf(&body, ",\"mtime\":%lld,\"title\":", entry->mtime);
     if(entry->title[0]) strbuf_append_json_string(&body, entry->title);
