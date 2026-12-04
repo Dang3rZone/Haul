@@ -29,7 +29,7 @@ beforeEach(() => {
     if (init?.method === "POST") {
       posts.push(url);
       postHeaders.push(init.headers);
-      if (url.startsWith("/api/files/copy") && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
+      if (/^\/api\/files\/(copy|move)/.test(url) && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
       return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
     }
     if (url === "/api/drives") return reply({ drives: [] });
@@ -67,7 +67,7 @@ test("nothing can be changed outside game drives", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "system" }));
   fireEvent.click(within(await column("/system")).getByRole("button", { name: /thing.bin/ }));
   fireEvent.keyDown(window, { key: "Escape" });
-  expect([action("New folder"), action("Rename"), action("Delete")].map((b) => b.disabled)).toEqual([true, true, true]);
+  expect([action("New folder"), action("Rename"), action("Cut"), action("Delete")].map((b) => b.disabled)).toEqual([true, true, true, true]);
   expect(action("Copy").disabled).toBe(false);
 });
 
@@ -125,6 +125,21 @@ test("copy then paste, with a new name when one is taken", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
+});
+
+test("cut then paste moves it, with a new name when one is taken, and the cut is used up", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Cut"));
+  expect(action("Cancel moving Game")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Up" }));
+  fireEvent.click(action("Paste Game"));
+  const dialog = await screen.findByRole("dialog", { name: "Game is already there" });
+  expect((within(dialog).getByRole("textbox", { name: "Move as" }) as HTMLInputElement).value).toBe("Game (2)");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+  await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
+  expect(posts).toEqual(["/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
 });
 
 test("after queueing, the dock says what a copy or delete is doing", async () => {

@@ -102,4 +102,5 @@ const post = (action: string, params: Record<string, string>) =>
 export const makeFolder = (parent: string, name: string) => post("mkdir", { path: parent, name });
 export const renameItem = (path: string, name: string) => post("rename", { path, name });
 export const deleteItem = (path: string) => post("delete", { path });
-export const copyItem = (path: string, dest: string, name?: string) => post("copy", name ? { path, dest, name } : { path, dest });
+/** Copies, or moves when `cut`. */
+export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });

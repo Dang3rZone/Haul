@@ -19,6 +19,7 @@
 #define COPY_CHUNK (1024 * 1024)
 #define HISTORY_MAX 20
 #define TEMP_PREFIX ".haul-"
+#define TEMP_LIST "/data/haul/temp"
 
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
@@ -214,6 +215,23 @@ free_space(const char *path) {
   return statvfs(path, &vfs) ? 0 : (unsigned long long)vfs.f_bavail * vfs.f_frsize;
 }
 
+/* Writes the temp copy's path to Haul's own folder before copying, so the next start removes it even
+ * outside the scan roots. One worker means one temp at a time, so the list is one line. It isn't cleared
+ * after the rename: at start nothing runs, so a listed path that still exists is a leftover. Best effort,
+ * a failed write doesn't stop the copy. */
+static void
+note_temp(const char *temp) {
+  char path[PATH_MAX];
+  int fd;
+
+  snprintf(path, sizeof(path), "%s/data/haul", drives_root_prefix());
+  mkdir(path, 0777);
+  snprintf(path, sizeof(path), "%s" TEMP_LIST, drives_root_prefix());
+  if((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0) return;
+  if(write(fd, temp, strlen(temp)) == (ssize_t)strlen(temp)) fsync(fd);
+  close(fd);
+}
+
 /* Copies into a hidden temp name, renames it into place once complete, and only then deletes the
  * original (kept for a copy). A failure or cancel removes the partial copy and leaves the original
  * untouched. A delete removes the whole tree. */
@@ -241,6 +259,7 @@ run(task_t *t) {
     return finish(t, FAILED, "path too long");
   }
   if(!(buf = malloc(COPY_CHUNK))) return finish(t, FAILED, "out of memory");
+  note_temp(temp);
   remove_tree(temp);
   if(copy_tree(t, t->src, temp, buf)) {
     const char *error = strerror(errno);
@@ -436,6 +455,11 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
       return http_send_error(conn, MHD_HTTP_CONFLICT, "already queued");
     }
   }
+  if(kind == TASK_MOVE && busy(src)) {
+    pthread_mutex_unlock(&lock);
+    free(t);
+    return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  }
   if(taken(t->dest)) {
     char suggestion[NAME_MAX + 16] = "";
 
@@ -545,7 +569,23 @@ size_t
 tasks_clean_leftovers(void) {
   drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
   size_t count, removed = 0;
+  char list[PATH_MAX];
+  char temp[PATH_MAX];
+  int fd;
+  ssize_t n;
 
+  snprintf(list, sizeof(list), "%s" TEMP_LIST, drives_root_prefix());
+  if((fd = open(list, O_RDONLY)) >= 0) {
+    n = read(fd, temp, sizeof(temp) - 1);
+    close(fd);
+    temp[n > 0 ? n : 0] = 0;
+    /* Only ever a hidden temp copy, whatever the file holds. */
+    if(strrchr(temp, '/') && !strncmp(strrchr(temp, '/') + 1, TEMP_PREFIX, strlen(TEMP_PREFIX)) && !access(temp, F_OK)) {
+      remove_tree(temp);
+      removed++;
+    }
+    unlink(list);
+  }
   if(!drives) return 0;
   count = drives_mounted(drives);
   for(size_t i = 0; i < count; i++) {

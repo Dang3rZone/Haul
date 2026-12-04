@@ -348,10 +348,10 @@ api_files_delete(struct MHD_Connection *conn) {
   return tasks_queue_delete(conn, path);
 }
 
-/* Copies can read from anywhere on the game drives, including installed games (to back them up), and
- * write only where Files may change things. */
-enum MHD_Result
-api_files_copy(struct MHD_Connection *conn) {
+/* Copies can read from anywhere on the game drives, including installed games (to back them up). A move
+ * takes its source away, so it needs the same rights as a delete. Both write only where Files may change things. */
+static enum MHD_Result
+queue_paste(struct MHD_Connection *conn, int kind) {
   const char *src = ARG("path"), *dest = ARG("dest");
   char from[16] = "internal", to[16];
   struct stat st;
@@ -360,10 +360,12 @@ api_files_copy(struct MHD_Connection *conn) {
   if(!src || !dest || !valid_path(src, drives_root_prefix()) || !valid_path(dest, drives_root_prefix())) {
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   }
-  if(!on_game_drive(src) || !writable_area(dest, 1, to)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(!(kind == TASK_MOVE ? writable_area(src, 0, from) : on_game_drive(src)) || !writable_area(dest, 1, to)) {
+    return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  }
   if(lstat(src, &st) || !(S_ISREG(st.st_mode) || S_ISDIR(st.st_mode))) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   if(lstat(dest, &st) || !S_ISDIR(st.st_mode)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
-  if((drives = malloc(sizeof(drive_t) * DRIVES_MAX))) {
+  if(kind == TASK_COPY && (drives = malloc(sizeof(drive_t) * DRIVES_MAX))) {
     size_t count = drives_mounted(drives);
     for(size_t i = 0; i < count; i++) {
       size_t len = strlen(drives[i].path);
@@ -371,5 +373,15 @@ api_files_copy(struct MHD_Connection *conn) {
     }
     free(drives);
   }
-  return tasks_queue(conn, TASK_COPY, src, dest, ARG("name"), from, to);
+  return tasks_queue(conn, kind, src, dest, ARG("name"), from, to);
+}
+
+enum MHD_Result
+api_files_copy(struct MHD_Connection *conn) {
+  return queue_paste(conn, TASK_COPY);
+}
+
+enum MHD_Result
+api_files_move(struct MHD_Connection *conn) {
+  return queue_paste(conn, TASK_MOVE);
 }
