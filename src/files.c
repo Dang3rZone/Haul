@@ -2,11 +2,14 @@
 #include "files.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "drives.h"
 #include "games.h"
@@ -165,4 +168,60 @@ api_files_size(struct MHD_Connection *conn) {
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   strbuf_appendf(&body, "{\"size\":%llu}", games_tree_size(path));
   return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+#define VIEW_MAX (8 * 1024 * 1024)
+
+static const struct {
+  const char *ext;
+  const char *type;
+} view_types[] = {
+  {".png", "image/png"}, {".jpg", "image/jpeg"}, {".jpeg", "image/jpeg"}, {".gif", "image/gif"},
+  {".webp", "image/webp"}, {".bmp", "image/bmp"},
+};
+
+/* For the file viewer. Only regular files (never device nodes or pipes, which can block or worse), read
+ * into memory (sendfile is unreliable on the console), and at most 8 MB. Anything that isn't an image is
+ * sent as plain text; the page decides what it can show. */
+enum MHD_Result
+api_files_read(struct MHD_Connection *conn) {
+  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  const char *type = "text/plain; charset=utf-8";
+  const char *dot;
+  struct MHD_Response *resp;
+  enum MHD_Result ret;
+  struct stat st;
+  size_t len = 0;
+  char *data;
+  int fd;
+
+  if(!path || !valid_path(path, drives_root_prefix())) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  if(!S_ISREG(st.st_mode)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a file");
+  if(st.st_size > VIEW_MAX) return http_send_error(conn, 413, "too big to view");
+  if((fd = open(path, O_RDONLY)) < 0) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "can't be read");
+  if(!(data = malloc((size_t)st.st_size + 1))) {
+    close(fd);
+    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  }
+  while(len < (size_t)st.st_size) {
+    ssize_t n = read(fd, data + len, (size_t)st.st_size - len);
+    if(n <= 0) break;
+    len += (size_t)n;
+  }
+  close(fd);
+  if((dot = strrchr(path, '.'))) {
+    for(size_t i = 0; i < sizeof(view_types) / sizeof(view_types[0]); i++) {
+      if(!strcasecmp(dot, view_types[i].ext)) type = view_types[i].type;
+    }
+  }
+  if(!(resp = MHD_create_response_from_buffer(len, data, MHD_RESPMEM_MUST_FREE))) {
+    free(data);
+    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  }
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, type);
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "no-store");
+  ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
+  MHD_destroy_response(resp);
+  return ret;
 }
