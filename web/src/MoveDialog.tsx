@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
 import { ApiError, baseName, moveItem, parentOf, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
+import { useClose } from "./close";
 
 type Props = {
   game: Game;
@@ -60,11 +61,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
   const here = parentOf(game.path);
   const current = drives.find((d) => d.id === game.drive);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useClose(onClose);
 
   async function send(root: string, newName?: string) {
     setError(null);

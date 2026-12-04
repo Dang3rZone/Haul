@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { fetchText, fileUrl, type FileEntry } from "./api";
 import { formatBytes } from "./format";
+import { useClose } from "./close";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 /** Bigger text files are slow to draw in the PS5 browser, so they aren't shown. */
@@ -16,11 +17,7 @@ export function Viewer({ path, entry, onClose }: Props) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useClose(onClose);
 
   useEffect(() => {
     if (image || tooBig) return;

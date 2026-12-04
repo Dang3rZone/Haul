@@ -1,0 +1,16 @@
+#pragma once
+
+/* The readers fill `title_id` (16 bytes), `name` (GAMES_NAME_MAX bytes) and, when given, `version`
+ * (META_VERSION_MAX bytes). They return 0 when the file was read, even if a field was missing. */
+#define META_VERSION_MAX 32
+
+int meta_param_json(const char *path, char *title_id, char *name, char *version);
+int meta_param_sfo(const char *path, char *title_id, char *name, char *version);
+/* An installed PS4 game's app.pkg, which carries an unencrypted param.sfo. */
+int meta_pkg(const char *path, char *title_id, char *name, char *version);
+/* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
+int meta_folder(const char *dir, char *title_id, char *name);
+/* True for a param.json of a media app or web shortcut (applicationCategoryType 65536), not a game. */
+int meta_is_media_app(const char *param_json);
+/* Reads the game name from the param.json, param.sfo or PS4 app.pkg at `param` into `name`. Returns 0 when found. */
+int meta_title_name(const char *param, char *name);

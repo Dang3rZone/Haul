@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -103,12 +103,11 @@ test("a broken param.sfo is read safely and the folder name is used", async () =
   expect(games.find((g: { path: string }) => g.path.endsWith("/Broken"))).toMatchObject({ name: "Broken", titleId: null });
 });
 
-test("size adds up a folder tree without following links", async () => {
+test("size adds up the regular files in a folder tree, links not followed", async () => {
   const response = await query("/api/size", join(root, "data/PPSA01234"));
   expect(response.status).toBe(200);
   const files = ["sce_sys/param.json", "sce_sys/icon0.png", "eboot.bin", "data/pak.bin"];
-  const expected = files.reduce((sum, f) => sum + statSync(join(root, "data/PPSA01234", f)).size, 0) +
-    lstatSync(join(root, "data/PPSA01234/link")).size;
+  const expected = files.reduce((sum, f) => sum + statSync(join(root, "data/PPSA01234", f)).size, 0);
   expect(await response.json()).toEqual({ size: expected });
 });
 

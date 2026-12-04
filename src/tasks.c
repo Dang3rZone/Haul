@@ -15,6 +15,7 @@
 #include "drives.h"
 #include "games.h"
 #include "http.h"
+#include "tree.h"
 
 #define COPY_CHUNK (1024 * 1024)
 #define HISTORY_MAX 20
@@ -51,61 +52,6 @@ static int worker_running;
 static int
 is_active(const task_t *t) {
   return t->state == QUEUED || t->state == RUNNING;
-}
-
-/* Adds up the bytes to copy and the space they take on the target, each file rounded up to a whole
- * cluster: on exFAT many small files use far more space than their sizes add up to. */
-static int
-measure(char *path, size_t len, size_t cap, unsigned long long cluster, unsigned long long *total,
-        unsigned long long *need) {
-  struct stat st;
-  struct dirent *e;
-  DIR *dir;
-  int ret = 0;
-
-  if(lstat(path, &st)) return -1;
-  *need += S_ISREG(st.st_mode) ? ((unsigned long long)st.st_size + cluster - 1) / cluster * cluster : cluster;
-  if(S_ISREG(st.st_mode)) *total += (unsigned long long)st.st_size;
-  if(!S_ISDIR(st.st_mode)) return 0;
-  if(!(dir = opendir(path))) return -1;
-  while(!ret && (e = readdir(dir))) {
-    size_t n = strlen(e->d_name);
-
-    if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-    if(len + 1 + n >= cap) {
-      ret = -1;
-      break;
-    }
-    path[len] = '/';
-    memcpy(path + len + 1, e->d_name, n + 1);
-    ret = measure(path, len + 1 + n, cap, cluster, total, need);
-    path[len] = 0;
-  }
-  closedir(dir);
-  return ret;
-}
-
-static void
-remove_tree(const char *path) {
-  struct stat st;
-  struct dirent *e;
-  DIR *dir;
-
-  if(lstat(path, &st)) return;
-  if(!S_ISDIR(st.st_mode)) {
-    unlink(path);
-    return;
-  }
-  if((dir = opendir(path))) {
-    while((e = readdir(dir))) {
-      char child[PATH_MAX];
-
-      if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-      if(snprintf(child, sizeof(child), "%s/%s", path, e->d_name) < (int)sizeof(child)) remove_tree(child);
-    }
-    closedir(dir);
-  }
-  rmdir(path);
 }
 
 static int
@@ -243,7 +189,7 @@ run(task_t *t) {
   char *buf;
 
   if(t->kind == TASK_DELETE) {
-    remove_tree(t->src);
+    tree_remove(t->src);
     return finish(t, DONE, access(t->src, F_OK) ? NULL : "could not be fully deleted");
   }
   name = strrchr(t->dest, '/') + 1;
@@ -260,27 +206,27 @@ run(task_t *t) {
   }
   if(!(buf = malloc(COPY_CHUNK))) return finish(t, FAILED, "out of memory");
   note_temp(temp);
-  remove_tree(temp);
+  tree_remove(temp);
   if(copy_tree(t, t->src, temp, buf)) {
     const char *error = strerror(errno);
     int was_canceled = canceled(t);
 
     free(buf);
-    remove_tree(temp);
+    tree_remove(temp);
     return finish(t, was_canceled ? CANCELED : FAILED, was_canceled ? NULL : error);
   }
   free(buf);
   if(rename(temp, t->dest)) {
     const char *error = strerror(errno);
 
-    remove_tree(temp);
+    tree_remove(temp);
     return finish(t, FAILED, error);
   }
   /* Every copied file was flushed. Flush the folder too, so the new name is on the disk before the
    * original goes: pulling a USB drive or losing power now can't lose the game. */
   if(flush_path(parent)) return finish(t, FAILED, "the copy could not be flushed to disk, so the original was kept");
   if(t->kind == TASK_COPY) return finish(t, DONE, NULL);
-  remove_tree(t->src);
+  tree_remove(t->src);
   finish(t, DONE, access(t->src, F_OK) ? NULL : "copied, but the original could not be fully deleted");
 }
 
@@ -321,10 +267,10 @@ prune(void) {
   }
 }
 
-static int
-valid_name(const char *name) {
-  return name[0] && !strchr(name, '/') && strcmp(name, ".") && strcmp(name, "..") &&
-         strncmp(name, TEMP_PREFIX, strlen(TEMP_PREFIX)) && strlen(name) < NAME_MAX;
+int
+tasks_valid_name(const char *name) {
+  return name && name[0] && !strchr(name, '/') && strcmp(name, ".") && strcmp(name, "..") &&
+         strncmp(name, TEMP_PREFIX, strlen(TEMP_PREFIX)) && strlen(name) <= NAME_MAX;
 }
 
 /* True if `dest` exists or an active task is about to create it. Called with the lock held. */
@@ -365,7 +311,7 @@ root_vfs(const char *root, struct statvfs *vfs) {
 }
 
 enum MHD_Result
-api_move(struct MHD_Connection *conn) {
+api_move(struct MHD_Connection *conn, const drives_t *drives) {
   const char *src = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
   const char *root = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "dest");
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
@@ -374,10 +320,10 @@ api_move(struct MHD_Connection *conn) {
   struct statvfs vfs;
 
   if(!src || !root) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path or dest");
-  if(strlen(src) >= PATH_MAX || drives_locate(src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src)) {
+  if(strlen(src) >= PATH_MAX || drives_locate(drives, src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src)) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   }
-  if(strlen(root) >= PATH_MAX || drives_locate(root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs)) {
+  if(strlen(root) >= PATH_MAX || drives_locate(drives, root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs)) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   }
   return tasks_queue(conn, TASK_MOVE, src, root, name, from_drive, to_drive);
@@ -417,14 +363,13 @@ busy(const char *path) {
 enum MHD_Result
 tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
             const char *from_drive, const char *to_drive) {
-  char walk[PATH_MAX];
   struct statvfs vfs;
   struct stat st;
   strbuf_t body = {0};
   task_t *t;
 
   if(!name) name = strrchr(src, '/') + 1;
-  if(!valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
+  if(!tasks_valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
   if(root_vfs(root, &vfs)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", src);
@@ -441,8 +386,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     free(t);
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "can't go inside itself");
   }
-  snprintf(walk, sizeof(walk), "%s", src);
-  if(t->copy && measure(walk, strlen(walk), sizeof(walk), vfs.f_bsize ? vfs.f_bsize : 4096, &t->total, &t->need)) {
+  if(t->copy && tree_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &t->total, &t->need)) {
     free(t);
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not read the source");
   }
@@ -513,7 +457,7 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
 }
 
 enum MHD_Result
-api_tasks(struct MHD_Connection *conn) {
+api_tasks(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_t body = {0};
 
   strbuf_append(&body, "{\"tasks\":[");
@@ -536,7 +480,7 @@ api_tasks(struct MHD_Connection *conn) {
 }
 
 enum MHD_Result
-api_task_cancel(struct MHD_Connection *conn) {
+api_task_cancel(struct MHD_Connection *conn, const drives_t *drives) {
   const char *arg = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "id");
   unsigned id = arg ? (unsigned)strtoul(arg, NULL, 10) : 0;
   int found = 0;
@@ -567,8 +511,8 @@ tasks_busy(const char *path) {
 
 size_t
 tasks_clean_leftovers(void) {
-  drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
-  size_t count, removed = 0;
+  drives_t *drives = drives_read();
+  size_t removed = 0;
   char list[PATH_MAX];
   char temp[PATH_MAX];
   int fd;
@@ -581,16 +525,16 @@ tasks_clean_leftovers(void) {
     temp[n > 0 ? n : 0] = 0;
     /* Only ever a hidden temp copy, whatever the file holds. */
     if(strrchr(temp, '/') && !strncmp(strrchr(temp, '/') + 1, TEMP_PREFIX, strlen(TEMP_PREFIX)) && !access(temp, F_OK)) {
-      remove_tree(temp);
+      tree_remove(temp);
       removed++;
     }
     unlink(list);
   }
   if(!drives) return 0;
-  count = drives_mounted(drives);
-  for(size_t i = 0; i < count; i++) {
+  for(size_t i = 0; i < drives->count; i++) {
     for(size_t r = 0; r < DRIVE_ROOTS; r++) {
-      DIR *dir = opendir(drives[i].roots[r]);
+      const char *root = drives->drive[i].roots[r];
+      DIR *dir = opendir(root);
       struct dirent *e;
 
       if(!dir) continue;
@@ -598,8 +542,8 @@ tasks_clean_leftovers(void) {
         char path[PATH_MAX];
 
         if(strncmp(e->d_name, TEMP_PREFIX, strlen(TEMP_PREFIX)) ||
-           snprintf(path, sizeof(path), "%s/%s", drives[i].roots[r], e->d_name) >= (int)sizeof(path)) continue;
-        remove_tree(path);
+           snprintf(path, sizeof(path), "%s/%s", root, e->d_name) >= (int)sizeof(path)) continue;
+        tree_remove(path);
         removed++;
       }
       closedir(dir);

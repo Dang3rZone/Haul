@@ -58,8 +58,8 @@ is_mounted(const char *path, int internal) {
 #endif
 }
 
-size_t
-drives_mounted(drive_t *out) {
+static size_t
+mounted(drive_t *out) {
   size_t count = 0;
 
   for(size_t i = 0; i < DRIVES_MAX; i++) {
@@ -91,72 +91,67 @@ drives_mounted(drive_t *out) {
   return count;
 }
 
+drives_t *
+drives_read(void) {
+  drives_t *drives = malloc(sizeof(drives_t));
+
+  if(drives) drives->count = mounted(drives->drive);
+  return drives;
+}
+
 /* Finds the mounted drive that owns `path`: a scan root itself, or with `item` set, a direct child of
  * one. Copies the drive id into `drive_id` when given. Returns 0 when found. */
 int
-drives_locate(const char *path, int item, char *drive_id, size_t size) {
+drives_locate(const drives_t *drives, const char *path, int item, char *drive_id, size_t size) {
   const char *name = strrchr(path, '/');
-  drive_t *drives;
   size_t parent_len = strlen(path);
-  size_t count;
   int found = -1;
 
   if(item) {
     if(!name || !name[1] || !strcmp(name, "/.") || !strcmp(name, "/..")) return -1;
     parent_len = (size_t)(name - path);
   }
-  if(!(drives = malloc(sizeof(drive_t) * DRIVES_MAX))) return -1;
-  count = drives_mounted(drives);
-  for(size_t i = 0; i < count && found; i++) {
+  for(size_t i = 0; i < drives->count && found; i++) {
+    const drive_t *d = &drives->drive[i];
     for(size_t r = 0; r < DRIVE_ROOTS && found; r++) {
-      if(strlen(drives[i].roots[r]) != parent_len || strncmp(drives[i].roots[r], path, parent_len)) continue;
+      if(strlen(d->roots[r]) != parent_len || strncmp(d->roots[r], path, parent_len)) continue;
       found = 0;
-      if(drive_id) snprintf(drive_id, size, "%s", drives[i].id);
+      if(drive_id) snprintf(drive_id, size, "%s", d->id);
     }
   }
-  free(drives);
   return found;
 }
 
 int
-drives_app_item(const char *path, char *appmeta) {
+drives_app_item(const drives_t *drives, const char *path, char *appmeta) {
   const char *name = strrchr(path, '/');
-  drive_t *drives;
-  size_t count;
   int found = -1;
 
   if(!name || !name[1] || !strcmp(name, "/.") || !strcmp(name, "/..")) return -1;
-  if(!(drives = malloc(sizeof(drive_t) * DRIVES_MAX))) return -1;
-  count = drives_mounted(drives);
-  for(size_t i = 0; i < count && found; i++) {
-    if(strlen(drives[i].apps) != (size_t)(name - path) || strncmp(drives[i].apps, path, name - path)) continue;
+  for(size_t i = 0; i < drives->count && found; i++) {
+    const drive_t *d = &drives->drive[i];
+    if(strlen(d->apps) != (size_t)(name - path) || strncmp(d->apps, path, name - path)) continue;
     found = 0;
-    if(appmeta) snprintf(appmeta, PATH_MAX, "%s", drives[i].appmeta);
+    if(appmeta) snprintf(appmeta, PATH_MAX, "%s", d->appmeta);
   }
-  free(drives);
   return found;
 }
 
 enum MHD_Result
-api_drives(struct MHD_Connection *conn) {
-  drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
+api_drives(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_t body = {0};
-  size_t count;
 
-  if(!drives) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
-  count = drives_mounted(drives);
   strbuf_append(&body, "{\"drives\":[");
-  for(size_t i = 0; i < count; i++) {
-    strbuf_appendf(&body, "%s{\"id\":\"%s\",\"label\":\"%s\",\"path\":", i ? "," : "", drives[i].id,
-                   drives[i].label);
-    strbuf_append_json_string(&body, drives[i].path);
+  for(size_t i = 0; i < drives->count; i++) {
+    const drive_t *d = &drives->drive[i];
+    strbuf_appendf(&body, "%s{\"id\":\"%s\",\"label\":\"%s\",\"path\":", i ? "," : "", d->id, d->label);
+    strbuf_append_json_string(&body, d->path);
     strbuf_append(&body, ",\"roots\":[");
-    strbuf_append_json_string(&body, drives[i].roots[0]);
+    strbuf_append_json_string(&body, d->roots[0]);
     strbuf_append(&body, ",");
-    strbuf_append_json_string(&body, drives[i].roots[1]);
-    strbuf_appendf(&body, "],\"total\":%llu,\"free\":%llu}", drives[i].total, drives[i].free);
+    strbuf_append_json_string(&body, d->roots[1]);
+    strbuf_appendf(&body, "],\"total\":%llu,\"free\":%llu}", d->total, d->free);
   }
   strbuf_append(&body, "]}");
-  free(drives);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }

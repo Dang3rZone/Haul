@@ -9,15 +9,19 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | Path | What |
 | --- | --- |
 | src/main.c | start, single instance, the tile |
-| src/http.c | routes and the embedded UI |
+| src/http.c | routes and the embedded UI. Reads the drives once for each request whose route needs them |
 | src/drives.c | drives and scan roots |
-| src/games.c | game scan, param.json, param.sfo and app.pkg readers, sizes, icons |
-| src/files.c | Files view: listing, folder sizes, viewer, actions |
+| src/games.c | game scan, sizes, icons |
+| src/meta.c | the param.json, param.sfo and app.pkg readers |
+| src/files.c | Files view: listing, folder sizes, viewer, downloads |
+| src/actions.c | Files actions: new folder, rename, delete, copy, move |
+| src/download.c | file and folder (tar) downloads with Range support |
+| src/tree.c | tree walks: size and space needed, removal |
 | src/tasks.c | the task queue (move, copy, delete) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
-| web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, api.ts |
-| tests/api, tests/web | API tests against the Linux build, UI tests |
+| web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, api.ts, close.ts (Esc closes dialogs) |
+| tests/api, tests/web | API tests against the Linux build, UI tests (fetch stubbed with tests/web/stub.ts) |
 | DESIGN.md | the contract: API, paths, moves, known limits |
 
 ## Build and check

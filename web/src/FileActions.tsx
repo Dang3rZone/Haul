@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Scissors, Trash2, X } from "lucide-react";
 import type { FileEntry } from "./api";
+import { useClose } from "./close";
 
 export type Selected = { path: string; entry: FileEntry };
 /** Copied, or cut to be moved. */
@@ -79,11 +80,7 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
 
 /** A small centred dialog that closes on Esc or a click outside. */
 function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useClose(onClose);
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
       <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>

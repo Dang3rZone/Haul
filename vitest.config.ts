@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     setupFiles: ["tests/setup.ts"],
+    unstubGlobals: true,
     include: ["tests/**/*.test.{ts,tsx}"],
   },
 });

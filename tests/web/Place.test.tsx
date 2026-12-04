@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import type { Drive, FileEntry, Game, Listing } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
 const drives: Drive[] = [
@@ -21,21 +22,18 @@ const listings: Record<string, Listing> = {
 };
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", async (url: string) => {
-    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  stubFetch((url) => {
     const path = new URL(url, "http://x").searchParams.get("path") ?? "/";
     if (url === "/api/drives") return reply({ drives });
     if (url === "/api/games") return reply({ games });
     if (url === "/api/tasks") return reply({ tasks: [] });
     if (url.startsWith("/api/files/size")) return reply({ size: 0 });
     if (url.startsWith("/api/files")) return listings[path] ? reply(listings[path]) : reply({ error: "not found" }, 404);
-    return reply({}, 404);
   });
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 
 const hash = () => Object.fromEntries(new URLSearchParams(window.location.hash.slice(1)));

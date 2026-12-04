@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import { DONE_VISIBLE_MS } from "../../web/src/Tasks";
 import type { Drive, Game, Task } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
 
@@ -24,8 +25,7 @@ beforeEach(() => {
   moveReply = { status: 202, body: { id: 1 } };
   calls = [];
   gameLoads = 0;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  stubFetch((url, init) => {
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
     if (url === "/api/games") {
@@ -35,14 +35,12 @@ beforeEach(() => {
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
-    return reply({}, 404);
   });
 });
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
-  vi.unstubAllGlobals();
 });
 
 async function openMove() {

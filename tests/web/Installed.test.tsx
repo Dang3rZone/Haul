@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { App } from "../../web/src/App";
 import type { Drive, Game } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
 const drives: Drive[] = [{ id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB }];
@@ -12,19 +13,16 @@ const games: Game[] = [
 ];
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", async (url: string) => {
-    const reply = (body: unknown) => new Response(JSON.stringify(body));
+  stubFetch((url) => {
     if (url === "/api/drives") return reply({ drives });
     if (url === "/api/games") return reply({ games });
     if (url === "/api/tasks") return reply({ tasks: [] });
     if (url.startsWith("/api/size")) return reply({ size: 90 * GB });
-    return new Response("{}", { status: 404 });
   });
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 
 test("installed games show with their version under an Installed filter, without a Haul button", async () => {

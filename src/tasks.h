@@ -2,9 +2,11 @@
 
 #include <microhttpd.h>
 
-enum MHD_Result api_move(struct MHD_Connection *conn);
-enum MHD_Result api_tasks(struct MHD_Connection *conn);
-enum MHD_Result api_task_cancel(struct MHD_Connection *conn);
+#include "drives.h"
+
+enum MHD_Result api_move(struct MHD_Connection *conn, const drives_t *drives);
+enum MHD_Result api_tasks(struct MHD_Connection *conn, const drives_t *drives);
+enum MHD_Result api_task_cancel(struct MHD_Connection *conn, const drives_t *drives);
 
 enum { TASK_MOVE, TASK_COPY, TASK_DELETE };
 
@@ -14,6 +16,8 @@ enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *s
                             const char *from_drive, const char *to_drive);
 /* Queues deleting `path` (a file or a whole folder) unless another task is using it. Answers the request. */
 enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path);
+/* A name a file or folder may get: no "/", not "." or "..", not Haul's hidden ".haul-" prefix. */
+int tasks_valid_name(const char *name);
 /* True while a queued or running task reads or writes `path` or something inside it. */
 int tasks_busy(const char *path);
 /* Removes the hidden .haul-<name> copies an interrupted move or copy left behind (Haul relaunched
