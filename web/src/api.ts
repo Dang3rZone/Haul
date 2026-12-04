@@ -19,13 +19,24 @@ export type Game = {
   version?: string | null;
 };
 
-export type FileEntry = { name: string; folder: boolean; link: boolean; size: number | null; mtime: number; title: string | null };
-export type Listing = { root: string; path: string; entries: FileEntry[] };
+export type FileEntry = {
+  name: string;
+  folder: boolean;
+  link: boolean;
+  size: number | null;
+  mtime: number;
+  title: string | null;
+  /** On a game drive, outside the console's own folders: can be renamed or deleted. */
+  writable?: boolean;
+};
+export type Listing = { root: string; path: string; entries: FileEntry[]; /** New folders and pastes can go here. */ writable?: boolean };
 
 export type Task = {
   id: number;
   from: string;
-  to: string;
+  /** Null for a delete. */
+  to: string | null;
+  kind?: "move" | "copy" | "delete";
   state: "queued" | "running" | "done" | "failed" | "canceled";
   done: number;
   total: number;
@@ -82,3 +93,10 @@ export function moveItem(path: string, dest: string, name?: string) {
 
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+const post = (action: string, params: Record<string, string>) =>
+  getJson<{ path?: string; id?: number }>(`/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST" });
+export const makeFolder = (parent: string, name: string) => post("mkdir", { path: parent, name });
+export const renameItem = (path: string, name: string) => post("rename", { path, name });
+export const deleteItem = (path: string) => post("delete", { path });
+export const copyItem = (path: string, dest: string, name?: string) => post("copy", name ? { path, dest, name } : { path, dest });

@@ -5,3 +5,14 @@
 enum MHD_Result api_move(struct MHD_Connection *conn);
 enum MHD_Result api_tasks(struct MHD_Connection *conn);
 enum MHD_Result api_task_cancel(struct MHD_Connection *conn);
+
+enum { TASK_MOVE, TASK_COPY, TASK_DELETE };
+
+/* Queues a move or copy of `src` into the folder `root` (as `name`, or its own name), after checking
+ * the name, clashes and space. Drive ids decide whether bytes are copied. Answers the request. */
+enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
+                            const char *from_drive, const char *to_drive);
+/* Queues deleting `path` (a file or a whole folder) unless another task is using it. Answers the request. */
+enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path);
+/* True while a queued or running task reads or writes `path` or something inside it. */
+int tasks_busy(const char *path);

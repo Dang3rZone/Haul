@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
-import { fetchFiles, fetchFolderSize, type FileEntry, type Listing } from "./api";
+import { ApiError, copyItem, deleteItem, fetchFiles, fetchFolderSize, makeFolder, renameItem, type FileEntry, type Listing } from "./api";
+import { ActionBar, ConfirmDelete, NamePrompt, type Selected } from "./FileActions";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
 
@@ -15,19 +16,30 @@ function step(e: KeyboardEvent<HTMLButtonElement>, by: number) {
   e.preventDefault();
 }
 
-/** Read-only column browser for the whole console: each folder you open adds a column to the right. */
+/** Column browser for the whole console: each folder you open adds a column to the right. Changes
+ * (new folder, rename, copy, delete) are only allowed on game drives. */
 type Props = {
   /** Folder to reopen, with every column on the way to it. */
   start?: string | null;
   /** Called with the deepest open folder, or null at the root. */
   onPath?: (path: string | null) => void;
+  /** Bumped when a copy or delete finishes, so the open folders are read again. */
+  refresh?: number;
+  /** Called after a copy or delete is queued, so the moves dock starts following it. */
+  onQueued?: () => void;
 };
 
-export function Files({ start = null, onPath }: Props) {
+type Dialog = { kind: "mkdir" } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string };
+
+export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ path: string; entry: FileEntry } | null>(null);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const [clipboard, setClipboard] = useState<Selected | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -75,6 +87,50 @@ export function Files({ start = null, onPath }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Reads every open folder again, keeping the ones that still open. */
+  async function reloadAll(paths = columns.map((c) => c.path)) {
+    const fresh: Listing[] = [];
+    for (const path of paths) {
+      const listing = await fetchFiles(fresh.length ? path : undefined).catch(() => null);
+      if (!listing) break;
+      fresh.push(listing);
+    }
+    if (fresh.length) setColumns(fresh);
+  }
+
+  useEffect(() => {
+    if (refresh) reloadAll();
+    // Only when a task finishes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh]);
+
+  const closeDialog = () => {
+    setDialog(null);
+    setDialogError(null);
+  };
+  const failed = (e: unknown) => setDialogError((e as Error).message);
+  const last = columns[columns.length - 1];
+
+  async function paste(name?: string) {
+    if (!clipboard || !last) return;
+    try {
+      await copyItem(clipboard.path, last.path, name);
+      closeDialog();
+      onQueued?.();
+    } catch (e) {
+      if (e instanceof ApiError && e.body.error === "exists") {
+        setDialogError(name ? `${name} is taken there too.` : null);
+        setDialog({ kind: "copyas", suggestion: e.body.suggestion ?? "" });
+      } else if (e instanceof ApiError && e.body.error === "not enough space") {
+        closeDialog();
+        setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
+      } else {
+        closeDialog();
+        setError(`Could not copy ${clipboard.entry.name}: ${(e as Error).message}`);
+      }
+    }
+  }
+
   useEffect(() => {
     if (columns.length) onPath?.(columns.length > 1 ? columns[columns.length - 1].path : null);
   }, [columns, onPath]);
@@ -102,6 +158,16 @@ export function Files({ start = null, onPath }: Props) {
           ))}
         </nav>
       </header>
+      <ActionBar
+        selected={selected}
+        canAdd={!!last?.writable}
+        clipboard={clipboard}
+        onNewFolder={() => setDialog({ kind: "mkdir" })}
+        onRename={() => selected && setDialog({ kind: "rename", target: selected })}
+        onCopy={() => setClipboard(selected)}
+        onPaste={() => paste()}
+        onDelete={() => selected && setDialog({ kind: "delete", target: selected })}
+      />
       {error && <p role="alert">{error}</p>}
 
       <div className="columns" ref={strip}>
@@ -139,7 +205,11 @@ export function Files({ start = null, onPath }: Props) {
                       <button
                         className={entry.folder || entry.link ? "row" : "row file"}
                         aria-pressed={entry.folder || entry.link ? next?.path === path : undefined}
-                        onClick={() => (entry.folder || entry.link ? open(path, depth + 1) : setViewing({ path, entry }))}
+                        onClick={() => {
+                          setSelected({ path, entry });
+                          if (entry.folder || entry.link) open(path, depth + 1);
+                          else setViewing({ path, entry });
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === "ArrowDown") step(e, 1);
                           else if (e.key === "ArrowUp") step(e, -1);
@@ -159,6 +229,75 @@ export function Files({ start = null, onPath }: Props) {
         })}
       </div>
       {viewing && <Viewer path={viewing.path} entry={viewing.entry} onClose={() => setViewing(null)} />}
+      {dialog?.kind === "mkdir" && last && (
+        <NamePrompt
+          title="New folder"
+          label="Name"
+          initial=""
+          action="Create"
+          error={dialogError}
+          onClose={closeDialog}
+          onSubmit={(name) =>
+            makeFolder(last.path, name)
+              .then(() => reloadAll())
+              .then(closeDialog, failed)
+          }
+        />
+      )}
+      {dialog?.kind === "rename" && (
+        <NamePrompt
+          title={`Rename ${dialog.target.entry.name}`}
+          label="New name"
+          initial={dialog.target.entry.name}
+          action="Rename"
+          error={dialogError}
+          onClose={closeDialog}
+          onSubmit={(name) =>
+            renameItem(dialog.target.path, name)
+              .then(() => {
+                setSelected(null);
+                return reloadAll();
+              })
+              .then(closeDialog, failed)
+          }
+        />
+      )}
+      {dialog?.kind === "copyas" && clipboard && (
+        <NamePrompt
+          title={`${clipboard.entry.name} is already there`}
+          label="Copy as"
+          initial={dialog.suggestion}
+          action="Paste"
+          error={dialogError}
+          onClose={closeDialog}
+          onSubmit={(name) => paste(name)}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <ConfirmDelete
+          target={dialog.target}
+          size={
+            dialog.target.entry.folder
+              ? typeof sizes[dialog.target.path] === "number"
+                ? formatBytes(sizes[dialog.target.path] as number)
+                : null
+              : dialog.target.entry.size === null
+                ? null
+                : formatBytes(dialog.target.entry.size)
+          }
+          error={dialogError}
+          onClose={closeDialog}
+          onConfirm={() =>
+            deleteItem(dialog.target.path)
+              .then(() => {
+                if (clipboard?.path === dialog.target.path) setClipboard(null);
+                setSelected(null);
+                closeDialog();
+                onQueued?.();
+              }, failed)
+          }
+        />
+      )}
     </section>
   );
 }

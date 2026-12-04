@@ -2,6 +2,7 @@
 #include "files.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -14,6 +15,7 @@
 #include "drives.h"
 #include "games.h"
 #include "http.h"
+#include "tasks.h"
 
 typedef struct {
   char name[256];
@@ -38,6 +40,43 @@ valid_path(const char *path, const char *prefix) {
     p = part + n;
   }
   return 1;
+}
+
+/* Where Files may change things: /data on internal storage, and the M.2, extended storage and USB drives,
+ * except their user/ folder, which the console manages (installed games live there). Never system folders.
+ * With `allow_root`, the area's own top folder counts too (to create or paste into it, never to delete or
+ * rename it). Copies the drive id (16 bytes) when given. */
+static int
+writable_area(const char *path, int allow_root, char *drive_id) {
+  const char *prefix = drives_root_prefix();
+  drive_t *drives = malloc(sizeof(drive_t) * DRIVES_MAX);
+  size_t count;
+  int found = 0;
+
+  if(!drives) return 0;
+  count = drives_mounted(drives);
+  for(size_t i = 0; i < count && !found; i++) {
+    char base[PATH_MAX], user[PATH_MAX];
+    size_t len, ulen;
+    int internal = !strcmp(drives[i].id, "internal");
+
+    snprintf(base, sizeof(base), "%s", internal ? prefix : drives[i].path);
+    if(internal) strncat(base, "/data", sizeof(base) - strlen(base) - 1);
+    len = strlen(base);
+    if(strncmp(path, base, len) || (path[len] && path[len] != '/') || (!path[len] && !allow_root)) continue;
+    ulen = (size_t)snprintf(user, sizeof(user), "%s/user", base);
+    if(!internal && !strncmp(path, user, ulen) && (!path[ulen] || path[ulen] == '/')) continue;
+    found = 1;
+    if(drive_id) snprintf(drive_id, 16, "%s", drives[i].id);
+  }
+  free(drives);
+  return found;
+}
+
+static int
+valid_name(const char *name) {
+  return name && name[0] && !strchr(name, '/') && strcmp(name, ".") && strcmp(name, "..") &&
+         strncmp(name, ".haul-", 6) && strlen(name) < 256;
 }
 
 /* The game name for a folder named after a title ID: from its own param.json or param.sfo, or from the
@@ -116,6 +155,7 @@ api_files(struct MHD_Connection *conn) {
   strbuf_append_json_string(&body, root);
   strbuf_append(&body, ",\"path\":");
   strbuf_append_json_string(&body, arg);
+  strbuf_appendf(&body, ",\"writable\":%s", writable_area(arg, 1, NULL) ? "true" : "false");
   strbuf_append(&body, ",\"entries\":[");
   for(size_t i = 0; i < count; i++) {
     entry_t *entry = &entries[i];
@@ -125,6 +165,12 @@ api_files(struct MHD_Connection *conn) {
                    entry->link ? "true" : "false");
     if(entry->folder || entry->link) strbuf_append(&body, "null");
     else strbuf_appendf(&body, "%llu", entry->size);
+    {
+      char child[PATH_MAX];
+      int writable = snprintf(child, sizeof(child), "%s/%s", base, entry->name) < (int)sizeof(child) &&
+                     writable_area(child, 0, NULL);
+      strbuf_appendf(&body, ",\"writable\":%s", writable ? "true" : "false");
+    }
     strbuf_appendf(&body, ",\"mtime\":%lld,\"title\":", entry->mtime);
     if(entry->title[0]) strbuf_append_json_string(&body, entry->title);
     else strbuf_append(&body, "null");
@@ -224,4 +270,83 @@ api_files_read(struct MHD_Connection *conn) {
   ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
   MHD_destroy_response(resp);
   return ret;
+}
+
+#define ARG(name) MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, name)
+
+enum MHD_Result
+api_files_mkdir(struct MHD_Connection *conn) {
+  const char *parent = ARG("path"), *name = ARG("name");
+  char path[PATH_MAX];
+  strbuf_t body = {0};
+
+  if(!parent || !valid_path(parent, drives_root_prefix()) || !valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name");
+  if(!writable_area(parent, 1, NULL)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(snprintf(path, sizeof(path), "%s/%s", parent, name) >= (int)sizeof(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
+  if(mkdir(path, 0777)) {
+    return errno == EEXIST ? http_send_error(conn, MHD_HTTP_CONFLICT, "exists") : http_send_error(conn, MHD_HTTP_NOT_FOUND, strerror(errno));
+  }
+  strbuf_append(&body, "{\"path\":");
+  strbuf_append_json_string(&body, path);
+  strbuf_append(&body, "}");
+  return http_send_json(conn, MHD_HTTP_CREATED, &body);
+}
+
+enum MHD_Result
+api_files_rename(struct MHD_Connection *conn) {
+  const char *path = ARG("path"), *name = ARG("name");
+  char dest[PATH_MAX];
+  struct stat st;
+  strbuf_t body = {0};
+
+  if(!path || !valid_path(path, drives_root_prefix()) || !valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name");
+  if(!writable_area(path, 0, NULL)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  if(tasks_busy(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  if(snprintf(dest, sizeof(dest), "%.*s/%s", (int)(strrchr(path, '/') - path), path, name) >= (int)sizeof(dest)) {
+    return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
+  }
+  if(!lstat(dest, &st)) return http_send_error(conn, MHD_HTTP_CONFLICT, "exists");
+  if(rename(path, dest)) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, strerror(errno));
+  strbuf_append(&body, "{\"path\":");
+  strbuf_append_json_string(&body, dest);
+  strbuf_append(&body, "}");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+enum MHD_Result
+api_files_delete(struct MHD_Connection *conn) {
+  const char *path = ARG("path");
+  struct stat st;
+
+  if(!path || !valid_path(path, drives_root_prefix())) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  if(!writable_area(path, 0, NULL)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  return tasks_queue_delete(conn, path);
+}
+
+/* Copies can read from anywhere on the game drives, including installed games (to back them up), and
+ * write only where Files may change things. */
+enum MHD_Result
+api_files_copy(struct MHD_Connection *conn) {
+  const char *src = ARG("path"), *dest = ARG("dest");
+  char from[16] = "internal", to[16];
+  struct stat st;
+  drive_t *drives;
+
+  if(!src || !dest || !valid_path(src, drives_root_prefix()) || !valid_path(dest, drives_root_prefix())) {
+    return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  }
+  if(!on_game_drive(src) || !writable_area(dest, 1, to)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  if(lstat(src, &st) || !(S_ISREG(st.st_mode) || S_ISDIR(st.st_mode))) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  if(lstat(dest, &st) || !S_ISDIR(st.st_mode)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
+  if((drives = malloc(sizeof(drive_t) * DRIVES_MAX))) {
+    size_t count = drives_mounted(drives);
+    for(size_t i = 0; i < count; i++) {
+      size_t len = strlen(drives[i].path);
+      if(strcmp(drives[i].id, "internal") && !strncmp(src, drives[i].path, len) && src[len] == '/') snprintf(from, sizeof(from), "%s", drives[i].id);
+    }
+    free(drives);
+  }
+  return tasks_queue(conn, TASK_COPY, src, dest, ARG("name"), from, to);
 }

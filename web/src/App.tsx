@@ -81,7 +81,12 @@ export function App() {
       })
       .catch((e: Error) => setError(e.message));
   }, []);
-  const { tasks, refresh, dismiss } = useTasks(load);
+  const [filesRefresh, setFilesRefresh] = useState(0);
+  const onTaskEnd = useCallback(() => {
+    load();
+    setFilesRefresh((n) => n + 1);
+  }, [load]);
+  const { tasks, refresh, dismiss } = useTasks(onTaskEnd);
 
   useEffect(load, [load]);
 
@@ -169,7 +174,7 @@ export function App() {
 
       <main className="main">
         {view === "files" ? (
-          <Files start={filesPath} onPath={setFilesPath} />
+          <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} />
         ) : (
           <>
             <header className="toolbar">

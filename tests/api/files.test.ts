@@ -62,15 +62,15 @@ test("lists the console root when no path is given", async () => {
 test("lists folders first, then files, with sizes, dates and game names on title ID folders", async () => {
   const { body } = await list(join(root, "user/app"));
   expect(body.entries).toEqual([
-    { name: "CUSA00666", folder: true, link: false, size: null, mtime: expect.any(Number), title: null },
-    { name: "CUSA00694", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Journey" },
-    { name: "CUSA03333", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Gran Turismo Sport" },
-    { name: "PPSA01111", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Leftover Game" },
-    { name: "PPSA02222", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Own Name" },
-    { name: "PPSA03333-app0", folder: true, link: false, size: null, mtime: expect.any(Number), title: "Dump Game" },
-    { name: ".hidden", folder: false, link: false, size: 0, mtime: expect.any(Number), title: null },
-    { name: "link.txt", folder: false, link: true, size: null, mtime: expect.any(Number), title: null },
-    { name: "notes.txt", folder: false, link: false, size: 5, mtime: Math.floor(statSync(join(root, "user/app/notes.txt")).mtimeMs / 1000), title: null },
+    { name: "CUSA00666", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: null },
+    { name: "CUSA00694", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: "Journey" },
+    { name: "CUSA03333", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: "Gran Turismo Sport" },
+    { name: "PPSA01111", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: "Leftover Game" },
+    { name: "PPSA02222", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: "Own Name" },
+    { name: "PPSA03333-app0", folder: true, link: false, size: null, writable: false, mtime: expect.any(Number), title: "Dump Game" },
+    { name: ".hidden", folder: false, link: false, size: 0, writable: false, mtime: expect.any(Number), title: null },
+    { name: "link.txt", folder: false, link: true, size: null, writable: false, mtime: expect.any(Number), title: null },
+    { name: "notes.txt", folder: false, link: false, size: 5, writable: false, mtime: Math.floor(statSync(join(root, "user/app/notes.txt")).mtimeMs / 1000), title: null },
   ]);
 });
 

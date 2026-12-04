@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "../../web/src/App";
+import type { FileEntry, Listing } from "../../web/src/api";
+
+const GB = 1024 ** 3;
+const entry = (name: string, folder: boolean, writable: boolean, size: number | null = null): FileEntry => ({ name, folder, link: false, size, mtime: 0, title: null, writable });
+const listings: Record<string, Listing> = {
+  "/": { root: "/", path: "/", writable: false, entries: [entry("data", true, false), entry("system", true, false)] },
+  "/data": { root: "/", path: "/data", writable: true, entries: [entry("Game", true, true), entry("notes.txt", false, true, 2048)] },
+  "/data/Game": { root: "/", path: "/data/Game", writable: true, entries: [] },
+  "/system": { root: "/", path: "/system", writable: false, entries: [entry("thing.bin", false, false, 10)] },
+};
+let posts: string[];
+let tasks: unknown[];
+let requested: string[];
+
+beforeEach(() => {
+  posts = [];
+  requested = [];
+  tasks = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    const params = new URL(url, "http://x").searchParams;
+    const path = params.get("path") ?? "/";
+    if (init?.method === "POST") {
+      posts.push(url);
+      if (url.startsWith("/api/files/copy") && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
+      return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
+    }
+    if (url === "/api/drives") return reply({ drives: [] });
+    if (url === "/api/games") return reply({ games: [] });
+    if (url === "/api/tasks") return reply({ tasks });
+    if (url.startsWith("/api/files/size")) return reply({ size: 3 * GB });
+    if (url.startsWith("/api/files/read")) return new Response("hi");
+    if (url.startsWith("/api/files")) {
+      requested.push(path);
+      return listings[path] ? reply(listings[path]) : reply({ error: "not found" }, 404);
+    }
+    return reply({}, 404);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const bar = () => screen.getByRole("toolbar", { name: "File actions" });
+const action = (name: RegExp | string) => within(bar()).getByRole("button", { name }) as HTMLButtonElement;
+const column = (path: string) => screen.findByLabelText(path, { selector: ".column" });
+
+async function openData() {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "data" }));
+  return column("/data");
+}
+
+test("nothing can be changed outside game drives", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "system" }));
+  fireEvent.click(within(await column("/system")).getByRole("button", { name: /thing.bin/ }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect([action("New folder"), action("Rename"), action("Delete")].map((b) => b.disabled)).toEqual([true, true, true]);
+  expect(action("Copy").disabled).toBe(false);
+});
+
+test("new folder goes into the open folder", async () => {
+  await openData();
+  fireEvent.click(action("New folder"));
+  const dialog = screen.getByRole("dialog", { name: "New folder" });
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Name" }), { target: { value: "Backups" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(posts).toEqual(["/api/files/mkdir?path=%2Fdata&name=Backups"]);
+  expect(requested.slice(-2)).toEqual(["/", "/data"]);
+});
+
+test("rename starts from the current name", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.click(action("Rename"));
+  const dialog = screen.getByRole("dialog", { name: "Rename notes.txt" });
+  const input = within(dialog).getByRole("textbox") as HTMLInputElement;
+  expect(input.value).toBe("notes.txt");
+  fireEvent.change(input, { target: { value: "readme.txt" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+  await vi.waitFor(() => expect(posts).toEqual(["/api/files/rename?path=%2Fdata%2Fnotes.txt&name=readme.txt"]));
+});
+
+test("delete asks first, names what goes, and only deletes after the second click", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  await screen.findByText("0 items · 3.0 GB");
+  fireEvent.click(action("Delete"));
+  const dialog = screen.getByRole("dialog", { name: "Delete Game" });
+  expect(within(dialog).getByText(/This folder and everything inside it \(3.0 GB\) will be deleted for good/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep it" }));
+  expect(posts).toEqual([]);
+
+  fireEvent.click(action("Delete"));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Game" })).getByRole("button", { name: "Delete" }));
+  await vi.waitFor(() => expect(posts).toEqual(["/api/files/delete?path=%2Fdata%2FGame"]));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test("copy then paste, with a new name when one is taken", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Copy"));
+  fireEvent.click(screen.getByRole("button", { name: "Up" }));
+  fireEvent.click(action("Paste Game"));
+  const dialog = await screen.findByRole("dialog", { name: "Game is already there" });
+  expect((within(dialog).getByRole("textbox", { name: "Copy as" }) as HTMLInputElement).value).toBe("Game (2)");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
+});
+
+test("after queueing, the dock says what a copy or delete is doing", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  tasks = [
+    { id: 1, kind: "copy", from: "/data/Game", to: "/mnt/usb0/Game", state: "running", done: 1, total: 4, error: null },
+    { id: 2, kind: "delete", from: "/data/notes.txt", to: null, state: "queued", done: 0, total: 0, error: null },
+  ];
+  fireEvent.click(action("Delete"));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Delete notes.txt" })).getByRole("button", { name: "Delete" }));
+  const dock = await screen.findByRole("region", { name: "Moves" });
+  expect(Array.from(dock.querySelectorAll(".task-title")).map((t) => t.textContent)).toEqual(["Delete notes.txt", "Copy Game → /mnt/usb0"]);
+});
