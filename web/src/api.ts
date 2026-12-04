@@ -53,8 +53,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Every change carries the X-Haul header: the server refuses POSTs without it, which keeps other sites' pages out. */
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, init?.method === "POST" ? { ...init, headers: { "X-Haul": "1" } } : init);
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw body.error ? new ApiError(response.status, body) : new Error(`${url}: ${response.status}`);

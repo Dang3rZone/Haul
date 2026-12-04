@@ -29,7 +29,7 @@ On the console a drive other than Internal counts only when `statfs(path).f_mnto
 - Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). Installed games are never moved or deleted.
 
 ## API
-Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Paths are absolute console paths, passed as `path` and `dest` query parameters.
+Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Paths are absolute console paths, passed as `path` and `dest` query parameters. Every POST must carry an `X-Haul` header, and any request whose Host is not an IP address or localhost gets 403. Together they keep other sites open in the same browser from reading or changing anything.
 
 | Route | Answer |
 | --- | --- |
@@ -81,4 +81,4 @@ Deliberate gaps, so nobody fixes them by accident.
 - A running delete can't be cancelled.
 - Only the scan roots are cleaned at start. An interrupted Files copy into any other folder leaves its `.haul-` copy there.
 - The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
-- No login. Haul is a LAN tool and anyone on the network can use it.
+- No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.

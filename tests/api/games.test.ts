@@ -91,7 +91,7 @@ test("installed games give their icon from appmeta and their size, but can't be 
   const game = join(root, "user/app/PPSA24913");
   expect(Buffer.from(await (await query("/api/icon", game)).arrayBuffer())).toEqual(PNG);
   expect(await (await query("/api/size", game)).json()).toEqual({ size: 40 });
-  const move = await fetch(server.base + `/api/move?path=${encodeURIComponent(game)}&dest=${encodeURIComponent(join(root, "data"))}`, { method: "POST" });
+  const move = await fetch(server.base + `/api/move?path=${encodeURIComponent(game)}&dest=${encodeURIComponent(join(root, "data"))}`, { method: "POST", headers: { "X-Haul": "1" } });
   expect(move.status).toBe(404);
 });
 

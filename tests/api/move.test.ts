@@ -23,7 +23,7 @@ function game(path: string) {
 
 function move(path: string, dest: string, name?: string) {
   const params = new URLSearchParams({ path: at(path), dest: at(dest), ...(name ? { name } : {}) });
-  return fetch(`${server.base}/api/move?${params}`, { method: "POST" });
+  return fetch(`${server.base}/api/move?${params}`, { method: "POST", headers: { "X-Haul": "1" } });
 }
 
 async function tasks(): Promise<Task[]> {
@@ -114,7 +114,7 @@ test("cancel stops a running copy, removes the partial copy and keeps the origin
   game("data/Queued");
   const queued = await (await move("data/Queued", "mnt/usb0")).json();
   for (const id of [queued.id, big.id]) {
-    expect((await fetch(`${server.base}/api/tasks/cancel?id=${id}`, { method: "POST" })).status).toBe(200);
+    expect((await fetch(`${server.base}/api/tasks/cancel?id=${id}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(200);
   }
   expect((await finished(big.id)).state).toBe("canceled");
   expect((await finished(queued.id)).state).toBe("canceled");
@@ -136,9 +136,9 @@ test.each([
 test("refuses a name with a slash and a missing path", async () => {
   game("data/Named");
   expect((await move("data/Named", "mnt/usb0", "a/b")).status).toBe(400);
-  expect((await fetch(`${server.base}/api/move`, { method: "POST" })).status).toBe(400);
+  expect((await fetch(`${server.base}/api/move`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(400);
 });
 
 test("cancel of an unknown task is 404", async () => {
-  expect((await fetch(`${server.base}/api/tasks/cancel?id=99999`, { method: "POST" })).status).toBe(404);
+  expect((await fetch(`${server.base}/api/tasks/cancel?id=99999`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(404);
 });

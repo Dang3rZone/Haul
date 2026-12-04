@@ -17,7 +17,7 @@ test("GET /api/version returns the app name and version", async () => {
 });
 
 test("a wrong method on a known route is 405", async () => {
-  const response = await fetch(server.base + "/api/version", { method: "POST" });
+  const response = await fetch(server.base + "/api/version", { method: "POST", headers: { "X-Haul": "1" } });
   expect(response.status).toBe(405);
   expect(await response.json()).toEqual({ error: "method not allowed" });
 });
