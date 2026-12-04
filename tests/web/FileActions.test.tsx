@@ -5,7 +5,7 @@ import { App } from "../../web/src/App";
 import type { FileEntry, Listing } from "../../web/src/api";
 
 const GB = 1024 ** 3;
-const entry = (name: string, folder: boolean, writable: boolean, size: number | null = null): FileEntry => ({ name, folder, link: false, size, mtime: 0, title: null, writable });
+const entry = (name: string, folder: boolean, writable: boolean, size: number | null = null): FileEntry => ({ name, folder, link: false, size, mtime: 0, title: null, writable, downloadable: writable || !folder });
 const listings: Record<string, Listing> = {
   "/": { root: "/", path: "/", writable: false, entries: [entry("data", true, false), entry("system", true, false)] },
   "/data": { root: "/", path: "/data", writable: true, entries: [entry("Game", true, true), entry("notes.txt", false, true, 2048)] },
@@ -190,4 +190,15 @@ test("deleting a folder also drops a pending copy of something inside it", async
   fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Game" })).getByRole("button", { name: "Delete" }));
   await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
   listings["/data/Game"].entries.pop();
+});
+
+test("download sends the selected file or folder to the browser as a plain GET, and is off where the server would refuse", async () => {
+  const data = await openData();
+  const download = action("Download");
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  expect(download.disabled).toBe(false);
+  expect([download.form!.method, new URL(download.form!.action).pathname]).toEqual(["get", "/api/files/download"]);
+  expect(new FormData(download.form!).get("path")).toBe("/data/Game");
+  fireEvent.click(within(await column("/")).getByRole("button", { name: "system" }));
+  expect(download.disabled).toBe(true);
 });
