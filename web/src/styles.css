@@ -945,6 +945,154 @@ button.primary svg {
   color: var(--copper-hi);
 }
 
+/* File actions: a toolbar above the columns, and small centred dialogs. */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.actions button {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  margin: 0 8px 8px 0;
+  padding: 6px 12px;
+  font-size: 14px;
+  background: var(--bg-raised);
+}
+
+.actions svg {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  color: var(--copper-hi);
+}
+
+.actions button:disabled svg {
+  color: var(--muted);
+}
+
+/* Paste and its cancel X read as one button. */
+.paste-group {
+  display: flex;
+  margin: 0 8px 8px 0;
+}
+
+.actions .paste-group button {
+  margin: 0;
+}
+
+.paste-group.armed button:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.actions .paste-group .cancel-copy {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.actions .cancel-copy svg {
+  margin: 0;
+  color: var(--danger);
+}
+
+.selected-name {
+  margin: 0 0 8px 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 320px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+button.danger svg {
+  color: var(--danger);
+}
+
+button.danger.solid {
+  display: flex;
+  align-items: center;
+  color: #fff;
+  border-color: var(--danger);
+  background: #b84545;
+}
+
+button.danger.solid svg {
+  margin-right: 6px;
+  color: #fff;
+}
+
+.modal {
+  position: absolute;
+  top: 18vh;
+  left: 50%;
+  width: 460px;
+  max-width: 92vw;
+  margin-left: -230px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--panel-hi), var(--panel));
+  border: 1px solid var(--line-hi);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.9), inset 0 3px 0 var(--copper);
+  animation: rise 0.25s var(--ease) both;
+}
+
+.modal h2 {
+  margin: 0 0 12px;
+  font-family: var(--display);
+  font-size: 24px;
+  letter-spacing: 0.02em;
+  word-break: break-word;
+}
+
+.modal form {
+  display: grid;
+  grid-gap: 12px;
+}
+
+.modal input {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-hi);
+  background: var(--bg);
+}
+
+.modal [role="alert"] {
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+
+.warning-text {
+  margin: 0 0 8px;
+}
+
+.modal-buttons {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.modal-buttons button {
+  margin-left: 10px;
+}
+
+@media (max-width: 600px) {
+  .modal {
+    left: 4vw;
+    margin-left: 0;
+  }
+}
+
 .columns {
   display: flex;
   overflow-x: auto;

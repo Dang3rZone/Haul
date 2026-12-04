@@ -23,13 +23,15 @@
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
 static const char *state_names[] = {"queued", "running", "done", "failed", "canceled"};
+static const char *kind_names[] = {"move", "copy", "delete"};
 
 typedef struct task {
   unsigned id;
   char src[PATH_MAX];
   char dest[PATH_MAX];
   char to_drive[16];
-  int copy;
+  int kind;  /* TASK_MOVE, TASK_COPY or TASK_DELETE */
+  int copy;  /* bytes are copied (a copy, or a move between drives) */
   unsigned long long total;
   unsigned long long need;
   unsigned long long done;
@@ -191,14 +193,20 @@ free_space(const char *path) {
 }
 
 /* Copies into a hidden temp name, renames it into place once complete, and only then deletes the
- * original. A failure or cancel removes the partial copy and leaves the original untouched. */
+ * original (kept for a copy). A failure or cancel removes the partial copy and leaves the original
+ * untouched. A delete removes the whole tree. */
 static void
 run(task_t *t) {
   char parent[PATH_MAX];
   char temp[PATH_MAX];
-  const char *name = strrchr(t->dest, '/') + 1;
+  const char *name;
   char *buf;
 
+  if(t->kind == TASK_DELETE) {
+    remove_tree(t->src);
+    return finish(t, DONE, access(t->src, F_OK) ? NULL : "could not be fully deleted");
+  }
+  name = strrchr(t->dest, '/') + 1;
   snprintf(parent, sizeof(parent), "%.*s", (int)(name - 1 - t->dest), t->dest);
   mkdir(parent, 0777);
   if(!t->copy) {
@@ -227,6 +235,7 @@ run(task_t *t) {
     remove_tree(temp);
     return finish(t, FAILED, error);
   }
+  if(t->kind == TASK_COPY) return finish(t, DONE, NULL);
   remove_tree(t->src);
   finish(t, DONE, access(t->src, F_OK) ? NULL : "copied, but the original could not be fully deleted");
 }
@@ -318,11 +327,7 @@ api_move(struct MHD_Connection *conn) {
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
   char from_drive[16];
   char to_drive[16];
-  char walk[PATH_MAX];
   struct statvfs vfs;
-  struct stat st;
-  strbuf_t body = {0};
-  task_t *t;
 
   if(!src || !root) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path or dest");
   if(strlen(src) >= PATH_MAX || drives_locate(src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src)) {
@@ -331,15 +336,66 @@ api_move(struct MHD_Connection *conn) {
   if(strlen(root) >= PATH_MAX || drives_locate(root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs)) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   }
+  return tasks_queue(conn, TASK_MOVE, src, root, name, from_drive, to_drive);
+}
+
+/* Starts the worker thread if needed and wakes it. Called with the lock held. */
+static void
+enqueue(task_t *t) {
+  t->id = next_id++;
+  t->state = QUEUED;
+  prune();
+  task_t **tail = &tasks;
+  while(*tail) tail = &(*tail)->next;
+  *tail = t;
+  if(!worker_running) {
+    pthread_t thread;
+
+    worker_running = !pthread_create(&thread, NULL, worker, NULL);
+    if(worker_running) pthread_detach(thread);
+  }
+  pthread_cond_signal(&wake);
+}
+
+/* True if an active task reads or writes under `path`. Called with the lock held. */
+static int
+busy(const char *path) {
+  size_t len = strlen(path);
+
+  for(task_t *o = tasks; o; o = o->next) {
+    if(!is_active(o)) continue;
+    if((!strncmp(o->src, path, len) && (!o->src[len] || o->src[len] == '/')) ||
+       (o->dest[0] && !strncmp(o->dest, path, len) && (!o->dest[len] || o->dest[len] == '/'))) return 1;
+  }
+  return 0;
+}
+
+enum MHD_Result
+tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
+            const char *from_drive, const char *to_drive) {
+  char walk[PATH_MAX];
+  struct statvfs vfs;
+  struct stat st;
+  strbuf_t body = {0};
+  task_t *t;
+
   if(!name) name = strrchr(src, '/') + 1;
   if(!valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
+  if(root_vfs(root, &vfs)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", src);
   snprintf(t->to_drive, sizeof(t->to_drive), "%s", to_drive);
-  t->copy = strcmp(from_drive, to_drive) != 0;
-  if(snprintf(t->dest, sizeof(t->dest), "%s/%s", root, name) >= (int)sizeof(t->dest) || !strcmp(t->dest, src)) {
+  t->kind = kind;
+  t->copy = kind == TASK_COPY || strcmp(from_drive, to_drive) != 0;
+  /* Moving onto itself does nothing. Copying onto itself is a name clash: offer a new name below. */
+  if(snprintf(t->dest, sizeof(t->dest), "%s/%s", root, name) >= (int)sizeof(t->dest) ||
+     (kind == TASK_MOVE && !strcmp(t->dest, src))) {
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "already there");
+  }
+  if(!strncmp(t->dest, src, strlen(src)) && t->dest[strlen(src)] == '/') {
+    free(t);
+    return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "can't go inside itself");
   }
   snprintf(walk, sizeof(walk), "%s", src);
   if(t->copy && measure(walk, strlen(walk), sizeof(walk), vfs.f_bsize ? vfs.f_bsize : 4096, &t->total, &t->need)) {
@@ -381,19 +437,27 @@ api_move(struct MHD_Connection *conn) {
       return http_send_json(conn, 507, &body);
     }
   }
-  t->id = next_id++;
-  t->state = QUEUED;
-  prune();
-  task_t **tail = &tasks;
-  while(*tail) tail = &(*tail)->next;
-  *tail = t;
-  if(!worker_running) {
-    pthread_t thread;
+  enqueue(t);
+  strbuf_appendf(&body, "{\"id\":%u}", t->id);
+  pthread_mutex_unlock(&lock);
+  return http_send_json(conn, MHD_HTTP_ACCEPTED, &body);
+}
 
-    worker_running = !pthread_create(&thread, NULL, worker, NULL);
-    if(worker_running) pthread_detach(thread);
+enum MHD_Result
+tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
+  strbuf_t body = {0};
+  task_t *t;
+
+  if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  snprintf(t->src, sizeof(t->src), "%s", path);
+  t->kind = TASK_DELETE;
+  pthread_mutex_lock(&lock);
+  if(busy(path)) {
+    pthread_mutex_unlock(&lock);
+    free(t);
+    return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   }
-  pthread_cond_signal(&wake);
+  enqueue(t);
   strbuf_appendf(&body, "{\"id\":%u}", t->id);
   pthread_mutex_unlock(&lock);
   return http_send_json(conn, MHD_HTTP_ACCEPTED, &body);
@@ -408,8 +472,9 @@ api_tasks(struct MHD_Connection *conn) {
   for(task_t *t = tasks; t; t = t->next) {
     strbuf_appendf(&body, "%s{\"id\":%u,\"from\":", t == tasks ? "" : ",", t->id);
     strbuf_append_json_string(&body, t->src);
-    strbuf_append(&body, ",\"to\":");
-    strbuf_append_json_string(&body, t->dest);
+    strbuf_appendf(&body, ",\"kind\":\"%s\",\"to\":", kind_names[t->kind]);
+    if(t->dest[0]) strbuf_append_json_string(&body, t->dest);
+    else strbuf_append(&body, "null");
     strbuf_appendf(&body, ",\"state\":\"%s\",\"done\":%llu,\"total\":%llu,\"error\":", state_names[t->state],
                    t->done, t->total);
     if(t->error[0]) strbuf_append_json_string(&body, t->error);
@@ -439,4 +504,14 @@ api_task_cancel(struct MHD_Connection *conn) {
   if(!found) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "no such active task");
   strbuf_append(&body, "{}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+int
+tasks_busy(const char *path) {
+  int ret;
+
+  pthread_mutex_lock(&lock);
+  ret = busy(path);
+  pthread_mutex_unlock(&lock);
+  return ret;
 }

@@ -55,6 +55,12 @@ export function useTasks(onFinished: () => void) {
 
 type Props = { tasks: Task[]; onCancel: () => void; onDismiss: (id: number) => void };
 
+/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0" or "Delete Game". */
+const title = (task: Task) =>
+  task.kind === "delete" || !task.to
+    ? `Delete ${baseName(task.from)}`
+    : `${task.kind === "copy" ? "Copy " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
+
 const STATE: Record<Task["state"], string> = { queued: "Waiting", running: "", done: "Done", failed: "Failed", canceled: "Canceled" };
 
 export function Tasks({ tasks, onCancel, onDismiss }: Props) {
@@ -66,9 +72,7 @@ export function Tasks({ tasks, onCancel, onDismiss }: Props) {
         return (
           <div key={task.id} className={`task ${task.state}`}>
             <Truck className="task-icon" aria-hidden="true" />
-            <span className="task-title">
-              {baseName(task.from)} → {task.to.slice(0, task.to.lastIndexOf("/"))}
-            </span>
+            <span className="task-title">{title(task)}</span>
             <span className="state">{task.state === "running" ? `${pct}%` : STATE[task.state]}</span>
             {active(task) && (
               <span className="bar" aria-hidden="true">

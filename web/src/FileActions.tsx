@@ -1,0 +1,137 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { ClipboardPaste, Copy, Eye, FolderPlus, Pencil, Trash2, X } from "lucide-react";
+import type { FileEntry } from "./api";
+
+export type Selected = { path: string; entry: FileEntry };
+
+type BarProps = {
+  selected: Selected | null;
+  /** The deepest open folder accepts new folders and pastes. */
+  canAdd: boolean;
+  clipboard: Selected | null;
+  onNewFolder: () => void;
+  onRename: () => void;
+  onCopy: () => void;
+  onCancelCopy: () => void;
+  onView: () => void;
+  onPaste: () => void;
+  onDelete: () => void;
+};
+
+/** Actions for the selected item and the open folder. Only game drives can be changed, and the
+ * buttons say so by being disabled elsewhere. */
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCancelCopy, onView, onPaste, onDelete }: BarProps) {
+  const canChange = !!selected?.entry.writable;
+  const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
+  return (
+    <div className="actions" role="toolbar" aria-label="File actions">
+      <button onClick={onView} disabled={!isFile}>
+        <Eye aria-hidden="true" />
+        View
+      </button>
+      <button onClick={onNewFolder} disabled={!canAdd}>
+        <FolderPlus aria-hidden="true" />
+        New folder
+      </button>
+      <button onClick={onRename} disabled={!canChange}>
+        <Pencil aria-hidden="true" />
+        Rename
+      </button>
+      <button onClick={onCopy} disabled={!selected}>
+        <Copy aria-hidden="true" />
+        Copy
+      </button>
+      {/* The copy stays until it's cancelled, so it can be pasted more than once. */}
+      <span className={clipboard ? "paste-group armed" : "paste-group"}>
+        <button onClick={onPaste} disabled={!canAdd || !clipboard}>
+          <ClipboardPaste aria-hidden="true" />
+          {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
+        </button>
+        {clipboard && (
+          <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel copying ${clipboard.entry.name}`} title="Cancel (Esc)">
+            <X aria-hidden="true" />
+          </button>
+        )}
+      </span>
+      <button className="danger" onClick={onDelete} disabled={!canChange}>
+        <Trash2 aria-hidden="true" />
+        Delete
+      </button>
+      <span className="selected-name">{selected ? selected.entry.name : "Select a file or folder"}</span>
+    </div>
+  );
+}
+
+/** A small centred dialog that closes on Esc or a click outside. */
+function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="backdrop" onClick={onClose} data-testid="backdrop">
+      <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+type PromptProps = { title: string; label: string; initial: string; action: string; error: string | null; onSubmit: (name: string) => void; onClose: () => void };
+
+/** Asks for a name: new folder, rename, or "copy as" after a clash. */
+export function NamePrompt({ title, label, initial, action, error, onSubmit, onClose }: PromptProps) {
+  const [name, setName] = useState(initial);
+  return (
+    <Modal label={title} onClose={onClose}>
+      <h2>{title}</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (name.trim()) onSubmit(name.trim());
+        }}
+      >
+        <label>
+          {label} <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <div className="modal-buttons">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!name.trim()}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+type ConfirmProps = { target: Selected; size: string | null; error: string | null; onConfirm: () => void; onClose: () => void };
+
+/** Names exactly what goes before anything is deleted. */
+export function ConfirmDelete({ target, size, error, onConfirm, onClose }: ConfirmProps) {
+  const folder = target.entry.folder;
+  return (
+    <Modal label={`Delete ${target.entry.name}`} onClose={onClose}>
+      <h2>Delete {target.entry.name}?</h2>
+      <p className="warning-text">
+        {folder ? "This folder and everything inside it" : "This file"}
+        {size ? ` (${size})` : ""} will be deleted for good. There's no bin to restore it from.
+      </p>
+      <p className="now">{target.path}</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="modal-buttons">
+        <button onClick={onClose} autoFocus>
+          Keep it
+        </button>
+        <button className="danger solid" onClick={onConfirm}>
+          <Trash2 aria-hidden="true" />
+          Delete
+        </button>
+      </div>
+    </Modal>
+  );
+}
