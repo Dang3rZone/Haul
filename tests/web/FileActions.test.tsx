@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import type { FileEntry, Listing } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
 const entry = (name: string, folder: boolean, writable: boolean, size: number | null = null): FileEntry => ({ name, folder, link: false, size, mtime: 0, title: null, writable, downloadable: writable || !folder });
@@ -22,8 +23,7 @@ beforeEach(() => {
   postHeaders = [];
   requested = [];
   tasks = [];
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  stubFetch((url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
     if (init?.method === "POST") {
@@ -41,13 +41,11 @@ beforeEach(() => {
       requested.push(path);
       return listings[path] ? reply(listings[path]) : reply({ error: "not found" }, 404);
     }
-    return reply({}, 404);
   });
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 
 const bar = () => screen.getByRole("toolbar", { name: "File actions" });

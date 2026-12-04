@@ -14,16 +14,18 @@
 #include "launcher.h"
 #include "tasks.h"
 
-typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn);
+/* `drives` is read once for the request when the route needs it, else NULL. */
+typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn, const drives_t *drives);
 
 typedef struct {
   const char *method;
   const char *url;
   handler_t handler;
+  int drives;
 } route_t;
 
 static enum MHD_Result
-api_version(struct MHD_Connection *conn) {
+api_version(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_t body = {0};
 
   strbuf_appendf(&body, "{\"name\":\"Haul\",\"version\":\"%s\"}", HAUL_VERSION);
@@ -31,23 +33,23 @@ api_version(struct MHD_Connection *conn) {
 }
 
 static const route_t routes[] = {
-  {MHD_HTTP_METHOD_GET, "/api/version", api_version},
-  {MHD_HTTP_METHOD_GET, "/api/drives", api_drives},
-  {MHD_HTTP_METHOD_GET, "/api/games", api_games},
-  {MHD_HTTP_METHOD_GET, "/api/size", api_size},
-  {MHD_HTTP_METHOD_GET, "/api/icon", api_icon},
-  {MHD_HTTP_METHOD_GET, "/api/files", api_files},
-  {MHD_HTTP_METHOD_GET, "/api/files/size", api_files_size},
-  {MHD_HTTP_METHOD_GET, "/api/files/read", api_files_read},
-  {MHD_HTTP_METHOD_GET, "/api/files/download", api_files_download},
-  {MHD_HTTP_METHOD_POST, "/api/files/mkdir", api_files_mkdir},
-  {MHD_HTTP_METHOD_POST, "/api/files/rename", api_files_rename},
-  {MHD_HTTP_METHOD_POST, "/api/files/delete", api_files_delete},
-  {MHD_HTTP_METHOD_POST, "/api/files/copy", api_files_copy},
-  {MHD_HTTP_METHOD_POST, "/api/files/move", api_files_move},
-  {MHD_HTTP_METHOD_POST, "/api/move", api_move},
-  {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks},
-  {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel},
+  {MHD_HTTP_METHOD_GET, "/api/version", api_version, 0},
+  {MHD_HTTP_METHOD_GET, "/api/drives", api_drives, 1},
+  {MHD_HTTP_METHOD_GET, "/api/games", api_games, 1},
+  {MHD_HTTP_METHOD_GET, "/api/size", api_size, 1},
+  {MHD_HTTP_METHOD_GET, "/api/icon", api_icon, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files", api_files, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files/size", api_files_size, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files/read", api_files_read, 0},
+  {MHD_HTTP_METHOD_GET, "/api/files/download", api_files_download, 1},
+  {MHD_HTTP_METHOD_POST, "/api/files/mkdir", api_files_mkdir, 1},
+  {MHD_HTTP_METHOD_POST, "/api/files/rename", api_files_rename, 1},
+  {MHD_HTTP_METHOD_POST, "/api/files/delete", api_files_delete, 1},
+  {MHD_HTTP_METHOD_POST, "/api/files/copy", api_files_copy, 1},
+  {MHD_HTTP_METHOD_POST, "/api/files/move", api_files_move, 1},
+  {MHD_HTTP_METHOD_POST, "/api/move", api_move, 1},
+  {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks, 0},
+  {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
 };
 
 enum MHD_Result
@@ -162,7 +164,15 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
   for(size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     if(strcmp(url, routes[i].url)) continue;
     url_known = 1;
-    if(!strcmp(method, routes[i].method)) return routes[i].handler(conn);
+    if(!strcmp(method, routes[i].method)) {
+      drives_t *drives = routes[i].drives ? drives_read() : NULL;
+      enum MHD_Result ret;
+
+      if(routes[i].drives && !drives) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+      ret = routes[i].handler(conn, drives);
+      free(drives);
+      return ret;
+    }
   }
   if(url_known) return http_send_error(conn, MHD_HTTP_METHOD_NOT_ALLOWED, "method not allowed");
   if(strncmp(url, "/api/", 5) && !strcmp(method, MHD_HTTP_METHOD_GET)) return serve_asset(conn, url);

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import type { FileEntry, Listing } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
 
 const DAY = Date.UTC(2026, 11, 3) / 1000;
 const folder = (name: string, title: string | null = null, link = false): FileEntry => ({ name, folder: true, link, size: null, mtime: DAY, title });
@@ -43,8 +44,7 @@ const contents: Record<string, string> = {
 beforeEach(() => {
   requested = [];
   sizeRequests = [];
-  vi.stubGlobal("fetch", async (url: string) => {
-    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+  stubFetch((url) => {
     const path = new URL(url, "http://x").searchParams.get("path") ?? "/";
     if (url === "/api/drives") return reply({ drives: [] });
     if (url === "/api/games") return reply({ games: [] });
@@ -60,13 +60,11 @@ beforeEach(() => {
       requested.push(path);
       return listings[path] ? reply(listings[path]) : reply({ error: "not found" }, 404);
     }
-    return reply({}, 404);
   });
 });
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
 });
 
 async function openFiles() {
