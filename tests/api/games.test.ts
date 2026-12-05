@@ -32,9 +32,9 @@ beforeAll(async () => {
   file("data/PPSA01234/eboot.bin", Buffer.alloc(1000));
   file("data/PPSA01234/data/pak.bin", Buffer.alloc(500));
   file("data/notagame/readme.txt", "hi");
-  file("data/homebrew/Tool/sce_sys/param.json", '{ "titleId": "TOOL00001" }');
+  file("data/homebrew/Tool/sce_sys/param.json", '{ "titleId": "TOOL00001", "contentVersion": "01.500.300" }');
   file("data/homebrew/payload.elf", Buffer.alloc(77));
-  file("data/homebrew/CUSA00900/sce_sys/param.sfo", sfo({ TITLE: "Bloodborne™", TITLE_00: "ブラッドボーン", TITLE_ID: "CUSA00900" }));
+  file("data/homebrew/CUSA00900/sce_sys/param.sfo", sfo({ TITLE: "Bloodborne™", TITLE_00: "ブラッドボーン", TITLE_ID: "CUSA00900", APP_VER: "01.09" }));
   file("mnt/ext1/[Game]-[PPSA05555].exfat", Buffer.alloc(2048));
   file("mnt/ext1/.hidden.exfat", "x");
   file("mnt/ext1/notes.txt", "x");
@@ -76,8 +76,8 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
   games.sort((a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1));
   expect(games).toEqual([
     { drive: "internal", kind: "folder", name: "Café Racer", titleId: "PPSA01234", path: join(root, "data/PPSA01234"), icon: true, size: null, version: null },
-    { drive: "internal", kind: "folder", name: "Bloodborne™", titleId: "CUSA00900", path: join(root, "data/homebrew/CUSA00900"), icon: false, size: null, version: null },
-    { drive: "internal", kind: "folder", name: "Tool", titleId: "TOOL00001", path: join(root, "data/homebrew/Tool"), icon: false, size: null, version: null },
+    { drive: "internal", kind: "folder", name: "Bloodborne™", titleId: "CUSA00900", path: join(root, "data/homebrew/CUSA00900"), icon: false, size: null, version: "01.09" },
+    { drive: "internal", kind: "folder", name: "Tool", titleId: "TOOL00001", path: join(root, "data/homebrew/Tool"), icon: false, size: null, version: "01.500.300" },
     { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77, version: null },
     { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048, version: null },
     { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
