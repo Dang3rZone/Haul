@@ -103,6 +103,29 @@ export async function fetchDiagnostics() {
   if (!response.ok) throw new Error(`/api/diagnostics: ${response.status}`);
   return response.text();
 }
+
+export type Update = { version: string; url: string };
+
+/** "0.10.0" is newer than "0.9.0". */
+function isNewer(a: string, b: string) {
+  const [x, y] = [a, b].map((v) => v.split(".").map(Number));
+  const i = x.findIndex((n, j) => n !== y[j]);
+  return i >= 0 && x[i] > y[i];
+}
+
+/** A newer release on GitHub, or null. Dev builds (0.0.0-<sha>) don't ask, and any failure stays quiet:
+ * an offline console, the rate limit, or the 404 while the repo is private. */
+export async function fetchUpdate(): Promise<Update | null> {
+  try {
+    const { version } = await getJson<{ version: string }>("/api/version");
+    if (version.includes("-")) return null;
+    const release = await getJson<{ tag_name: string; html_url: string }>("https://api.github.com/repos/Dang3rZone/Haul/releases/latest");
+    const latest = release.tag_name.replace(/^v/, "");
+    return isNewer(latest, version) ? { version: latest, url: release.html_url } : null;
+  } catch {
+    return null;
+  }
+}
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
 

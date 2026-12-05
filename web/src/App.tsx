@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchSize, parentOf, rootName, type Drive, type Game } from "./api";
+import { fetchDrives, fetchGames, fetchSize, fetchUpdate, parentOf, rootName, type Drive, type Game, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -73,6 +73,7 @@ export function App() {
   const [reporting, setReporting] = useState(false);
   const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
+  const [update, setUpdate] = useState<Update | null>(null);
   const sizes = useSizes(games);
 
   const load = useCallback(() => {
@@ -92,6 +93,9 @@ export function App() {
   const { tasks, refresh, dismiss } = useTasks(onTaskEnd);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    fetchUpdate().then(setUpdate);
+  }, []);
 
   const place = { view, drive: driveId, folder, q: filter, path: filesPath };
   useEffect(() => writePlace(place), [view, driveId, folder, filter, filesPath]);
@@ -198,6 +202,11 @@ export function App() {
         <button className="report-bug" onClick={() => setReporting(true)}>
           Report a bug
         </button>
+        {update && (
+          <a className="credit update" href={update.url} target="_blank" rel="noopener noreferrer">
+            Haul {update.version} is out
+          </a>
+        )}
         <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
           by Dang3rZone
         </a>
