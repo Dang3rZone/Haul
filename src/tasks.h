@@ -20,7 +20,7 @@ enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path
 int tasks_valid_name(const char *name);
 /* True while a queued or running task reads or writes `path` or something inside it. */
 int tasks_busy(const char *path);
-/* Removes the hidden .haul-<name> copies an interrupted move or copy left behind (Haul relaunched
+/* Removes the hidden .haul-<task id> copies an interrupted move or copy left behind (Haul relaunched
  * mid-move, a crash, rest mode, a pulled drive): any in the scan roots, and the one listed in
  * /data/haul/temp. Call at start, before any task can run. Returns how many. */
 size_t tasks_clean_leftovers(void);
