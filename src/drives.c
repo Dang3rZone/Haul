@@ -75,17 +75,14 @@ mounted(drive_t *out) {
     d->label = candidates[i].label;
     d->total = (unsigned long long)vfs.f_blocks * vfs.f_frsize;
     d->free = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
-    if(i == 0) {
-      snprintf(d->roots[0], sizeof(d->roots[0]), "%s/data", prefix);
-      snprintf(d->roots[1], sizeof(d->roots[1]), "%s/data/homebrew", prefix);
-      snprintf(d->apps, sizeof(d->apps), "%s/user/app", prefix);
-      snprintf(d->appmeta, sizeof(d->appmeta), "%s/user/appmeta", prefix);
-    } else {
-      if(snprintf(d->apps, sizeof(d->apps), "%s/user/app", d->path) >= (int)sizeof(d->apps) ||
-         snprintf(d->appmeta, sizeof(d->appmeta), "%s/user/appmeta", d->path) >= (int)sizeof(d->appmeta)) continue;
-      snprintf(d->roots[0], sizeof(d->roots[0]), "%s", d->path);
-      if(snprintf(d->roots[1], sizeof(d->roots[1]), "%s/homebrew", d->path) >= (int)sizeof(d->roots[1])) continue;
-    }
+    /* Scan roots: the base folder (/data on Internal, else the drive's root), its homebrew/ and its
+     * etaHEN/games/, where loaders look by default. */
+    if(i == 0) snprintf(d->roots[0], sizeof(d->roots[0]), "%s/data", prefix);
+    else snprintf(d->roots[0], sizeof(d->roots[0]), "%s", d->path);
+    if(snprintf(d->apps, sizeof(d->apps), "%s/user/app", i ? d->path : prefix) >= (int)sizeof(d->apps) ||
+       snprintf(d->appmeta, sizeof(d->appmeta), "%s/user/appmeta", i ? d->path : prefix) >= (int)sizeof(d->appmeta) ||
+       snprintf(d->roots[1], sizeof(d->roots[1]), "%s/homebrew", d->roots[0]) >= (int)sizeof(d->roots[1]) ||
+       snprintf(d->roots[2], sizeof(d->roots[2]), "%s/etaHEN/games", d->roots[0]) >= (int)sizeof(d->roots[2])) continue;
     count++;
   }
   return count;
@@ -147,9 +144,10 @@ api_drives(struct MHD_Connection *conn, const drives_t *drives) {
     strbuf_appendf(&body, "%s{\"id\":\"%s\",\"label\":\"%s\",\"path\":", i ? "," : "", d->id, d->label);
     strbuf_append_json_string(&body, d->path);
     strbuf_append(&body, ",\"roots\":[");
-    strbuf_append_json_string(&body, d->roots[0]);
-    strbuf_append(&body, ",");
-    strbuf_append_json_string(&body, d->roots[1]);
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) {
+      if(r) strbuf_append(&body, ",");
+      strbuf_append_json_string(&body, d->roots[r]);
+    }
     strbuf_appendf(&body, "],\"total\":%llu,\"free\":%llu}", d->total, d->free);
   }
   strbuf_append(&body, "]}");

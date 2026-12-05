@@ -9,8 +9,8 @@ import { reply, stubFetch } from "./stub";
 const GB = 1024 ** 3;
 
 const drives: Drive[] = [
-  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB },
-  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew"], total: 1000 * GB, free: 1 * GB },
+  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew", "/data/etaHEN/games"], total: 800 * GB, free: 200 * GB },
+  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew", "/mnt/usb0/etaHEN/games"], total: 1000 * GB, free: 1 * GB },
 ];
 
 let games: Game[];
@@ -56,16 +56,18 @@ test("offers every drive folder except the current one, with the space left afte
   const dialog = await openMove();
   expect(destinations(dialog).map((b) => b.getAttribute("aria-label"))).toEqual([
     "Internal › homebrew instant, same drive",
+    "Internal › etaHEN/games instant, same drive",
     "USB 1 › root 512.0 MB free after",
     "USB 1 › homebrew 512.0 MB free after",
+    "USB 1 › etaHEN/games 512.0 MB free after",
   ]);
 });
 
 test("disables other drives that are too small for a known size and says how much is missing", async () => {
   games[0].size = 2 * GB;
   const dialog = await openMove();
-  expect(destinations(dialog).map((b) => b.disabled)).toEqual([false, true, true]);
-  expect(destinations(dialog)[1].getAttribute("aria-label")).toBe("USB 1 › root needs 1.0 GB more");
+  expect(destinations(dialog).map((b) => b.disabled)).toEqual([false, false, true, true, true]);
+  expect(destinations(dialog)[2].getAttribute("aria-label")).toBe("USB 1 › root needs 1.0 GB more");
 });
 
 test("the panel closes with Esc, a click outside it, or when you pick another drive", async () => {

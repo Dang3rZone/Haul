@@ -178,6 +178,20 @@ note_temp(const char *temp) {
   close(fd);
 }
 
+/* Creates `dir` and its missing parents (a drive's etaHEN/games before the first move into it). Folders
+ * that exist are left as they are. */
+static void
+make_dirs(const char *dir) {
+  char path[PATH_MAX];
+
+  snprintf(path, sizeof(path), "%s", dir);
+  for(char *p = path + 1; (p = strchr(p, '/')); *p++ = '/') {
+    *p = 0;
+    mkdir(path, 0777);
+  }
+  mkdir(path, 0777);
+}
+
 /* Copies into a hidden temp name, renames it into place once complete, and only then deletes the
  * original (kept for a copy). A failure or cancel removes the partial copy and leaves the original
  * untouched. A delete removes the whole tree. */
@@ -194,7 +208,7 @@ run(task_t *t) {
   }
   name = strrchr(t->dest, '/') + 1;
   snprintf(parent, sizeof(parent), "%.*s", (int)(name - 1 - t->dest), t->dest);
-  mkdir(parent, 0777);
+  make_dirs(parent);
   if(!t->copy) {
     if(!rename(t->src, t->dest)) return finish(t, DONE, NULL);
     if(errno != EXDEV) return finish(t, FAILED, strerror(errno));
@@ -299,15 +313,19 @@ suggest(const char *root, const char *name, int is_file, char *out, size_t size)
   }
 }
 
-/* statvfs of a destination root, or of its parent while the root does not exist yet (a drive's
- * homebrew folder before the first move into it). */
+/* statvfs of a destination root, or of its nearest existing parent while the root does not exist yet
+ * (a drive's homebrew or etaHEN/games folder before the first move into it). */
 static int
 root_vfs(const char *root, struct statvfs *vfs) {
-  char parent[PATH_MAX];
+  char path[PATH_MAX];
+  char *slash;
 
-  if(!statvfs(root, vfs)) return 0;
-  snprintf(parent, sizeof(parent), "%.*s", (int)(strrchr(root, '/') - root), root);
-  return statvfs(parent, vfs);
+  snprintf(path, sizeof(path), "%s", root);
+  while(statvfs(path, vfs)) {
+    if(!(slash = strrchr(path, '/')) || slash == path) return -1;
+    *slash = 0;
+  }
+  return 0;
 }
 
 enum MHD_Result

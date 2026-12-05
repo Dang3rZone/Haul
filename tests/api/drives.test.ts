@@ -36,6 +36,14 @@ test("lists the drives that exist, in console order, with their space", async ()
   }
 });
 
+test("each drive scans its base folder, homebrew/ and etaHEN/games/", async () => {
+  const { drives } = await (await fetch(server.base + "/api/drives")).json();
+  expect(drives.slice(0, 2).map((d: { roots: string[] }) => d.roots)).toEqual([
+    [join(root, "data"), join(root, "data/homebrew"), join(root, "data/etaHEN/games")],
+    [join(root, "mnt/ext1"), join(root, "mnt/ext1/homebrew"), join(root, "mnt/ext1/etaHEN/games")],
+  ]);
+});
+
 test("only GET is allowed", async () => {
   const response = await fetch(server.base + "/api/drives", { method: "DELETE" });
   expect(response.status).toBe(405);

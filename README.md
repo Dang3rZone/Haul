@@ -29,7 +29,7 @@
 - Haul copies first and deletes the original only once the copy is complete. If a move fails or you cancel it, your game stays exactly where it was.
 - It checks the free space before starting, counting the extra room thousands of small files really take on a drive.
 - Installed games are never moved, because the console keeps track of where their files are.
-- Apart from its own Media tab tile, Haul only writes in your game folders: `/data` and the root and `homebrew` folders of your M.2, extended storage and USB drives. System folders are never touched.
+- Apart from its own Media tab tile, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives. System folders are never touched.
  
 ## Get started
  
@@ -45,7 +45,7 @@ Tested on an original PS5 on firmware 13.x. If it runs on your model and firmwar
  
 ## Good to know
  
-- **Where does Haul look for games?** In `/data`, `/data/homebrew`, and the root and `homebrew` folder of every other drive.
+- **Where does Haul look for games?** In `/data`, `/data/homebrew`, `/data/etaHEN/games`, and the root, `homebrew` and `etaHEN/games` folders of every other drive.
 - **Games added by a loader** (Kraken Mount, ShadowMount+, etaHEN): after you move one, its tile stops working until the loader registers it again from its new place.
 - **Installed games** show up under Installed but can't be moved.
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.

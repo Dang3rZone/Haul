@@ -6,7 +6,7 @@
 #include <microhttpd.h>
 
 #define DRIVES_MAX 11
-#define DRIVE_ROOTS 2
+#define DRIVE_ROOTS 3
 
 typedef struct {
   const char *id;
