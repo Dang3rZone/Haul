@@ -40,7 +40,13 @@ beforeAll(async () => {
   file("mnt/ext1/notes.txt", "x");
   file("mnt/usb0/homebrew/PPSA07777.FFPKG", Buffer.alloc(10));
   // Packages: the title ID comes from the header's content ID, else the file name.
-  file("mnt/usb0/Astro.pkg", fpkg("EP9000-PPSA01111_00-ASTROBOT00000000", 0x1a, true, '{\r\n  "contentVersion": "01.600.000"\r\n}'));
+  // PS5 packages keep param.json and icon0.png as plain entries, readers skip encrypted copies.
+  const astro = [
+    { id: 0x2000, flags: 0x80000000, data: Buffer.alloc(16, 0xee) },
+    { id: 0x2000, data: '{\r\n  "contentVersion": "01.600.000"\r\n}' },
+    { id: 0x1200, data: PNG },
+  ];
+  file("mnt/usb0/Astro.pkg", fpkg("EP9000-PPSA01111_00-ASTROBOT00000000", 0x1a, true, astro));
   file("mnt/usb0/Journey DLC.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21));
   file("mnt/usb0/PPSA02222 cut short.pkg", fpkg("EP9000-PPSA03333_00-NEVERREAD0000000", 0x1a, true).subarray(0, 0x1040));
   file("outside/sce_sys/icon0.png", PNG);
@@ -81,7 +87,7 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
     { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77, version: null },
     { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048, version: null },
     { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
-    { drive: "usb0", kind: "package", name: "Astro.pkg", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: false, size: 0x1100 + 2 * 32 + 16 + 38, version: "01.600.000" },
+    { drive: "usb0", kind: "package", name: "Astro.pkg", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: true, size: 0x1100 + 3 * 32 + 16 + 38 + PNG.length, version: "01.600.000" },
     { drive: "usb0", kind: "package", name: "Journey DLC.pkg", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100, version: null, dlc: true },
     { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
@@ -154,8 +160,15 @@ test("icon serves the game's icon0.png", async () => {
   expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG);
 });
 
+test("icon serves a package's icon0.png entry", async () => {
+  const response = await query("/api/icon", join(root, "mnt/usb0/Astro.pkg"));
+  expect(response.status).toBe(200);
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG);
+});
+
 test("icon is 404 when the game has none", async () => {
   expect((await query("/api/icon", join(root, "data/homebrew/Tool"))).status).toBe(404);
+  expect((await query("/api/icon", join(root, "mnt/usb0/Journey DLC.pkg"))).status).toBe(404);
 });
 
 test.each([
