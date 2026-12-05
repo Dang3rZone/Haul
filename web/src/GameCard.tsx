@@ -4,10 +4,17 @@ import { formatBytes } from "./format";
 
 const KIND = { folder: "Folder", image: "Image", package: "PKG", payload: "Payload", installed: "Installed" } as const;
 const IMAGE: Record<string, string> = { exfat: "exFAT", ffpkg: "FFPKG", ffpfs: "FFPFS", ffpfsc: "FFPFSC" };
+const PACKING = { plain: "Plain", lz4: "LZ4", zstd: "ZSTD" };
 
-/** What the game is made of: the image format, DLC or Update for packages, else its kind. */
+/** What the game is made of: a folder's packing, the image format, DLC or Update for packages, else its kind. */
 const badge = (game: Game) =>
-  game.dlc ? "DLC" : game.update ? "Update" : (game.kind === "image" && IMAGE[game.path.split(".").pop()!.toLowerCase()]) || KIND[game.kind];
+  game.packing
+    ? PACKING[game.packing]
+    : game.dlc
+      ? "DLC"
+      : game.update
+        ? "Update"
+        : (game.kind === "image" && IMAGE[game.path.split(".").pop()!.toLowerCase()]) || KIND[game.kind];
 
 /** A stable hue per game, so games without an icon still look different from each other. */
 function hue(text: string) {

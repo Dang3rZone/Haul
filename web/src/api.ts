@@ -21,6 +21,8 @@ export type Game = {
   dlc?: boolean;
   /** PS4 packages only: true for a game update. */
   update?: boolean;
+  /** Folders only: how the game's files are packed. */
+  packing?: "plain" | "lz4" | "zstd";
 };
 
 export type FileEntry = {
