@@ -56,4 +56,5 @@ jobs:
         # checkout leaves the tag without its message, so fetch it again for --notes-from-tag.
         run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" haul.elf --title "Haul $GITHUB_REF_NAME" --notes-from-tag --verify-tag
+          node scripts/catalog.mjs "$GITHUB_REF_NAME" haul.elf > payloads.json
+          gh release create "$GITHUB_REF_NAME" haul.elf payloads.json catalog/icons.json --title "Haul $GITHUB_REF_NAME" --notes-from-tag --verify-tag
