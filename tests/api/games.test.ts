@@ -52,13 +52,14 @@ beforeAll(async () => {
   file("mnt/usb0/PPSA02222 cut short.pkg", fpkg("EP9000-PPSA03333_00-NEVERREAD0000000", 0x1a, true).subarray(0, 0x1040));
   file("outside/sce_sys/icon0.png", PNG);
   // Installed through the console: store games and FPKGs, with metadata in appmeta or inside app.pkg.
-  file("user/app/PPSA24913/eboot.bin", Buffer.alloc(40));
+  file("user/app/PPSA24913/app.pkg", Buffer.alloc(40));
   file("user/appmeta/PPSA24913/param.json", '{ "titleId": "PPSA24913", "contentVersion": "01.001.001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ACE COMBAT 8" } } }');
   file("user/appmeta/PPSA24913/icon0.png", PNG);
   file("user/app/CUSA00694/app.pkg", pkg(sfo({ APP_VER: "01.00", TITLE: "Journey", TITLE_ID: "CUSA00694" }), PNG));
-  // A loader's stub for the mounted Astro.pkg: no app.pkg, so not listed. Journey's real install (app.pkg) stays next to its package.
-  file("user/app/PPSA01111/sce_sys/param.json", "{}");
-  file("user/appmeta/PPSA01111/param.json", '{ "titleId": "PPSA01111", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ASTRO BOT" } } }');
+  // A mounted game's stub has no app.pkg, so it isn't listed, even when its package is on no scanned drive.
+  // Journey's real install (app.pkg) stays listed next to its package.
+  file("user/app/PPSA25414/sce_sys/param.json", "{}");
+  file("user/appmeta/PPSA25414/param.json", '{ "titleId": "PPSA25414", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Nine Sols" } } }');
   file("user/app/HAUL00001/sce_sys/param.json", "{}");
   file("user/appmeta/HAUL00001/param.json", '{ "applicationCategoryType": 65536, "titleId": "HAUL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Haul" } } }');
   mkdirSync(join(root, "user/app/CUSA00038"), { recursive: true });
@@ -66,7 +67,7 @@ beforeAll(async () => {
   file("user/app/TOOL00001/sce_sys/param.json", "{}");
   file("user/appmeta/TOOL00001/param.json", '{ "titleId": "TOOL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Tool" } } }');
   file("user/app/notatitle/readme.txt", "x");
-  file("mnt/ext1/user/app/PPSA30000/eboot.bin", "");
+  file("mnt/ext1/user/app/PPSA30000/app.pkg", "");
   // The console left an empty folder on the M.2 for a game installed on internal storage: not listed.
   mkdirSync(join(root, "mnt/ext1/user/app/PPSA24913"), { recursive: true });
   file("mnt/ext1/user/appmeta/PPSA30000/param.json", '{ "titleId": "PPSA30000", "contentVersion": "02.000.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "On The M.2" } } }');
