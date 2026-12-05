@@ -56,13 +56,34 @@ export function pkg(paramSfo: Buffer): Buffer {
 }
 
 /** Builds the start of a game package: the \x7fCNT header with its content ID and type, behind a PS5
- * \x7fFIH header when `ps5` is set. */
-export function fpkg(contentId: string, type: number, ps5 = false): Buffer {
-  const cnt = Buffer.alloc(0x100);
+ * \x7fFIH header when `ps5` is set. A PS5 package can carry param.json as entry 0x2000, with offsets
+ * counted from the CNT header and an encrypted copy first that readers must skip. */
+export function fpkg(contentId: string, type: number, ps5 = false, paramJson?: string): Buffer {
+  let cnt = Buffer.alloc(0x100);
   cnt.writeUInt32BE(0x7f434e54, 0x00);
   cnt.write(contentId, 0x40, "latin1");
   cnt.writeUInt32BE(type, 0x74);
   if (!ps5) return cnt;
+  if (paramJson) {
+    const json = Buffer.from(paramJson);
+    const entries = [
+      { flags: 0x80000000, data: Buffer.alloc(16, 0xee) },
+      { flags: 0, data: json },
+    ];
+    let offset = 0x100 + 32 * entries.length;
+    const table = entries.map(({ flags, data }) => {
+      const entry = Buffer.alloc(32);
+      entry.writeUInt32BE(0x2000, 0x00);
+      entry.writeUInt32BE(flags, 0x08);
+      entry.writeUInt32BE(offset, 0x10);
+      entry.writeUInt32BE(data.length, 0x14);
+      offset += data.length;
+      return entry;
+    });
+    cnt.writeUInt32BE(entries.length, 0x10);
+    cnt.writeUInt32BE(0x100, 0x18);
+    cnt = Buffer.concat([cnt, ...table, ...entries.map((e) => e.data)]);
+  }
   const fih = Buffer.alloc(0x1000);
   fih.writeUInt32BE(0x7f464948, 0x00);
   fih.writeBigUInt64LE(BigInt(fih.length), 0x58);

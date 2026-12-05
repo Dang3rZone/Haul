@@ -10,8 +10,9 @@ int meta_param_json(const char *path, char *title_id, char *name, char *version)
 int meta_param_sfo(const char *path, char *title_id, char *name, char *version);
 /* An installed PS4 game's app.pkg, which carries an unencrypted param.sfo. */
 int meta_pkg(const char *path, char *title_id, char *name, char *version);
-/* A game package's content ID (META_CONTENT_ID_MAX bytes) and whether it is a DLC. */
-int meta_package(const char *path, char *content_id, int *dlc);
+/* A game package's content ID (META_CONTENT_ID_MAX bytes), whether it is a DLC and, for PS5 packages,
+ * its version (left as it is when the package has none). */
+int meta_package(const char *path, char *content_id, int *dlc, char *version);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
 int meta_folder(const char *dir, char *title_id, char *name, char *version);
 /* True for a param.json of a media app or web shortcut (applicationCategoryType 65536), not a game. */

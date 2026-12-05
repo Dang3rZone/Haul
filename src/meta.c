@@ -13,7 +13,6 @@
 #define PARAM_MAX (256 * 1024)
 #define SFO_MAX (64 * 1024)
 #define PKG_MAGIC 0x7f434e54u /* "\x7fCNT" */
-#define PKG_HEADER 0xa0
 #define PKG_ENTRIES_MAX 65536
 #define FIH_MAGIC 0x7f464948u /* "\x7fFIH" */
 
@@ -104,16 +103,18 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char
   return 0;
 }
 
-/* Reads up to `max` bytes at `offset` into a new heap buffer (request threads have a small stack). */
+/* Reads up to `max` bytes at `offset` into a new heap buffer (request threads have a small stack),
+ * NUL-terminated so a JSON entry can be read as text. */
 static unsigned char *
 read_at(FILE *f, unsigned long offset, size_t max, size_t *len) {
-  unsigned char *buf = malloc(max ? max : 1);
+  unsigned char *buf = malloc(max + 1);
 
   if(!buf) return NULL;
   if(fseek(f, (long)offset, SEEK_SET) || (*len = fread(buf, 1, max, f)) == 0) {
     free(buf);
     return NULL;
   }
+  buf[*len] = 0;
   return buf;
 }
 
@@ -138,47 +139,61 @@ be32(const unsigned char *p) {
   return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
 }
 
-/* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. A PS4 package starts with a
- * big-endian header and a table of 32 byte entries, and param.sfo (entry 0x1000) is stored unencrypted,
- * so the name is read from the first few KB without touching the rest of the file. */
+/* Reads entry `id` of the \x7fCNT header at `base`: a big-endian header and a table of 32 byte entries,
+ * offsets counted from `base`. Encrypted entries are skipped. Returns the data on the heap, or NULL. */
+static unsigned char *
+read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
+  unsigned char header[0x20];
+  unsigned char *table, *data = NULL;
+  unsigned count;
+  size_t got;
+
+  if(fseek(f, (long)base, SEEK_SET) || fread(header, 1, sizeof(header), f) != sizeof(header) || be32(header) != PKG_MAGIC) {
+    return NULL;
+  }
+  count = be32(header + 0x10);
+  if(!count || count > PKG_ENTRIES_MAX || !(table = read_at(f, base + be32(header + 0x18), (size_t)count * 32, &got))) {
+    return NULL;
+  }
+  for(unsigned i = 0; got == (size_t)count * 32 && i < count; i++) {
+    const unsigned char *entry = table + 32 * (size_t)i;
+    unsigned size = be32(entry + 0x14);
+
+    if(be32(entry) != id || (be32(entry + 0x08) & 0x80000000u) || !size || size > max) continue;
+    data = read_at(f, base + be32(entry + 0x10), size, len);
+    break;
+  }
+  free(table);
+  return data;
+}
+
+/* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. param.sfo (entry 0x1000) is
+ * stored unencrypted, so the name is read from the first few KB without touching the rest of the file. */
 int
 meta_pkg(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
-  unsigned char header[PKG_HEADER];
-  unsigned char *table = NULL, *sfo = NULL;
-  unsigned count, table_offset;
+  unsigned char *sfo;
   size_t len;
   int err = -1;
 
   if(!f) return -1;
-  if(fread(header, 1, sizeof(header), f) != sizeof(header) || be32(header) != PKG_MAGIC) goto done;
-  count = be32(header + 0x10);
-  table_offset = be32(header + 0x18);
-  if(!count || count > PKG_ENTRIES_MAX || !(table = read_at(f, table_offset, (size_t)count * 32, &len)) ||
-     len != (size_t)count * 32) goto done;
-  for(unsigned i = 0; i < count; i++) {
-    const unsigned char *entry = table + 32 * (size_t)i;
-    unsigned size = be32(entry + 0x14);
-
-    if(be32(entry) != 0x1000 || (be32(entry + 0x08) & 0x80000000u) || !size || size > SFO_MAX) continue;
-    if((sfo = read_at(f, be32(entry + 0x10), size, &len))) err = parse_sfo(sfo, len, title_id, name, version);
-    break;
-  }
-done:
+  if((sfo = read_entry(f, 0, 0x1000, SFO_MAX, &len))) err = parse_sfo(sfo, len, title_id, name, version);
   free(sfo);
-  free(table);
   fclose(f);
   return err;
 }
 
 /* A game package (.pkg). PS4 packages start with the \x7fCNT header. PS5 packages start with \x7fFIH,
  * whose LE u64 at 0x58 is where their \x7fCNT header is. That header holds the content ID (36 characters
- * at 0x40) and the content type (BE u32 at 0x74). */
+ * at 0x40) and the content type (BE u32 at 0x74). PS5 packages keep param.json unencrypted as entry
+ * 0x2000, which gives the version. */
 int
-meta_package(const char *path, char *content_id, int *dlc) {
+meta_package(const char *path, char *content_id, int *dlc, char *version) {
   FILE *f = fopen(path, "rb");
   unsigned char cnt[0x78];
   unsigned long long at = 0;
+  unsigned char *json;
+  size_t len;
   unsigned type;
   int err = -1;
 
@@ -192,6 +207,10 @@ meta_package(const char *path, char *content_id, int *dlc) {
   sfo_copy(content_id, META_CONTENT_ID_MAX, cnt + 0x40, 36);
   type = be32(cnt + 0x74);
   *dlc = type == 0x1b || type == 0x1c || type == 0x21;
+  if(at && (json = read_entry(f, (unsigned long)at, 0x2000, PARAM_MAX, &len))) {
+    json_string((const char *)json, "contentVersion", version, META_VERSION_MAX);
+    free(json);
+  }
   err = 0;
 done:
   fclose(f);
