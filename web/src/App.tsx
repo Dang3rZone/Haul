@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchPins, fetchSize, fetchUpdate, parentOf, rootName, type Drive, type Game, type Pin, type Update } from "./api";
+import { fetchDrives, fetchGames, fetchPins, fetchSize, fetchUpdate, fetchVersion, parentOf, rootName, type Drive, type Game, type Pin, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -9,6 +9,7 @@ import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
 import { MoveDialog } from "./MoveDialog";
 import { Report } from "./Report";
+import { unseen, WhatsNew } from "./WhatsNew";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
@@ -81,6 +82,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
+  const [showNew, setShowNew] = useState(false);
   const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
@@ -109,6 +112,10 @@ export function App() {
   }, [filesRefresh]);
   useEffect(() => {
     fetchUpdate().then(setUpdate);
+    fetchVersion().then((v) => {
+      setVersion(v);
+      setShowNew(unseen(v));
+    }, () => {});
   }, []);
 
   const place = { view, drive: driveId, folder, q: filter, kind, path: filesPath };
@@ -259,6 +266,11 @@ export function App() {
         <button className="report-bug" onClick={() => setReporting(true)}>
           Report a bug
         </button>
+        {version && (
+          <button className="credit link" onClick={() => setShowNew(true)}>
+            What's new
+          </button>
+        )}
         {update && (
           <a className="credit update" href={update.url} target="_blank" rel="noopener noreferrer">
             Haul {update.version} is out
@@ -346,6 +358,7 @@ export function App() {
         />
       )}
       {reporting && <Report onClose={() => setReporting(false)} />}
+      {showNew && version && <WhatsNew version={version} onClose={() => setShowNew(false)} />}
     </div>
   );
 }
