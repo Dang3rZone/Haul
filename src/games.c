@@ -104,10 +104,10 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       char content_id[META_CONTENT_ID_MAX];
 
       if(!kind) continue;
-      title_id[0] = version[0] = 0;
-      if(package && !meta_package(path, content_id, &dlc, version, &icon)) games_title_id(content_id, title_id);
+      title_id[0] = name[0] = version[0] = 0;
+      if(package && !meta_package(path, content_id, &dlc, name, version, &icon)) games_title_id(content_id, title_id);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, e->d_name, title_id, path, icon, &st, version, dlc);
+      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc);
       /* A package's installed copy is its own install, so it stays listed. */
       if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
@@ -180,7 +180,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
       int dlc;
       if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) || meta_pkg(pkg, title_id, name, version) ||
          !name[0]) continue;
-      meta_package(pkg, content_id, &dlc, version, &pkg_icon);
+      meta_package(pkg, content_id, &dlc, name, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
