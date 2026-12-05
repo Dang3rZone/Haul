@@ -169,7 +169,8 @@ svg {
   text-decoration: none;
 }
 
-.credit:hover {
+.credit:hover,
+.update {
   color: var(--copper-hi);
 }
 
