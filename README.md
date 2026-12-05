@@ -17,9 +17,9 @@
 > **Public beta.** Haul works on my console, but yours may have a setup I haven't seen. If something looks wrong, open **Report a bug** at the bottom of Haul's sidebar, copy the report and paste it into a [new issue](https://github.com/Dang3rZone/Haul/issues/new/choose).
 
 <p align="center">
-  <img src="docs/screenshots/games.jpg" alt="Games: every game on every drive" width="32%">
-  <img src="docs/screenshots/haul-to.jpg" alt="Haul to: pick a drive and the game moves there" width="32%">
-  <img src="docs/screenshots/files.jpg" alt="Files: browse, copy, move and download" width="32%">
+  <img src="docs/screenshots/games.png" alt="Games: every game on every drive" width="32%">
+  <img src="docs/screenshots/haul-to.png" alt="Haul to: pick a drive and the game moves there" width="32%">
+  <img src="docs/screenshots/files.png" alt="Files: browse, copy, move and download" width="32%">
 </p>
  
 ## What it does
