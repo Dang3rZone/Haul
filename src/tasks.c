@@ -482,6 +482,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     if(need > avail) {
       pthread_mutex_unlock(&lock);
       free(t);
+      log_line("refused %s -> %s: not enough space, need %llu bytes, %llu free", src, root, need, avail);
       strbuf_appendf(&body, "{\"error\":\"not enough space\",\"need\":%llu,\"free\":%llu}", need, avail);
       return http_send_json(conn, 507, &body);
     }
