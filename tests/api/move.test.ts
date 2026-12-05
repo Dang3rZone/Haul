@@ -73,6 +73,12 @@ test("moves an image file to another drive's root", async () => {
   expect(existsSync(at("mnt/ext1/Game.exfat"))).toBe(false);
 });
 
+test("moves a package file", async () => {
+  file("data/Game.pkg", "pkg");
+  expect(await moveAndWait("data/Game.pkg", "mnt/usb0")).toMatchObject({ state: "done" });
+  expect(readFileSync(at("mnt/usb0/Game.pkg"), "utf8")).toBe("pkg");
+});
+
 test("moves within a drive, root to homebrew, by renaming", async () => {
   file("mnt/usb0/tool.elf", "elf");
   expect(await moveAndWait("mnt/usb0/tool.elf", "mnt/usb0/homebrew")).toMatchObject({ state: "done", total: 0 });

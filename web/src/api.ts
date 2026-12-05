@@ -9,7 +9,7 @@ export type Drive = {
 
 export type Game = {
   drive: string;
-  kind: "folder" | "image" | "payload" | "installed";
+  kind: "folder" | "image" | "package" | "payload" | "installed";
   name: string;
   titleId: string | null;
   path: string;
@@ -17,6 +17,8 @@ export type Game = {
   size: number | null;
   /** Installed games only: contentVersion (PS5) or APP_VER (PS4). */
   version?: string | null;
+  /** Packages only: true for a DLC. */
+  dlc?: boolean;
 };
 
 export type FileEntry = {

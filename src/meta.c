@@ -13,6 +13,7 @@
 #define PKG_MAGIC 0x7f434e54u /* "\x7fCNT" */
 #define PKG_HEADER 0xa0
 #define PKG_ENTRIES_MAX 65536
+#define FIH_MAGIC 0x7f464948u /* "\x7fFIH" */
 
 static char *
 read_file(const char *path, size_t max) {
@@ -218,6 +219,33 @@ meta_pkg(const char *path, char *title_id, char *name, char *version) {
 done:
   free(sfo);
   free(table);
+  fclose(f);
+  return err;
+}
+
+/* A game package (.pkg). PS4 packages start with the \x7fCNT header. PS5 packages start with \x7fFIH,
+ * whose LE u64 at 0x58 is where their \x7fCNT header is. That header holds the content ID (36 characters
+ * at 0x40) and the content type (BE u32 at 0x74). */
+int
+meta_package(const char *path, char *content_id, int *dlc) {
+  FILE *f = fopen(path, "rb");
+  unsigned char cnt[0x78];
+  unsigned long long at = 0;
+  unsigned type;
+  int err = -1;
+
+  if(!f) return -1;
+  if(fread(cnt, 1, sizeof(cnt), f) != sizeof(cnt)) goto done;
+  if(be32(cnt) == FIH_MAGIC) {
+    for(int i = 7; i >= 0; i--) at = at << 8 | cnt[0x58 + i];
+    if(at > LONG_MAX || fseek(f, (long)at, SEEK_SET) || fread(cnt, 1, sizeof(cnt), f) != sizeof(cnt)) goto done;
+  }
+  if(be32(cnt) != PKG_MAGIC) goto done;
+  sfo_copy(content_id, META_CONTENT_ID_MAX, cnt + 0x40, 36);
+  type = be32(cnt + 0x74);
+  *dlc = type == 0x1b || type == 0x1c || type == 0x21;
+  err = 0;
+done:
   fclose(f);
   return err;
 }

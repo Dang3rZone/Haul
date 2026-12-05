@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
-import { pkg, sfo } from "./sfo";
+import { fpkg, pkg, sfo } from "./sfo";
 
 // Real icons are a few hundred KB; a big one makes sure the whole file is sent.
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
@@ -39,6 +39,10 @@ beforeAll(async () => {
   file("mnt/ext1/.hidden.exfat", "x");
   file("mnt/ext1/notes.txt", "x");
   file("mnt/usb0/homebrew/PPSA07777.FFPKG", Buffer.alloc(10));
+  // Packages: the title ID comes from the header's content ID, else the file name.
+  file("mnt/usb0/Astro.pkg", fpkg("EP9000-PPSA01111_00-ASTROBOT00000000", 0x1a, true));
+  file("mnt/usb0/Journey DLC.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21));
+  file("mnt/usb0/PPSA02222 cut short.pkg", fpkg("EP9000-PPSA03333_00-NEVERREAD0000000", 0x1a, true).subarray(0, 0x1040));
   file("outside/sce_sys/icon0.png", PNG);
   // Installed through the console: store games and FPKGs, with metadata in appmeta or inside app.pkg.
   file("user/app/PPSA24913/eboot.bin", Buffer.alloc(40));
@@ -63,7 +67,7 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("lists games, apps, images and payloads in each drive's root and homebrew folder", async () => {
+test("lists games, apps, images, packages and payloads in each drive's root and homebrew folder", async () => {
   const response = await get("/api/games");
   expect(response.status).toBe(200);
   const { games } = await response.json();
@@ -75,6 +79,9 @@ test("lists games, apps, images and payloads in each drive's root and homebrew f
     { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77, version: null },
     { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048, version: null },
     { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
+    { drive: "usb0", kind: "package", name: "Astro.pkg", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: false, size: 0x1100, version: null },
+    { drive: "usb0", kind: "package", name: "Journey DLC.pkg", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100, version: null, dlc: true },
+    { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
     { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: false, size: null, version: "01.00" },
     { drive: "internal", kind: "installed", name: "ACE COMBAT 8", titleId: "PPSA24913", path: join(root, "user/app/PPSA24913"), icon: true, size: null, version: "01.001.001" },
