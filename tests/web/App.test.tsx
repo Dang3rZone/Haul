@@ -135,3 +135,21 @@ test("shows an error when the console can't be reached", async () => {
   render(<App />);
   expect((await screen.findByRole("alert")).textContent).toBe("Could not load Haul: /api/drives: 500");
 });
+
+test("flags games whose title ID is listed more than once, with where the other copies are and their versions", async () => {
+  const astro = { drive: "usb0", kind: "folder", name: "Astro Bot", titleId: "PPSA05555", path: "/mnt/usb0/homebrew/PPSA05555", icon: false, size: null, version: "01.002" } as const;
+  const dlc = { drive: "usb0", kind: "package", name: "Astro Bot DLC", titleId: "PPSA05555", path: "/mnt/usb0/dlc.pkg", icon: false, size: 1, dlc: true } as const;
+  stubFetch((url) => {
+    if (url === "/api/drives") return reply({ drives });
+    if (url === "/api/games") return reply({ games: [...games, astro, dlc] });
+    if (url.startsWith("/api/size?")) return reply({ size: 70 * GB });
+  });
+  render(<App />);
+  await screen.findByText("Saros");
+  const also = (name: string) => screen.getByText(name).closest("li")!.querySelector(".also")?.textContent;
+  expect(also("Astro Bot.exfat")).toBe("USB 1 › homebrew v01.002");
+  expect(also("Saros")).toBeUndefined();
+  fireEvent.click(screen.getAllByRole("tab")[1]);
+  expect(also("Astro Bot")).toBe("Internal › data");
+  expect(also("Astro Bot DLC")).toBeUndefined();
+});

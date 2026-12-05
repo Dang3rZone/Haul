@@ -535,6 +535,14 @@ svg {
   color: var(--steel);
 }
 
+/* Copper so a duplicate stands out. Full width under its label and wrapping, since there may be several copies. */
+.meta .also {
+  grid-column: 1 / -1;
+  white-space: normal;
+  text-align: left;
+  color: var(--copper-hi);
+}
+
 .title-id {
   font-family: var(--mono);
   font-size: 12px;
@@ -622,6 +630,11 @@ svg {
 
 .list .size {
   grid-column: 5;
+}
+
+/* Under the place, on a second line. */
+.list .also {
+  grid-column: 2 / 6;
 }
 
 .list .haul {

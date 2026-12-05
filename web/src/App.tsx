@@ -139,6 +139,17 @@ export function App() {
   if (!drives) return <p className="loading">Loading…</p>;
 
   const drive = drives.find((d) => d.id === driveId);
+  const placeOf = (g: Game) => {
+    const d = drives.find((x) => x.id === g.drive);
+    return d ? `${d.label} › ${g.kind === "installed" ? "installed" : rootName(d, parentOf(g.path))}` : "";
+  };
+  // Copies by title ID across every drive. DLC and updates share their game's ID without being a copy of it.
+  const copies = new Map<string, Game[]>();
+  for (const g of games) if (g.titleId && !g.dlc && !g.update) copies.set(g.titleId, (copies.get(g.titleId) || []).concat(g));
+  const alsoOn = (game: Game) => {
+    const group = (game.titleId && copies.get(game.titleId)) || [];
+    return group.includes(game) ? group.filter((g) => g !== game).map((g) => placeOf(g) + (g.version ? ` v${g.version}` : "")) : [];
+  };
   const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
   const inWhere = onDrive.filter((g) => !folder || inFolder(g, folder));
@@ -270,7 +281,8 @@ export function App() {
                   key={game.path}
                   game={game}
                   size={game.size ?? sizes[game.path]}
-                  place={drive ? `${drive.label} › ${game.kind === "installed" ? "installed" : rootName(drive, parentOf(game.path))}` : ""}
+                  place={placeOf(game)}
+                  alsoOn={alsoOn(game)}
                   index={i}
                   onMove={() => setMoving(game)}
                 />
