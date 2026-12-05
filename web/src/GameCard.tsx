@@ -41,13 +41,18 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
       <div className="info">
         <span className="name">{game.name}</span>
         <span className="place">{place}</span>
-        <span className="meta">
-          <span className="title-id">
-            {game.titleId}
-            {game.version && <span className="version"> · v{game.version}</span>}
-          </span>
-          <span className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</span>
-        </span>
+        <span className="title-id">{game.titleId}</span>
+        {/* Labelled rows, so a long version or size gets its own line instead of crowding the title ID. */}
+        <dl className="meta">
+          {game.version && (
+            <>
+              <dt>Version</dt>
+              <dd className="version">v{game.version}</dd>
+            </>
+          )}
+          <dt>Size</dt>
+          <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
+        </dl>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved. */}
       {game.kind !== "installed" && (

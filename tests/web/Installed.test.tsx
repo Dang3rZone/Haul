@@ -30,7 +30,8 @@ test("installed games show with their version under an Installed filter, without
   const card = (await screen.findByText("ACE COMBAT 8")).closest("li")!;
   expect(within(card).getByText("Installed")).toBeTruthy();
   expect(card.querySelector(".place")!.textContent).toBe("Internal › installed");
-  expect(card.querySelector(".title-id")!.textContent).toBe("PPSA24913 · v01.001.001");
+  expect(card.querySelector(".title-id")!.textContent).toBe("PPSA24913");
+  expect(card.querySelector(".version")!.textContent).toBe("v01.001.001");
   expect(within(card).queryByRole("button", { name: /Haul/ })).toBeNull();
   expect(screen.getByRole("button", { name: "Haul Saros" })).toBeTruthy();
   expect(await within(card).findByText("90.0 GB")).toBeTruthy();
