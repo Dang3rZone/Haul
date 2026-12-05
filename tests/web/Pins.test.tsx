@@ -9,7 +9,11 @@ const entry = (name: string, folder: boolean): FileEntry => ({ name, folder, lin
 const listings: Record<string, Listing> = {
   "/": { root: "/", path: "/", entries: [entry("data", true)] },
   "/data": { root: "/", path: "/data", writable: true, entries: [entry("notes.txt", false)] },
+  "/mnt": { root: "/", path: "/mnt", entries: [entry("usb0", true)] },
+  "/mnt/usb0": { root: "/", path: "/mnt/usb0", entries: [entry("games", true)] },
+  "/mnt/usb0/games": { root: "/", path: "/mnt/usb0/games", writable: true, entries: [] },
 };
+const usb = { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0"], total: 1, free: 1 };
 let pins: Pin[];
 let posts: string[];
 
@@ -27,7 +31,7 @@ beforeEach(() => {
     if (url.startsWith("/api/pins/remove")) return { pins: (pins = pins.filter((p) => p.path !== path)) };
     if (url === "/api/pins") return { pins };
     if (url.startsWith("/api/files/copy")) return params.get("name") ? reply({ id: 1 }, 202) : reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
-    if (url === "/api/drives") return { drives: [] };
+    if (url === "/api/drives") return { drives: [usb] };
     if (url === "/api/games") return { games: [] };
     if (url === "/api/tasks") return { tasks: [] };
     if (url.startsWith("/api/files/size")) return { size: 0 };
@@ -49,13 +53,15 @@ async function copyNotes() {
   return within(await screen.findByRole("toolbar", { name: "Pinned folders" }));
 }
 
-test("Pin here pins the open folder, and Unpin here takes it off", async () => {
+test("Pin here pins the open folder, and Unpin here takes it off, in the sidebar too", async () => {
   window.history.replaceState(null, "", "/#view=files&path=%2Fdata");
   render(<App />);
   await screen.findByRole("button", { name: /notes.txt/ });
   fireEvent.click(await within(bar()).findByRole("button", { name: "Pin here" }));
   fireEvent.click(await within(bar()).findByRole("button", { name: "Unpin here" }));
+  expect(sidebarPins().getAllByRole("button")).toHaveLength(3);
   await within(bar()).findByRole("button", { name: "Pin here" });
+  expect(sidebarPins().getAllByRole("button")).toHaveLength(2);
   expect(posts).toEqual(["/api/pins/add?path=%2Fdata", "/api/pins/remove?path=%2Fdata"]);
 });
 
@@ -77,4 +83,29 @@ test("a pinned folder that's gone shows as missing, can't take a paste, and can 
   fireEvent.click(row.getByRole("button", { name: "Unpin /mnt/usb1/games" }));
   await vi.waitFor(() => expect(row.queryByRole("button", { name: /usb1/ })).toBeNull());
   expect(posts).toEqual(["/api/pins/remove?path=%2Fmnt%2Fusb1%2Fgames"]);
+});
+
+const sidebarPins = () => within(screen.getByRole("group", { name: "Pinned" }));
+/** The open Files columns, by name. */
+const filesAt = (...names: string[]) =>
+  vi.waitFor(() => expect(Array.from(document.querySelectorAll(".column-name"), (e) => e.textContent)).toEqual(names));
+
+test("the sidebar lists pins by folder name with the drive under it, greys out a missing one, and opens Files there from Games", async () => {
+  window.history.replaceState(null, "", "/");
+  render(<App />);
+  const [usb0, usb1] = Array.from((await screen.findByRole("group", { name: "Pinned" })).querySelectorAll("button"));
+  expect([usb0.textContent, usb1.textContent]).toEqual(["gamesUSB 1", "games/mnt/usb1"]);
+  expect([usb0.disabled, usb1.disabled]).toEqual([false, true]);
+  fireEvent.click(usb0);
+  await filesAt("/", "mnt", "usb0", "games");
+  expect(usb0.getAttribute("aria-pressed")).toBe("true");
+  expect(await screen.findByRole("toolbar", { name: "File actions" })).toBeTruthy();
+});
+
+test("a sidebar pin opens its folder from Files, keeps what's copied and clears the selection", async () => {
+  await copyNotes();
+  fireEvent.click(sidebarPins().getAllByRole("button")[0]);
+  await filesAt("/", "mnt", "usb0", "games");
+  expect(pinned()).not.toBeNull();
+  expect((within(bar()).getByRole("button", { name: "Copy" }) as HTMLButtonElement).disabled).toBe(true);
 });

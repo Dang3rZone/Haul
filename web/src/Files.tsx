@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderSize, fetchPins, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
+import { ApiError, deleteItem, fetchFiles, fetchFolderSize, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
@@ -29,11 +29,16 @@ type Props = {
   refresh?: number;
   /** Called after a copy, move or delete is queued, so the moves dock starts following it. */
   onQueued?: () => void;
+  /** Bumped to open `start` again while Files is open (a sidebar pin), keeping the clipboard. */
+  jump?: number;
+  /** The pinned folders, kept by App so the sidebar shows them too. */
+  pins?: Pin[];
+  onPins?: (pins: Pin[]) => void;
 };
 
 type Dialog = { kind: "mkdir" } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string };
 
-export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
+export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +47,6 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [pins, setPins] = useState<Pin[]>([]);
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -65,6 +69,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   // Opens the root, then each folder on the way to `start`, stopping at the first that fails.
   useEffect(() => {
     let current = true;
+    setSelected(null);
     (async () => {
       try {
         const opened = [await fetchFiles(undefined)];
@@ -86,9 +91,9 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     return () => {
       current = false;
     };
-    // Only on first open: later navigation comes from clicks.
+    // On first open and on a sidebar pin: other navigation comes from clicks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [jump]);
 
   /** Reads every open folder again, keeping the ones that still open. */
   async function reloadAll(paths = columns.map((c) => c.path)) {
@@ -104,11 +109,6 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
     setSelected((s) => (s && fresh.some((c) => c.entries.some((e) => join(c.path, e.name) === s.path)) ? s : null));
   }
 
-  // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.
-  useEffect(() => {
-    fetchPins().then(setPins, () => {});
-  }, [refresh]);
-
   useEffect(() => {
     if (refresh) reloadAll();
     // Only when a task finishes.
@@ -123,7 +123,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
   const last = columns[columns.length - 1];
 
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
-  const pin = (path: string, on: boolean) => setPinned(path, on).then(setPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
+  const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
 
   async function paste(dest: string, name?: string) {
     if (!clipboard) return;
