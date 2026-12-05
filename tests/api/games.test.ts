@@ -8,6 +8,8 @@ import { fpkg, pkg, sfo } from "./sfo";
 // Real icons are a few hundred KB; a big one makes sure the whole file is sent.
 const PNG = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(600 * 1024, 7)]);
 
+const journeyUpdate = sfo({ APP_VER: "01.01", CATEGORY: "gp", TITLE: "Journey", TITLE_ID: "CUSA00694" });
+
 let server: Server;
 let root: string;
 
@@ -50,6 +52,8 @@ beforeAll(async () => {
   const journeyDlc = sfo({ APP_VER: "01.02", TITLE: "Journey Soundtrack", TITLE_ID: "CUSA00694" });
   file("mnt/usb0/Astro.pkg", fpkg("EP9000-PPSA01111_00-ASTROBOT00000000", 0x1a, true, astro));
   file("mnt/usb0/Journey DLC.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21, false, [{ id: 0x1000, data: journeyDlc }]));
+  // A PS4 update is a game package (type 0x1A) whose param.sfo CATEGORY is gp.
+  file("mnt/usb0/Journey Update.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYPATCH0000", 0x1a, false, [{ id: 0x1000, data: journeyUpdate }]));
   file("mnt/usb0/PPSA02222 cut short.pkg", fpkg("EP9000-PPSA03333_00-NEVERREAD0000000", 0x1a, true).subarray(0, 0x1040));
   file("outside/sce_sys/icon0.png", PNG);
   // Installed through the console: store games and FPKGs, with metadata in appmeta or inside app.pkg.
@@ -95,6 +99,7 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
     { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
     { drive: "usb0", kind: "package", name: "ASTRO BOT", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: true, size: 0x1100 + 3 * 32 + 16 + 135 + PNG.length, version: "01.600.000" },
     { drive: "usb0", kind: "package", name: "Journey Soundtrack", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100 + 32 + 132, version: "01.02", dlc: true },
+    { drive: "usb0", kind: "package", name: "Journey", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey Update.pkg"), icon: false, size: 0x100 + 32 + journeyUpdate.length, version: "01.01", update: true },
     { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
     { drive: "usb0", kind: "image", name: "PPSA06666.ffpfs", titleId: "PPSA06666", path: join(root, "mnt/usb0/homebrew/PPSA06666.ffpfs"), icon: false, size: 20, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },

@@ -15,7 +15,7 @@ int meta_param_sfo(const char *path, char *title_id, char *name, char *version);
 int meta_pkg(const char *path, char *title_id, char *name, char *version);
 /* A game package's content ID (META_CONTENT_ID_MAX bytes), whether it is a DLC, its name and version
  * (left as they are when the package has no readable param.json or param.sfo), and whether it carries an icon. */
-int meta_package(const char *path, char *content_id, int *dlc, char *name, char *version, int *icon);
+int meta_package(const char *path, char *content_id, int *dlc, int *update, char *name, char *version, int *icon);
 /* A game package's icon0.png, at most ICON_MAX bytes, in a new heap buffer. NULL if it has none. */
 unsigned char *meta_package_icon(const char *path, size_t *len);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */

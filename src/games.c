@@ -54,7 +54,7 @@ games_title_id(const char *name, char *out) {
 
 static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
-            const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc) {
+            const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update) {
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
   strbuf_append(body, ",\"titleId\":");
@@ -69,6 +69,7 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   if(version && version[0]) strbuf_append_json_string(body, version);
   else strbuf_append(body, "null");
   if(dlc) strbuf_append(body, ",\"dlc\":true");
+  if(update) strbuf_append(body, ",\"update\":true");
   strbuf_append(body, "}");
   *sep = ",";
 }
@@ -96,18 +97,18 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(meta_folder(path, title_id, name, version)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
-                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0);
+                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0);
       if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
-      int package = kind && !strcmp(kind, "package"), dlc = 0, icon = 0;
+      int package = kind && !strcmp(kind, "package"), dlc = 0, update = 0, icon = 0;
       char content_id[META_CONTENT_ID_MAX];
 
       if(!kind) continue;
       title_id[0] = name[0] = version[0] = 0;
-      if(package && !meta_package(path, content_id, &dlc, name, version, &icon)) games_title_id(content_id, title_id);
+      if(package && !meta_package(path, content_id, &dlc, &update, name, version, &icon)) games_title_id(content_id, title_id);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc);
+      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update);
       /* A package's installed copy is its own install, so it stays listed. */
       if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
@@ -164,14 +165,14 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     if(read_appmeta(metas, id, title_id, name, version, meta)) {
       /* Installed PS4 games: the metadata and icon are inside app.pkg. */
       char content_id[META_CONTENT_ID_MAX];
-      int dlc;
+      int dlc, update;
       if(meta_pkg(pkg, title_id, name, version) || !name[0]) continue;
-      meta_package(pkg, content_id, &dlc, name, version, &pkg_icon);
+      meta_package(pkg, content_id, &dlc, &update, name, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
                 pkg_icon || (snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode)),
-                NULL, version, 0);
+                NULL, version, 0, 0);
   }
   closedir(dir);
 }

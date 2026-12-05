@@ -19,6 +19,8 @@ export type Game = {
   version?: string | null;
   /** Packages only: true for a DLC. */
   dlc?: boolean;
+  /** PS4 packages only: true for a game update. */
+  update?: boolean;
 };
 
 export type FileEntry = {
