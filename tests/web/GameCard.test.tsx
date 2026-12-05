@@ -15,3 +15,8 @@ test.each([
   const { container } = render(<GameCard game={g} size={1} place="USB 1" index={0} onMove={() => {}} />);
   expect(container.querySelector(".kind")?.textContent).toBe(label);
 });
+
+test("a size that couldn't be worked out reads unknown", () => {
+  const { container } = render(<GameCard game={game} size={null} place="USB 1" index={0} onMove={() => {}} />);
+  expect(container.querySelector(".size")?.textContent).toBe("unknown");
+});

@@ -20,7 +20,7 @@ const initials = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join("");
 
-type Props = { game: Game; size: number | undefined; place: string; index: number; onMove: () => void };
+type Props = { game: Game; size: number | null | undefined; place: string; index: number; onMove: () => void };
 
 export function GameCard({ game, size, place, index, onMove }: Props) {
   const h = hue(game.titleId ?? game.name);
@@ -46,7 +46,7 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
             {game.titleId}
             {game.version && <span className="version"> · v{game.version}</span>}
           </span>
-          <span className="size">{size === undefined ? "…" : formatBytes(size)}</span>
+          <span className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</span>
         </span>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved. */}

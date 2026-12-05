@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -57,6 +57,8 @@ beforeAll(async () => {
   file("user/appmeta/TOOL00001/param.json", '{ "titleId": "TOOL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Tool" } } }');
   file("user/app/notatitle/readme.txt", "x");
   file("mnt/ext1/user/app/PPSA30000/eboot.bin", "");
+  // The console left an empty folder on the M.2 for a game installed on internal storage: not listed.
+  mkdirSync(join(root, "mnt/ext1/user/app/PPSA24913"), { recursive: true });
   file("mnt/ext1/user/appmeta/PPSA30000/param.json", '{ "titleId": "PPSA30000", "contentVersion": "02.000.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "On The M.2" } } }');
   symlinkSync(join(root, "outside"), join(root, "data/PPSA01234/link"));
   server = await startServer(root);
@@ -116,6 +118,29 @@ test("size adds up the regular files in a folder tree, links not followed", asyn
   const files = ["sce_sys/param.json", "sce_sys/icon0.png", "eboot.bin", "data/pak.bin"];
   const expected = files.reduce((sum, f) => sum + statSync(join(root, "data/PPSA01234", f)).size, 0);
   expect(await response.json()).toEqual({ size: expected });
+});
+
+test("a size that can't be worked out is null, not what could be counted", async () => {
+  // A tree deeper than PATH_MAX, built by renames so no single call needs the long path.
+  const name = "d".repeat(250);
+  mkdirSync(join(root, "deep0", name), { recursive: true });
+  for (let i = 1; i < 18; i++) {
+    mkdirSync(join(root, `deep${i}`));
+    renameSync(join(root, `deep${i - 1}`), join(root, `deep${i}`, name));
+  }
+  renameSync(join(root, "deep17"), join(root, "data/Deep"));
+  file("data/Deep/readable.bin", Buffer.alloc(100));
+  const deep = join(root, "data/Deep");
+  expect(await (await query("/api/size", deep)).json()).toEqual({ size: null });
+  expect(await (await query("/api/files/size", deep)).json()).toEqual({ size: null });
+  // Taken apart by renames too, since removing a path that long fails.
+  let top = deep;
+  for (let i = 0; i < 18; i++) {
+    renameSync(join(top, name), join(root, `up${i}`));
+    rmSync(top, { recursive: true });
+    top = join(root, `up${i}`);
+  }
+  rmSync(top, { recursive: true });
 });
 
 test("size of an image file is its file size", async () => {

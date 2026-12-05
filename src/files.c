@@ -205,8 +205,9 @@ api_files_size(struct MHD_Connection *conn, const drives_t *drives) {
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
-  tree_measure(path, 1, &bytes, &need); /* What can't be read counts as nothing. */
-  strbuf_appendf(&body, "{\"size\":%llu}", bytes);
+  /* A tree that couldn't be fully read has no known size, rather than a partial one. */
+  if(tree_measure(path, 1, &bytes, &need)) strbuf_append(&body, "{\"size\":null}");
+  else strbuf_appendf(&body, "{\"size\":%llu}", bytes);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 
