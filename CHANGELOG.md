@@ -2,6 +2,13 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.1] - 2026-12-05
+
+### Added
+- Every release now includes a payload manager source. Add `https://github.com/Dang3rZone/Haul/releases/latest/download/payloads.json` to a payload manager that takes custom sources, and it offers each new Haul as an update, with its icon.
+- `.ffpfs` disk images are listed in Games.
+- PS4 update packages show as Update instead of looking like a second copy of the game.
+
 ## [0.3.0] - 2026-12-05
 
 Public beta.
