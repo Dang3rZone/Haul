@@ -12,6 +12,7 @@
 #include "files.h"
 #include "games.h"
 #include "launcher.h"
+#include "loader.h"
 #include "pins.h"
 #include "tasks.h"
 
@@ -49,6 +50,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/files/copy", api_files_copy, 1},
   {MHD_HTTP_METHOD_POST, "/api/files/move", api_files_move, 1},
   {MHD_HTTP_METHOD_POST, "/api/move", api_move, 1},
+  {MHD_HTTP_METHOD_GET, "/api/loader", api_loader, 0},
   {MHD_HTTP_METHOD_GET, "/api/pins", api_pins, 0},
   {MHD_HTTP_METHOD_POST, "/api/pins/add", api_pins_add, 1},
   {MHD_HTTP_METHOD_POST, "/api/pins/remove", api_pins_remove, 0},

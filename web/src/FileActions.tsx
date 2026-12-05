@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, X } from "lucide-react";
 import type { FileEntry, Pin } from "./api";
 import { useClose } from "./close";
+import { LoaderWarning } from "./LoaderWarning";
 
 export type Selected = { path: string; entry: FileEntry };
 /** Copied, or cut to be moved. */
@@ -162,6 +163,7 @@ export function ConfirmDelete({ target, size, error, onConfirm, onClose }: Confi
         {size ? ` (${size})` : ""} will be deleted for good. There's no bin to restore it from.
       </p>
       <p className="now">{target.path}</p>
+      <LoaderWarning path={target.path} />
       {error && <p role="alert">{error}</p>}
       <div className="modal-buttons">
         <button onClick={onClose} autoFocus>

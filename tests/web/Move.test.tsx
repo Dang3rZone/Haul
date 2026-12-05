@@ -18,6 +18,7 @@ let tasks: Task[];
 let moveReply: { status: number; body: unknown };
 let calls: string[];
 let gameLoads: number;
+let registered: boolean;
 
 beforeEach(() => {
   games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
@@ -25,6 +26,7 @@ beforeEach(() => {
   moveReply = { status: 202, body: { id: 1 } };
   calls = [];
   gameLoads = 0;
+  registered = false;
   stubFetch((url, init) => {
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
@@ -33,6 +35,7 @@ beforeEach(() => {
       return reply({ games });
     }
     if (url === "/api/tasks") return reply({ tasks });
+    if (url.startsWith("/api/loader?")) return reply({ registered });
     if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
   });
@@ -61,6 +64,17 @@ test("offers every drive folder except the current one, with the space left afte
     "USB 1 › homebrew 512.0 MB free after",
     "USB 1 › etaHEN/games 512.0 MB free after",
   ]);
+});
+
+test("warns when a loader registered the game, and only then", async () => {
+  const text = "A loader registered this game. Its tile may stop working until the loader registers it again.";
+  registered = true;
+  expect(await within(await openMove()).findByText(text)).toBeTruthy();
+  cleanup();
+  registered = false;
+  const dialog = await openMove();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(within(dialog).queryByText(text)).toBeNull();
 });
 
 test("disables other drives that are too small for a known size and says how much is missing", async () => {

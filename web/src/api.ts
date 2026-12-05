@@ -94,6 +94,8 @@ export const fetchPins = () => pinsFrom("/api/pins");
 /** Pins or unpins a folder and returns the new list. */
 export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/api/pins/${pinned ? "add" : "remove"}`, path), { method: "POST" });
 
+/** True when the console's game loader registered a game at `path` or inside it. */
+export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
 export const fetchFolderSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/files/size", path)).then((r) => r.size);
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
