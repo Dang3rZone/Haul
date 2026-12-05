@@ -11,6 +11,7 @@ const game: Game = { drive: "usb0", kind: "package", name: "Astro.pkg", titleId:
 test.each([
   ["a package", game, "Package"],
   ["a DLC package", { ...game, dlc: true }, "DLC"],
+  ["an update package", { ...game, update: true }, "Update"],
 ])("labels %s", (_, g, label) => {
   const { container } = render(<GameCard game={g} size={1} place="USB 1" index={0} onMove={() => {}} />);
   expect(container.querySelector(".kind")?.textContent).toBe(label);

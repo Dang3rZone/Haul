@@ -26,7 +26,7 @@ On the console a drive other than Internal counts only when `statfs(path).f_mnto
 ## What counts as a game
 - Folder: has `sce_sys/param.json` (PS5) or `sce_sys/param.sfo` (PS4). Name, title ID and version come from there.
 - Image: `.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`. Named from the file name, title ID taken from it when there is one.
-- Package: `.pkg`. Named from its own param.json `titleName` (PS5) or param.sfo `TITLE` (PS4), else from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC. The name and version come from param.json in PS5 packages (their CNT's entry 0x2000, unencrypted, with entry offsets counted from the CNT header) and from param.sfo in PS4 ones (entry 0x1000, unencrypted, its `APP_VER` is the version). A package with an unencrypted icon0.png entry (0x1200) shows that icon.
+- Package: `.pkg`. Named from its own param.json `titleName` (PS5) or param.sfo `TITLE` (PS4), else from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC. The name and version come from param.json in PS5 packages (their CNT's entry 0x2000, unencrypted, with entry offsets counted from the CNT header) and from param.sfo in PS4 ones (entry 0x1000, unencrypted, its `APP_VER` is the version and `CATEGORY` `gp` marks an update). A package with an unencrypted icon0.png entry (0x1200) shows that icon.
 - Payload: `.elf`.
 - Installed: a `user/app/<title ID>` folder with `app.pkg` and readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package, and the icon from its icon0.png entry (0x1200). Every real install has `app.pkg`, so a folder without one is left out: the stub of a mounted package, an empty folder the console leaves on another drive than the one the game is installed on (seen on the M.2), or what's left of a game deleted by hand. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). A package doesn't hide its title ID, since its installed copy is a separate install. Installed games are never moved or deleted.
 
@@ -37,7 +37,7 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | --- | --- |
 | GET /api/version | `{name, version}` |
 | GET /api/drives | `{drives: [{id, label, path, roots, total, free}]}` |
-| GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, package, payload or installed. Packages that are DLC also have `dlc: true`. size is null for folders and installed games (ask /api/size). |
+| GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, package, payload or installed. Packages that are DLC also have `dlc: true`, PS4 update packages `update: true`. size is null for folders and installed games (ask /api/size). |
 | GET /api/size?path= | `{size}`: bytes of every regular file below, links not followed. null when something below couldn't be read, never a partial count. Only for direct children of a scan root or of user/app. |
 | GET /api/icon?path= | the game's icon0.png, from its folder, from appmeta or from a package's entry 0x1200. Same paths as /api/size. |
 | GET /api/files?path= | `{root, path, writable, entries: [{name, folder, link, size, mtime, title, writable, downloadable}]}`. Folders first. Links are listed, not followed. title is the game name for folders named like a title ID. No path means `/`. |
@@ -95,6 +95,7 @@ Game loaders register games as home screen tiles and answer `POST http://127.0.0
 ## Known limits
 Deliberate gaps, so nobody fixes them by accident.
 - Images are named from the file name.
+- PS5 update packages show as Package with the game's name, so they look like a second copy of the game. Nothing known in a PS5 package marks an update yet (PS4 ones show as Update).
 - Only direct children of the scan roots are found, not games in subfolders.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.

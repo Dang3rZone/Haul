@@ -36,7 +36,7 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
             {initials(game.name) || "?"}
           </span>
         )}
-        <span className={`kind kind-${game.kind}`}>{game.dlc ? "DLC" : KIND[game.kind]}</span>
+        <span className={`kind kind-${game.kind}`}>{game.dlc ? "DLC" : game.update ? "Update" : KIND[game.kind]}</span>
       </div>
       <div className="info">
         <span className="name">{game.name}</span>

@@ -86,10 +86,10 @@ sfo_copy(char *out, size_t out_size, const unsigned char *from, size_t len) {
   out[n] = 0;
 }
 
-/* Reads TITLE_ID and TITLE from PS4 param.sfo data: a 20 byte header, 16 byte index entries, then a
- * key table and a data table, all little-endian. Every offset is checked against the length. */
+/* Reads TITLE_ID, TITLE and, when asked, APP_VER and CATEGORY from PS4 param.sfo data: a 20 byte header,
+ * 16 byte index entries, then a key table and a data table, all little-endian. Every offset is checked against the length. */
 static int
-parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char *version) {
+parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char *version, char *category) {
   unsigned keys, data, count;
 
   if(len < 20 || memcmp(buf, "\0PSF", 4)) return -1;
@@ -98,6 +98,7 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char
   count = le(buf + 16, 4);
   title_id[0] = name[0] = 0;
   if(version) version[0] = 0;
+  if(category) category[0] = 0;
   for(unsigned i = 0; i < count && 20 + 16 * (size_t)i + 16 <= len; i++) {
     const unsigned char *entry = buf + 20 + 16 * i;
     size_t key = keys + le(entry, 2), value = data + le(entry + 12, 4), size = le(entry + 4, 4);
@@ -106,6 +107,7 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char
     if(!strncmp((const char *)buf + key, "TITLE_ID", len - key)) sfo_copy(title_id, 16, buf + value, size);
     else if(!strncmp((const char *)buf + key, "TITLE", len - key)) sfo_copy(name, META_NAME_MAX, buf + value, size);
     else if(version && !strncmp((const char *)buf + key, "APP_VER", len - key)) sfo_copy(version, META_VERSION_MAX, buf + value, size);
+    else if(category && !strncmp((const char *)buf + key, "CATEGORY", len - key)) sfo_copy(category, 4, buf + value, size);
   }
   return 0;
 }
@@ -136,7 +138,7 @@ meta_param_sfo(const char *path, char *title_id, char *name, char *version) {
   buf = read_at(f, 0, SFO_MAX, &len);
   fclose(f);
   if(!buf) return -1;
-  err = parse_sfo(buf, len, title_id, name, version);
+  err = parse_sfo(buf, len, title_id, name, version, NULL);
   free(buf);
   return err;
 }
@@ -188,10 +190,10 @@ read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
 
 /* PS4 packages store param.sfo unencrypted as entry 0x1000, so it's read without touching the rest. */
 static int
-read_sfo_entry(FILE *f, char *title_id, char *name, char *version) {
+read_sfo_entry(FILE *f, char *title_id, char *name, char *version, char *category) {
   size_t len;
   unsigned char *sfo = read_entry(f, 0, 0x1000, SFO_MAX, &len);
-  int err = sfo ? parse_sfo(sfo, len, title_id, name, version) : -1;
+  int err = sfo ? parse_sfo(sfo, len, title_id, name, version, category) : -1;
 
   free(sfo);
   return err;
@@ -204,7 +206,7 @@ meta_pkg(const char *path, char *title_id, char *name, char *version) {
   int err;
 
   if(!f) return -1;
-  err = read_sfo_entry(f, title_id, name, version);
+  err = read_sfo_entry(f, title_id, name, version, NULL);
   fclose(f);
   return err;
 }
@@ -226,15 +228,15 @@ find_cnt(FILE *f, unsigned char *cnt, unsigned long *base) {
 
 /* A game package (.pkg). Its \x7fCNT header holds the content ID (36 characters at 0x40) and the content
  * type (BE u32 at 0x74). The name and version come from param.json, unencrypted as entry 0x2000 in PS5
- * packages, or param.sfo in PS4 ones. icon0.png is entry 0x1200: only looked up here, read by
- * meta_package_icon. */
+ * packages, or param.sfo in PS4 ones, whose CATEGORY gp marks an update. Nothing known marks a PS5
+ * update yet. icon0.png is entry 0x1200: only looked up here, read by meta_package_icon. */
 int
-meta_package(const char *path, char *content_id, int *dlc, char *name, char *version, int *icon) {
+meta_package(const char *path, char *content_id, int *dlc, int *update, char *name, char *version, int *icon) {
   FILE *f = fopen(path, "rb");
   unsigned char cnt[0x78];
   unsigned long at = 0, icon_at;
   unsigned char *json;
-  char title_id[16];
+  char title_id[16], category[4] = "";
   size_t len;
   unsigned type;
   int err = -1;
@@ -245,11 +247,12 @@ meta_package(const char *path, char *content_id, int *dlc, char *name, char *ver
   type = be32(cnt + 0x74);
   *dlc = type == 0x1b || type == 0x1c || type == 0x21;
   if(!at) {
-    read_sfo_entry(f, title_id, name, version);
+    read_sfo_entry(f, title_id, name, version, category);
   } else if((json = read_entry(f, at, 0x2000, PARAM_MAX, &len))) {
     parse_param_json((const char *)json, title_id, name, version);
     free(json);
   }
+  *update = !strcmp(category, "gp");
   *icon = !find_entry(f, at, 0x1200, ICON_MAX, &icon_at, &len);
   err = 0;
 done:
