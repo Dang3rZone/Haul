@@ -64,7 +64,6 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
  
 ## On the way
  
-- Filters by type, with a badge showing what each game is made of
 - Real names and icons for disk images
 - A Reclaim space view: biggest games, duplicates and leftovers
 - Spanish, and any language you'd like to add

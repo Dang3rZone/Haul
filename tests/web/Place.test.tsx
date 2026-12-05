@@ -39,11 +39,12 @@ afterEach(() => {
 const hash = () => Object.fromEntries(new URLSearchParams(window.location.hash.slice(1)));
 const crumbs = () => within(screen.getByRole("navigation", { name: "Path" })).getAllByRole("button").map((b) => b.textContent);
 
-test("a refresh comes back to the same drive, folder and search", async () => {
-  window.history.replaceState(null, "", "/#drive=usb0&folder=%2Fmnt%2Fusb0&q=astro");
+test("a refresh comes back to the same drive, folder, kind and search", async () => {
+  window.history.replaceState(null, "", "/#drive=usb0&folder=%2Fmnt%2Fusb0&q=astro&kind=image");
   render(<App />);
   expect((await screen.findByRole("tab", { name: /USB 1/ })).getAttribute("aria-selected")).toBe("true");
   expect(within(screen.getByLabelText("Folders")).getByRole("button", { name: /root/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(within(screen.getByLabelText("Kinds")).getByRole("button", { name: /Images/ }).getAttribute("aria-pressed")).toBe("true");
   expect((screen.getByRole("searchbox", { name: "Filter" }) as HTMLInputElement).value).toBe("astro");
   expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".name")!.textContent)).toEqual(["Astro Bot.exfat"]);
 });
@@ -53,7 +54,8 @@ test("moving around the games updates the address", async () => {
   fireEvent.click(await screen.findByRole("tab", { name: /USB 1/ }));
   fireEvent.click(within(screen.getByLabelText("Folders")).getByRole("button", { name: /homebrew/ }));
   fireEvent.change(screen.getByRole("searchbox", { name: "Filter" }), { target: { value: "saros" } });
-  expect(hash()).toEqual({ drive: "usb0", folder: "/mnt/usb0/homebrew", q: "saros" });
+  fireEvent.click(within(screen.getByLabelText("Kinds")).getByRole("button", { name: /Images/ }));
+  expect(hash()).toEqual({ drive: "usb0", folder: "/mnt/usb0/homebrew", q: "saros", kind: "image" });
 });
 
 test("a refresh in Files reopens every column on the way to the folder", async () => {

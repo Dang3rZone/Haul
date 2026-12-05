@@ -12,9 +12,16 @@ import { Report } from "./Report";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
-/** The sidebar's folder filter: one of the drive's roots, "installed", or null for everything. */
-const INSTALLED = "installed";
-const inFolder = (game: Game, folder: string) => (folder === INSTALLED ? game.kind === "installed" : game.kind !== "installed" && parentOf(game.path) === folder);
+/** Where (the sidebar's folders: one of the drive's roots, or null for everything) and What (the kind chips) combine. */
+const inFolder = (game: Game, folder: string) => game.kind !== "installed" && parentOf(game.path) === folder;
+const KINDS: [Game["kind"] | null, string][] = [
+  [null, "All"],
+  ["folder", "Folders"],
+  ["image", "Images"],
+  ["package", "Packages"],
+  ["installed", "Installed"],
+  ["payload", "Payloads"],
+];
 
 type Layout = "grid" | "list";
 
@@ -67,6 +74,7 @@ export function App() {
   const [driveId, setDriveId] = useState<string | null>(start.drive);
   const [folder, setFolder] = useState<string | null>(start.folder);
   const [filter, setFilter] = useState(start.q);
+  const [kind, setKind] = useState(start.kind);
   const [filesPath, setFilesPath] = useState<string | null>(start.path);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
@@ -97,8 +105,8 @@ export function App() {
     fetchUpdate().then(setUpdate);
   }, []);
 
-  const place = { view, drive: driveId, folder, q: filter, path: filesPath };
-  useEffect(() => writePlace(place), [view, driveId, folder, filter, filesPath]);
+  const place = { view, drive: driveId, folder, q: filter, kind, path: filesPath };
+  useEffect(() => writePlace(place), [view, driveId, folder, filter, kind, filesPath]);
   useBackButton(() => view === "files" && (setView("games"), true), () => writePlace(place));
 
   // L1 and R1 switch drives in Games. The controller sends them as F5 and F6 with no key code, so a
@@ -133,8 +141,9 @@ export function App() {
   const drive = drives.find((d) => d.id === driveId);
   const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
-  const visible = onDrive
-    .filter((g) => !folder || inFolder(g, folder))
+  const inWhere = onDrive.filter((g) => !folder || inFolder(g, folder));
+  const visible = inWhere
+    .filter((g) => !kind || g.kind === kind)
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -189,9 +198,9 @@ export function App() {
             </div>
             {drive && (
               <div className="folders" aria-label="Folders">
-                {[null, ...drive.roots, ...(onDrive.some((g) => g.kind === "installed") ? [INSTALLED] : [])].map((root) => (
+                {[null, ...drive.roots].map((root) => (
                   <button key={root ?? "all"} aria-pressed={folder === root} onClick={() => setFolder(root)}>
-                    {root === INSTALLED ? "Installed" : root ? rootName(drive, root) : "Everything"}
+                    {root ? rootName(drive, root) : "Everything"}
                     <span className="count">{root ? onDrive.filter((g) => inFolder(g, root)).length : onDrive.length}</span>
                   </button>
                 ))}
@@ -241,6 +250,20 @@ export function App() {
                 </button>
               </div>
             </header>
+            {/* Empty kinds are hidden, except the selected one, so switching drives never hides the active filter. */}
+            <div className="kinds" aria-label="Kinds">
+              {KINDS.map(([k, label]) => {
+                const count = k ? inWhere.filter((g) => g.kind === k).length : inWhere.length;
+                return (
+                  (!k || count > 0 || kind === k) && (
+                    <button key={label} aria-pressed={kind === k} onClick={() => setKind(k)}>
+                      {label}
+                      <span className="count">{count}</span>
+                    </button>
+                  )
+                );
+              })}
+            </div>
             <ul className={`games ${layout}`}>
               {visible.map((game, i) => (
                 <GameCard
