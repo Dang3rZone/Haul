@@ -15,7 +15,7 @@
 #include "meta.h"
 #include "tree.h"
 
-static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
+static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfs", ".ffpfsc"};
 
 static int
 has_ext(const char *name, const char *ext) {
