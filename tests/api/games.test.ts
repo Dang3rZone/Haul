@@ -56,6 +56,9 @@ beforeAll(async () => {
   file("user/appmeta/PPSA24913/param.json", '{ "titleId": "PPSA24913", "contentVersion": "01.001.001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ACE COMBAT 8" } } }');
   file("user/appmeta/PPSA24913/icon0.png", PNG);
   file("user/app/CUSA00694/app.pkg", pkg(sfo({ APP_VER: "01.00", TITLE: "Journey", TITLE_ID: "CUSA00694" }), PNG));
+  // A loader's stub for the mounted Astro.pkg: no app.pkg, so not listed. Journey's real install (app.pkg) stays next to its package.
+  file("user/app/PPSA01111/sce_sys/param.json", "{}");
+  file("user/appmeta/PPSA01111/param.json", '{ "titleId": "PPSA01111", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ASTRO BOT" } } }');
   file("user/app/HAUL00001/sce_sys/param.json", "{}");
   file("user/appmeta/HAUL00001/param.json", '{ "applicationCategoryType": 65536, "titleId": "HAUL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Haul" } } }');
   mkdirSync(join(root, "user/app/CUSA00038"), { recursive: true });
