@@ -15,8 +15,6 @@
 #include "meta.h"
 #include "tree.h"
 
-#define ICON_MAX (4 * 1024 * 1024)
-
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfsc"};
 
 static int
@@ -102,14 +100,14 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
-      int package = kind && !strcmp(kind, "package"), dlc = 0;
+      int package = kind && !strcmp(kind, "package"), dlc = 0, icon = 0;
       char content_id[META_CONTENT_ID_MAX];
 
       if(!kind) continue;
       title_id[0] = version[0] = 0;
-      if(package && !meta_package(path, content_id, &dlc, version)) games_title_id(content_id, title_id);
+      if(package && !meta_package(path, content_id, &dlc, version, &icon)) games_title_id(content_id, title_id);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, version, dlc);
+      append_item(body, sep, drive, kind, e->d_name, title_id, path, icon, &st, version, dlc);
       /* A package's installed copy is its own install, so it stays listed. */
       if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
@@ -163,6 +161,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
     char id[16], key[20], title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
     struct stat st;
+    int pkg_icon = 0;
 
     games_title_id(e->d_name, id);
     if(strcmp(id, e->d_name)) continue;
@@ -176,14 +175,16 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     if(is_empty_dir(path)) continue;
     meta[0] = 0;
     if(read_appmeta(metas, id, title_id, name, version, meta)) {
-      /* Installed PS4 games: the metadata is inside app.pkg. */
-      char pkg[PATH_MAX];
+      /* Installed PS4 games: the metadata and icon are inside app.pkg. */
+      char pkg[PATH_MAX], content_id[META_CONTENT_ID_MAX];
+      int dlc;
       if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) || meta_pkg(pkg, title_id, name, version) ||
          !name[0]) continue;
+      meta_package(pkg, content_id, &dlc, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
-                snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode),
+                pkg_icon || (snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode)),
                 NULL, version, 0);
   }
   closedir(dir);
@@ -260,6 +261,10 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
   int fd;
 
   if(!arg) return error;
+  if(file_kind(arg) && !strcmp(file_kind(arg), "package")) {
+    if(!(data = (char *)meta_package_icon(arg, &len))) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+    goto send;
+  }
   if(snprintf(path, sizeof(path), "%s/sce_sys/icon0.png", arg) >= (int)sizeof(path) ||
      (fd = open(path, O_RDONLY)) < 0) {
     /* Installed games keep their icon in the console's appmeta folder instead. */
@@ -271,7 +276,11 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
        (fd = open(path, O_RDONLY)) < 0) {
       if(snprintf(path, sizeof(path), "%s/user/appmeta/%s/icon0.png", drives_root_prefix(), id) >= (int)sizeof(path) ||
          (fd = open(path, O_RDONLY)) < 0) {
-        return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+        /* Installed PS4 games keep theirs inside app.pkg. */
+        if(snprintf(path, sizeof(path), "%s/app.pkg", arg) >= (int)sizeof(path) || !(data = (char *)meta_package_icon(path, &len))) {
+          return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+        }
+        goto send;
       }
     }
   }
@@ -286,6 +295,7 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
     len += (size_t)n;
   }
   close(fd);
+send:
   if(!(resp = MHD_create_response_from_buffer(len, data, MHD_RESPMEM_MUST_FREE))) {
     free(data);
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");

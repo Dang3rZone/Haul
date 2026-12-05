@@ -139,32 +139,44 @@ be32(const unsigned char *p) {
   return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3];
 }
 
-/* Reads entry `id` of the \x7fCNT header at `base`: a big-endian header and a table of 32 byte entries,
- * offsets counted from `base`. Encrypted entries are skipped. Returns the data on the heap, or NULL. */
-static unsigned char *
-read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
+/* Finds entry `id` of the \x7fCNT header at `base`: a big-endian header and a table of 32 byte entries,
+ * offsets counted from `base`. Encrypted entries and ones over `max` bytes are skipped. Returns 0 with
+ * the entry's file offset and size when found. */
+static int
+find_entry(FILE *f, unsigned long base, unsigned id, size_t max, unsigned long *at, size_t *size) {
   unsigned char header[0x20];
-  unsigned char *table, *data = NULL;
+  unsigned char *table;
   unsigned count;
   size_t got;
+  int err = -1;
 
   if(fseek(f, (long)base, SEEK_SET) || fread(header, 1, sizeof(header), f) != sizeof(header) || be32(header) != PKG_MAGIC) {
-    return NULL;
+    return -1;
   }
   count = be32(header + 0x10);
   if(!count || count > PKG_ENTRIES_MAX || !(table = read_at(f, base + be32(header + 0x18), (size_t)count * 32, &got))) {
-    return NULL;
+    return -1;
   }
   for(unsigned i = 0; got == (size_t)count * 32 && i < count; i++) {
     const unsigned char *entry = table + 32 * (size_t)i;
-    unsigned size = be32(entry + 0x14);
 
-    if(be32(entry) != id || (be32(entry + 0x08) & 0x80000000u) || !size || size > max) continue;
-    data = read_at(f, base + be32(entry + 0x10), size, len);
+    *size = be32(entry + 0x14);
+    if(be32(entry) != id || (be32(entry + 0x08) & 0x80000000u) || !*size || *size > max) continue;
+    *at = base + be32(entry + 0x10);
+    err = 0;
     break;
   }
   free(table);
-  return data;
+  return err;
+}
+
+/* Reads entry `id` (see find_entry) into a new heap buffer, or returns NULL. */
+static unsigned char *
+read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
+  unsigned long at;
+  size_t size;
+
+  return find_entry(f, base, id, max, &at, &size) ? NULL : read_at(f, at, size, len);
 }
 
 /* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. param.sfo (entry 0x1000) is
@@ -183,27 +195,36 @@ meta_pkg(const char *path, char *title_id, char *name, char *version) {
   return err;
 }
 
-/* A game package (.pkg). PS4 packages start with the \x7fCNT header. PS5 packages start with \x7fFIH,
- * whose LE u64 at 0x58 is where their \x7fCNT header is. That header holds the content ID (36 characters
- * at 0x40) and the content type (BE u32 at 0x74). PS5 packages keep param.json unencrypted as entry
- * 0x2000, which gives the version. */
+/* Finds a game package's \x7fCNT header and reads its first 0x78 bytes into `cnt`. PS4 packages start
+ * with it. PS5 packages start with \x7fFIH, whose LE u64 at 0x58 is where it is. */
+static int
+find_cnt(FILE *f, unsigned char *cnt, unsigned long *base) {
+  unsigned long long at = 0;
+
+  if(fread(cnt, 1, 0x78, f) != 0x78) return -1;
+  if(be32(cnt) == FIH_MAGIC) {
+    for(int i = 7; i >= 0; i--) at = at << 8 | cnt[0x58 + i];
+    if(at > LONG_MAX || fseek(f, (long)at, SEEK_SET) || fread(cnt, 1, 0x78, f) != 0x78) return -1;
+  }
+  *base = (unsigned long)at;
+  return be32(cnt) == PKG_MAGIC ? 0 : -1;
+}
+
+/* A game package (.pkg). Its \x7fCNT header holds the content ID (36 characters at 0x40) and the content
+ * type (BE u32 at 0x74). PS5 packages keep param.json unencrypted as entry 0x2000, which gives the
+ * version. icon0.png is entry 0x1200: only looked up here, read by meta_package_icon. */
 int
-meta_package(const char *path, char *content_id, int *dlc, char *version) {
+meta_package(const char *path, char *content_id, int *dlc, char *version, int *icon) {
   FILE *f = fopen(path, "rb");
   unsigned char cnt[0x78];
-  unsigned long long at = 0;
+  unsigned long at = 0, icon_at;
   unsigned char *json;
   size_t len;
   unsigned type;
   int err = -1;
 
   if(!f) return -1;
-  if(fread(cnt, 1, sizeof(cnt), f) != sizeof(cnt)) goto done;
-  if(be32(cnt) == FIH_MAGIC) {
-    for(int i = 7; i >= 0; i--) at = at << 8 | cnt[0x58 + i];
-    if(at > LONG_MAX || fseek(f, (long)at, SEEK_SET) || fread(cnt, 1, sizeof(cnt), f) != sizeof(cnt)) goto done;
-  }
-  if(be32(cnt) != PKG_MAGIC) goto done;
+  if(find_cnt(f, cnt, &at)) goto done;
   sfo_copy(content_id, META_CONTENT_ID_MAX, cnt + 0x40, 36);
   type = be32(cnt + 0x74);
   *dlc = type == 0x1b || type == 0x1c || type == 0x21;
@@ -211,6 +232,7 @@ meta_package(const char *path, char *content_id, int *dlc, char *version) {
     json_string((const char *)json, "contentVersion", version, META_VERSION_MAX);
     free(json);
   }
+  *icon = !find_entry(f, at, 0x1200, ICON_MAX, &icon_at, &len);
   err = 0;
 done:
   fclose(f);
@@ -226,6 +248,19 @@ meta_folder(const char *dir, char *title_id, char *name, char *version) {
   if(!meta_param_json(path, title_id, name, version)) return 0;
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.sfo", dir) >= (int)sizeof(path)) return -1;
   return meta_param_sfo(path, title_id, name, version);
+}
+
+/* A game package's icon0.png (entry 0x1200), read into a new heap buffer, or NULL. */
+unsigned char *
+meta_package_icon(const char *path, size_t *len) {
+  FILE *f = fopen(path, "rb");
+  unsigned char cnt[0x78], *icon = NULL;
+  unsigned long at;
+
+  if(!f) return NULL;
+  if(!find_cnt(f, cnt, &at)) icon = read_entry(f, at, 0x1200, ICON_MAX, len);
+  fclose(f);
+  return icon;
 }
 
 /* Web shortcuts such as Haul's own Media tab tile are installed apps too, but not games. */
