@@ -106,10 +106,10 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       char content_id[META_CONTENT_ID_MAX];
 
       if(!kind) continue;
-      title_id[0] = 0;
-      if(package && !meta_package(path, content_id, &dlc)) games_title_id(content_id, title_id);
+      title_id[0] = version[0] = 0;
+      if(package && !meta_package(path, content_id, &dlc, version)) games_title_id(content_id, title_id);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, NULL, dlc);
+      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, version, dlc);
       /* A package's installed copy is its own install, so it stays listed. */
       if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
