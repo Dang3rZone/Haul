@@ -41,7 +41,7 @@
  
 ## Get started
  
-**You need** a jailbroken PS5 and a way to send payloads, like Payload Manager, etaHEN or an ELF loader (usually port 9021).
+**You need** a jailbroken PS5 and a payload loader to send `haul.elf` with.
  
 1. Download `haul.elf` from the [latest release](https://github.com/Dang3rZone/Haul/releases/latest).
 2. Send it to your PS5 with your payload loader. A notification tells you when Haul is ready.
@@ -51,12 +51,12 @@ The Haul tile shows up in the Media tab the first time Haul runs. Payloads don't
  
 Haul has no login. While it runs, anyone on your network can open it, so only use it on a network you trust. To stop Haul, restart the console.
 
-Tested on an original PS5 on firmware 13.00, sent with Payload Manager, with games loaded by Kraken Mount. If it runs on your model, firmware or loader, tell me in an [issue](https://github.com/Dang3rZone/Haul/issues).
+Tested on an original PS5 on firmware 13.00. If it runs on your model and firmware, tell me in an [issue](https://github.com/Dang3rZone/Haul/issues).
  
 ## Good to know
  
 - **Where does Haul look for games?** In `/data`, `/data/homebrew`, `/data/etaHEN/games`, and the root, `homebrew` and `etaHEN/games` folders of every other drive.
-- **Games added by a loader** (Kraken Mount, ShadowMount+, etaHEN): after you move one, its tile stops working until the loader registers it again from its new place.
+- **Games added by a loader:** after you move one, its tile stops working until the loader registers it again from its new place.
 - **Installed games** show up under Installed but can't be moved. A game a loader mounted shows once, where its files are.
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
  
