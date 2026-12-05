@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
+import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchSize, fetchUpdate, parentOf, rootName, type Drive, type Game, type Update } from "./api";
+import { fetchDrives, fetchGames, fetchPins, fetchSize, fetchUpdate, parentOf, rootName, type Drive, type Game, type Pin, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -76,6 +76,8 @@ export function App() {
   const [filter, setFilter] = useState(start.q);
   const [kind, setKind] = useState(start.kind);
   const [filesPath, setFilesPath] = useState<string | null>(start.path);
+  const [jump, setJump] = useState(0);
+  const [pins, setPins] = useState<Pin[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -101,6 +103,10 @@ export function App() {
   const { tasks, refresh, dismiss } = useTasks(onTaskEnd);
 
   useEffect(load, [load]);
+  // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.
+  useEffect(() => {
+    fetchPins().then(setPins, () => {});
+  }, [filesRefresh]);
   useEffect(() => {
     fetchUpdate().then(setUpdate);
   }, []);
@@ -139,6 +145,16 @@ export function App() {
   if (!drives) return <p className="loading">Loading…</p>;
 
   const drive = drives.find((d) => d.id === driveId);
+  /** Opens Files at a pinned folder, from Games too. */
+  const openPin = (path: string) => {
+    setFilesPath(path);
+    setView("files");
+    setMoving(null);
+    setJump((n) => n + 1);
+  };
+  // A pin's drive, or its parent folder when the drive isn't connected.
+  const pinWhere = (path: string) =>
+    (drives.find((d) => [d.path, ...d.roots].some((r) => path === r || path.indexOf(r + "/") === 0)) || { label: parentOf(path) }).label;
   const placeOf = (g: Game) => {
     const d = drives.find((x) => x.id === g.drive);
     return d ? `${d.label} › ${g.kind === "installed" ? "installed" : rootName(d, parentOf(g.path))}` : "";
@@ -181,6 +197,27 @@ export function App() {
             Files
           </button>
         </nav>
+        {pins.length > 0 && (
+          <>
+            <h2 className="section-title">Pinned</h2>
+            {/* Shortcuts: always navigate. Pasting into a pin is the row in Files. */}
+            <div className="pins" role="group" aria-label="Pinned">
+              {pins.map((pin) => (
+                <button
+                  key={pin.path}
+                  aria-pressed={view === "files" && filesPath === pin.path}
+                  disabled={pin.missing}
+                  title={pin.missing ? `${pin.path} (missing)` : pin.path}
+                  onClick={() => openPin(pin.path)}
+                >
+                  <PinIcon aria-hidden="true" />
+                  <span className="pin-name">{pin.path.slice(pin.path.lastIndexOf("/") + 1)}</span>
+                  <span className="pin-where">{pinWhere(pin.path)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {view === "games" && (
           <>
             <h2 className="section-title">Drives</h2>
@@ -234,7 +271,7 @@ export function App() {
 
       <main className="main">
         {view === "files" ? (
-          <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} />
+          <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} jump={jump} pins={pins} onPins={setPins} />
         ) : (
           <>
             <header className="toolbar">
