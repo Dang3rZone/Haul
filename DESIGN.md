@@ -6,7 +6,8 @@ The contract for Haul: what each part does, the API between the C side and `web/
 One payload process.
 - `main.c` kills any older Haul (found by its thread name, `haul.elf`), starts the HTTP daemon, installs the Media tab tile and sends a console notification with the version, the credit and the port (`Haul 0.2.0 by Dang3rZone`, then `Port: 8910`). Port 8910, fixed. The Linux build reads `HAUL_PORT` (0 picks a free port) and `HAUL_ROOT`, a folder that stands in for the console's `/`.
 - The HTTP daemon (libmicrohttpd) runs a thread per connection. On the console those threads have a small stack (about 64 KB). The Linux build gives them the same 64 KB so the tests catch stack hogs.
-- One worker thread runs the task queue (moves, copies, deletes), one task at a time.
+- One worker thread runs the task queue (moves, copies, deletes), one task at a time. Its stack is set to 64 KB in both builds, so the tests run it as small as the console does.
+- Every tree walk (sizes, copies, removal, folder downloads) goes through `tree_walk` in `tree.c`: no recursion, breadth first, one folder open at a time, each folder's entries in name order. A 1000-level folder works.
 - `launcher.c` adds the HAUL00001 tile, a web shortcut to `http://127.0.0.1:8910/`. The tile's files are Haul's own: on start, `param.json` and `icon0.png` are written when missing or different from the copies built into `haul.elf`, and the tile is registered again only then, so the home screen picks up a new icon or name.
 - The UI is built by Vite into `build/web`, turned into C by `scripts/embed.mjs` and served from memory: `/index.html` with `no-store`, `/assets/*` as immutable. `/favicon.png` serves the tile icon (PS5 build only).
 
@@ -59,6 +60,7 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 Move and copy share the clash and space answers: 409 `{error: "exists", suggestion}` with a free name like `Game (2)` (a file keeps its extension), and 507 `{error: "not enough space", need, free}`. 409 "already queued" when the same source already has an active task, and for a move 409 "in use by another task" when an active task reads or writes anything inside it. Names can't contain `/`, be `.` or `..`, or start with `.haul-`.
 
 ## Moves and copies
+- A file over 4 GB going to a FAT32 drive is refused before anything is queued (400), since FAT32 can't hold it. FAT32 is `msdosfs` on the console. The Linux build also treats paths under `HAUL_FAT32` as FAT32, for the tests.
 - Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
 - A destination root that doesn't exist yet is created, with its missing parents (`etaHEN/`). Until then the space check reads the nearest folder that exists.
 - Same drive move: `rename()`.
@@ -94,6 +96,5 @@ Deliberate gaps, so nobody fixes them by accident.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
 - A running delete can't be cancelled.
-- The worker thread uses the default stack size, and file sizes aren't checked against FAT32's 4 GB limit.
 - A folder tar is streamed straight from disk and a download doesn't wait for tasks. If the folder changes meanwhile, a resume restarts from zero (its ETag changes) and a file that shrank is padded with zeros. Only folders and regular files go in the tar, links are skipped.
 - No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.

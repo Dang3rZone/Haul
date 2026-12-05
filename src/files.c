@@ -198,7 +198,7 @@ files_on_game_drive(const drives_t *drives, const char *path) {
 enum MHD_Result
 api_files_size(struct MHD_Connection *conn, const drives_t *drives) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
-  unsigned long long bytes = 0, need = 0;
+  tree_size_t size;
   strbuf_t body = {0};
   struct stat st;
 
@@ -206,8 +206,8 @@ api_files_size(struct MHD_Connection *conn, const drives_t *drives) {
   if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   /* A tree that couldn't be fully read has no known size, rather than a partial one. */
-  if(tree_measure(path, 1, &bytes, &need)) strbuf_append(&body, "{\"size\":null}");
-  else strbuf_appendf(&body, "{\"size\":%llu}", bytes);
+  if(tree_measure(path, 1, &size)) strbuf_append(&body, "{\"size\":null}");
+  else strbuf_appendf(&body, "{\"size\":%llu}", size.bytes);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 
