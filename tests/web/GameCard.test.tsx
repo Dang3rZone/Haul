@@ -9,7 +9,9 @@ afterEach(cleanup);
 const game: Game = { drive: "usb0", kind: "package", name: "Astro.pkg", titleId: "PPSA01111", path: "/mnt/usb0/Astro.pkg", icon: false, size: 1 };
 
 test.each([
-  ["a package", game, "Package"],
+  ["a package", game, "PKG"],
+  ["an exFAT image", { ...game, kind: "image" as const, path: "/mnt/usb0/Astro.exfat" }, "exFAT"],
+  ["an FFPFSC image", { ...game, kind: "image" as const, path: "/mnt/usb0/Astro.FFPFSC" }, "FFPFSC"],
   ["a DLC package", { ...game, dlc: true }, "DLC"],
   ["an update package", { ...game, update: true }, "Update"],
 ])("labels %s", (_, g, label) => {

@@ -4,6 +4,8 @@ export type Place = {
   drive: string | null;
   folder: string | null;
   q: string;
+  /** The What filter: a game kind, or null for all. */
+  kind: string | null;
   path: string | null;
 };
 
@@ -14,6 +16,7 @@ export function readPlace(): Place {
     drive: params.get("drive"),
     folder: params.get("folder"),
     q: params.get("q") ?? "",
+    kind: params.get("kind"),
     path: params.get("path"),
   };
 }
@@ -28,6 +31,7 @@ export function writePlace(place: Place) {
     if (place.drive) params.set("drive", place.drive);
     if (place.folder) params.set("folder", place.folder);
     if (place.q) params.set("q", place.q);
+    if (place.kind) params.set("kind", place.kind);
   }
   const hash = params.toString();
   if (window.location.hash.replace(/^#/, "") !== hash) {

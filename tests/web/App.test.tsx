@@ -94,6 +94,20 @@ test("the drive's folders narrow the list, with a count each", async () => {
   expect(cards()).toHaveLength(2);
 });
 
+test("kind chips combine with the folder and the search, and empty kinds stay hidden unless selected", async () => {
+  render(<App />);
+  await screen.findByText("Saros");
+  const chips = () => within(screen.getByLabelText("Kinds")).getAllByRole("button").map((b) => b.textContent);
+  expect(chips()).toEqual(["All2", "Folders1", "Images1"]);
+  fireEvent.click(within(screen.getByLabelText("Kinds")).getByRole("button", { name: /Images/ }));
+  expect(cards()).toHaveLength(1);
+  expect(screen.getByText("Astro Bot.exfat")).toBeTruthy();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter" }), { target: { value: "saros" } });
+  expect(screen.getByText("Nothing matches the search.")).toBeTruthy();
+  fireEvent.click(within(screen.getByLabelText("Folders")).getByRole("button", { name: /homebrew/ }));
+  expect(chips()).toEqual(["All0", "Images0"]);
+});
+
 test("switching drives shows that drive's games", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("tab", { name: /USB 1/ }));

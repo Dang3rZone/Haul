@@ -25,7 +25,7 @@ afterEach(() => {
   cleanup();
 });
 
-test("installed games show with their version under an Installed filter, without a Haul button", async () => {
+test("installed games show with their version under the Installed kind, without a Haul button", async () => {
   render(<App />);
   const card = (await screen.findByText("ACE COMBAT 8")).closest("li")!;
   expect(within(card).getByText("Installed")).toBeTruthy();
@@ -37,7 +37,7 @@ test("installed games show with their version under an Installed filter, without
   expect(await within(card).findByText("90.0 GB")).toBeTruthy();
 
   const folders = screen.getByLabelText("Folders");
-  expect(within(folders).getAllByRole("button").map((b) => b.textContent)).toEqual(["Everything2", "data1", "homebrew0", "Installed1"]);
-  fireEvent.click(within(folders).getByRole("button", { name: /Installed/ }));
+  expect(within(folders).getAllByRole("button").map((b) => b.textContent)).toEqual(["Everything2", "data1", "homebrew0"]);
+  fireEvent.click(within(screen.getByLabelText("Kinds")).getByRole("button", { name: /Installed/ }));
   expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".name")!.textContent)).toEqual(["ACE COMBAT 8"]);
 });

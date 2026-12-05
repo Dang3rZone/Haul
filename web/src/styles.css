@@ -194,6 +194,7 @@ svg {
 
 .views button[aria-pressed="true"],
 .folders button[aria-pressed="true"],
+.kinds button[aria-pressed="true"],
 .layout-toggle button[aria-pressed="true"] {
   background: linear-gradient(180deg, var(--copper-hi), var(--copper));
   border-color: var(--copper-hi);
@@ -276,7 +277,20 @@ svg {
   border-left: 1px dashed var(--line-hi);
 }
 
-.folders button {
+/* Wraps on phones. Margins, since the PS5 browser ignores gap in flex layouts. */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -8px 0 14px;
+}
+
+.kinds button {
+  min-height: 44px;
+  margin: 0 6px 6px 0;
+}
+
+.folders button,
+.kinds button {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -300,7 +314,8 @@ svg {
   vertical-align: middle;
 }
 
-.folders button[aria-pressed="true"] .count {
+.folders button[aria-pressed="true"] .count,
+.kinds button[aria-pressed="true"] .count {
   background: rgba(26, 15, 5, 0.18);
   color: #1a0f05;
 }
