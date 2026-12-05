@@ -155,10 +155,14 @@ svg {
   height: 34px;
 }
 
-/* The sidebar is a column, so the credit sits at its bottom. */
+/* The sidebar is a column, so Report a bug and the credit sit at its bottom. */
+.report-bug {
+  margin: auto 0 0;
+  min-height: 44px;
+}
+
 .credit {
-  margin: auto 4px 0;
-  padding-top: 18px;
+  margin: 0 4px;
   line-height: 44px;
   font-size: 13px;
   color: var(--muted);
@@ -1068,6 +1072,18 @@ button.danger.solid svg {
 .modal form {
   display: grid;
   grid-gap: 12px;
+}
+
+.modal .report {
+  width: 100%;
+  height: 260px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-hi);
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.5 var(--mono);
+  resize: none;
 }
 
 .modal input {

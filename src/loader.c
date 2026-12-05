@@ -68,17 +68,33 @@ covers(const char *path, const char *game) {
   return !strncmp(game, path, len) && (game[len] == 0 || game[len] == '/');
 }
 
+/* The loader's game list: its reply from the "games" key on, or NULL. */
+static const char *
+games(strbuf_t *reply) {
+  const char *p;
+
+  if(ask(reply) || strncmp(reply->data, "HTTP/1.", 7) || strncmp(reply->data + 8, " 200", 4) ||
+     !(p = strstr(reply->data, "\r\n\r\n"))) return NULL;
+  return strstr(p, "\"games\"");
+}
+
+int
+loader_answers(void) {
+  strbuf_t reply = {0};
+  int answers = games(&reply) != NULL;
+
+  strbuf_free(&reply);
+  return answers;
+}
+
 static int
 registered(const char *path) {
   strbuf_t reply = {0};
-  const char *p;
+  const char *p = games(&reply);
   char game[PATH_MAX];
   int found = 0;
 
-  if(!ask(&reply) && !strncmp(reply.data, "HTTP/1.", 7) && !strncmp(reply.data + 8, " 200", 4) &&
-     (p = strstr(reply.data, "\r\n\r\n")) && (p = strstr(p, "\"games\""))) {
-    while(!found && (p = json_string(p, "path", game, sizeof(game)))) found = covers(path, game);
-  }
+  while(!found && p && (p = json_string(p, "path", game, sizeof(game)))) found = covers(path, game);
   strbuf_free(&reply);
   return found;
 }

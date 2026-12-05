@@ -77,7 +77,8 @@ test("lists folders first, then files, with sizes, dates and game names on title
 test("lists links without following them, and opens a link to a folder when asked", async () => {
   const { status, body } = await list(join(root, "data"));
   expect(status).toBe(200);
-  expect(body.entries.map((e: { name: string }) => e.name)).toEqual(["app", "appmeta"]);
+  // haul/ is Haul's own folder: its log is written there at start.
+  expect(body.entries.map((e: { name: string }) => e.name)).toEqual(["app", "appmeta", "haul"]);
 });
 
 test("refuses paths outside the console or with . and .. parts", async () => {

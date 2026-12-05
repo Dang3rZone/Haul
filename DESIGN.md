@@ -50,6 +50,7 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | POST /api/files/copy?path=&dest=[&name=] | 202 `{id}`: queued. 400 into itself. |
 | POST /api/files/move?path=&dest=[&name=] | 202 `{id}`: queued. path follows the delete rules, dest the copy rules. 400 into itself. |
 | POST /api/move?path=&dest=[&name=] | 202 `{id}`: queued. path must be a listed game, dest a scan root. |
+| GET /api/diagnostics | plain text for bug reports: Haul version, firmware, whether a loader answers, each drive (path, free and total space, filesystem type) and the log's last 50 lines. |
 | GET /api/loader?path= | `{registered}`: true when the console's game loader lists a game at `path` or inside it (see Loaders). |
 | GET /api/pins | `{pins: [{path, missing}]}`: the pinned destination folders. missing is true when the folder is gone. |
 | POST /api/pins/add?path= | the new list. Only folders where Files may paste (403 elsewhere, 404 if not a folder), 409 "already pinned" or "too many pins" (32). |
@@ -78,10 +79,11 @@ Files can change things only on game drives: `/data`, and the M.2, extended stor
 Game loaders register games as home screen tiles and answer `POST http://127.0.0.1:10101/api/v1/games` (loopback only) with `{"games": [{"path", ...}]}`, where `path` is the game's folder, image or installed `app.pkg` (`/data` may be named `/user/data`). Before a Games move, a Files Cut and a Files delete, the UI asks `/api/loader` and warns that the tile may stop working until the loader registers the game again. It's only a warning. No loader, a timeout (2 s) or an answer that can't be read means no warning. The Linux build reads `HAUL_LOADER_PORT` for tests.
 
 ## Haul's own files
-`/data/haul/` is reserved for Haul's own files (log, settings). `temp` holds the path of the hidden copy in use (see Leftovers). `pins` holds the pinned destination folders, one path per line, written to a temp file, flushed and renamed into place. The tile lives in `/user/app/HAUL00001`.
+`/data/haul/` is reserved for Haul's own files (log, settings). `temp` holds the path of the hidden copy in use (see Leftovers). `pins` holds the pinned destination folders, one path per line, written to a temp file, flushed and renamed into place. `log` gets a timestamped line at each start (or failed start) and for every finished task (kind, from, to, result, error). At 256 KB it becomes `log.1` and a new one starts. The tile lives in `/user/app/HAUL00001`.
 
 ## UI
 - Games (drives in the sidebar, folder filters Everything, the scan roots and Installed, cards or a list), Files (a column browser), and the Haul to panel. Running tasks show in a dock at the bottom right.
+- Report a bug, at the bottom of the sidebar, shows the diagnostics report with a Copy button and the link to a new issue. The clipboard API needs https, so Copy selects the text and uses the browser's copy command. The issue template (`.github/ISSUE_TEMPLATE/bug_report.yml`) asks for the version, firmware, loader, what happened and that text.
 - Branding: the sidebar shows the logo's HAUL lettering with the copper A and arrow (`web/src/wordmark.png`) next to the truck icon, and a "by Dang3rZone" link to github.com/Dang3rZone at its bottom.
 - Where you are (view, drive, folder, search, Files path) lives in the URL hash, so a refresh lands in the same place.
 - Back steps back inside Haul: it closes the open dialog or panel, then cancels a pending copy or move, then goes up a Files column, then returns from Files to Games, and only leaves Haul from the top. Back is Esc, which is also O on the PS5 controller (the browser closes the page unless Haul takes the key), and the browser's own Back (L1 on the controller, the back gesture on phones), for which Haul keeps one spare history entry. See `web/src/close.ts`.
