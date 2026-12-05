@@ -2,12 +2,57 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-05
+
+Public beta.
+
+### Added
+- Packages (`.pkg`) in Games: PS5 and PS4 packages and DLC, named from their own `param.json` or `param.sfo`, with title ID, version and icon read from the package header without touching the rest of the file.
+- `etaHEN/games` folders are scanned on every drive, next to the root and `homebrew`.
+- Controller: O goes back inside Haul (closes a dialog, cancels a pending copy, goes up a Files column, returns to Games) and L1 and R1 switch drives.
+- Pinned destinations in Files: pin the folders you use most and paste into them with one press. Pins are shared by every browser.
+- A warning before moving or deleting a game a loader registered, since its tile stops working until the loader registers it again.
+- Report a bug: a diagnostics report (version, firmware, loader, drives and the last lines of Haul's log) ready to copy into the new bug report template. Haul logs every task, start and refused or failed action to `/data/haul/log`.
+- A notice when a new version of Haul is out.
+- Versions for game folders and packages, and icons for installed PS4 games from their `app.pkg`.
+
+### Changed
+- Installed only lists folders with an `app.pkg`, which every real install has. Empty folders the console leaves on other drives, leftovers and the stubs of mounted packages are left out.
+- Game cards show the title ID on its own line and Version and Size as labelled rows.
+- Moves: the worker gets its own 64 KB stack, folders are walked without recursion, and a file of 4 GB or more is refused before copying to a FAT32 drive.
+- Hidden copies are named after the task, so names up to 255 bytes copy and move.
+- A size that couldn't be measured shows as unknown instead of a partial count.
+- Bug reports labelled needs info get a reminder after a week and close after two.
+
+### Fixed
+- Empty installed folders showed as second copies of 0 B.
+- Copies failed for names over 249 bytes.
+- Files kept a moved item selected after its move finished.
+- L1 and R1 sometimes didn't switch drives right after loading.
+
+## [0.2.0] - 2026-12-04
 
 ### Added
 - Installed games in Games: store games and FPKGs in `/user/app` show with their name, version and icon under an Installed filter, without a Haul button since the console's database points at their files.
 - Haul remembers where you were: the view, drive, folder, search and Files path live in the address, so a refresh or a bookmark lands in the same place.
 - PS4 games: names and title IDs come from `sce_sys/param.sfo` when there is no `param.json`, so PS4 game folders show up in Games and CUSA folders get their names in Files. Installed PS4 games have only an `app.pkg`, so their name is read from the `param.sfo` stored unencrypted at the start of the package.
+- Files actions: new folder, rename, copy, move (Cut and Paste) and delete. Files are selected with one click, a pending copy can be cancelled, and a copy can be pasted as often as needed, also into its own folder.
+- A read only file viewer in Files.
+- Downloads from Files with resume, folders as one `.tar`. Download is greyed out where it would fail, and downloads are faster.
+- The HAUL wordmark, the by Dang3rZone credit and a truck icon for the Media tab tile.
+- AGENTS.md, DESIGN.md and a pull request template for contributors.
+
+### Changed
+- A move writes the copy to the drive before it deletes the original.
+- Hidden copies left by an interrupted move are cleaned up at the next start.
+- The tile's icon and name are rewritten when they change in a new version.
+
+### Security
+- Haul only accepts changes sent by its own page (a custom header on every POST, and a Host that is an IP or localhost).
+
+### Fixed
+- Haul crashed when listing games.
+- Homebrew a loader registered was listed twice.
 
 ## [0.1.0] - 2026-12-03
 
