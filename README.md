@@ -48,6 +48,8 @@
 3. Open **Haul** from the Media tab, or go to `http://<your PS5 IP>:8910` on your phone or PC.
  
 The Haul tile shows up in the Media tab the first time Haul runs. Payloads don't survive a restart, so after rebooting send `haul.elf` again before opening the tile.
+
+If your payload manager takes custom sources (Settings, Manage Sources, Add Source), add `https://github.com/Dang3rZone/Haul/releases/latest/download/payloads.json`. It then offers every new Haul as an update, and with autoload on it starts Haul again after every reboot.
  
 Haul has no login. While it runs, anyone on your network can open it, so only use it on a network you trust. To stop Haul, restart the console.
 
