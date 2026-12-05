@@ -32,9 +32,10 @@ const initials = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join("");
 
-type Props = { game: Game; size: number | null | undefined; place: string; index: number; onMove: () => void };
+/** alsoOn: where the other copies of this title ID are, with their versions. */
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; onMove: () => void };
 
-export function GameCard({ game, size, place, index, onMove }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Props) {
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -64,6 +65,12 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
           )}
           <dt>Size</dt>
           <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
+          {alsoOn.length > 0 && (
+            <>
+              <dt>Also on</dt>
+              <dd className="also">{alsoOn.join(", ")}</dd>
+            </>
+          )}
         </dl>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved. */}
