@@ -319,7 +319,7 @@ svg {
 .folders {
   display: grid;
   grid-gap: 6px;
-  margin-top: 14px;
+  margin: 14px 0 26px;
   padding-left: 12px;
   border-left: 1px dashed var(--line-hi);
 }
