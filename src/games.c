@@ -135,6 +135,19 @@ read_appmeta(const char *const *metas, const char *id, char *title_id, char *nam
   return -1;
 }
 
+/* True for a folder with nothing in it. */
+static int
+is_empty_dir(const char *path) {
+  DIR *dir = opendir(path);
+  struct dirent *e;
+  int empty = 1;
+
+  if(!dir) return 0;
+  while(empty && (e = readdir(dir))) empty = !strcmp(e->d_name, ".") || !strcmp(e->d_name, "..");
+  closedir(dir);
+  return empty;
+}
+
 /* Games installed through the console (store games and FPKGs) live in <drive>/user/app/<title ID>. They're
  * listed so everything is in one place, but never moved: the console's own database points at them.
  * `seen` holds "|ID|ID|" for every folder and image already listed. */
@@ -157,6 +170,9 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     if(seen->data && strstr(seen->data, key)) continue;
     if(snprintf(path, sizeof(path), "%s/%s", drive->apps, e->d_name) >= (int)sizeof(path) ||
        lstat(path, &st) || !S_ISDIR(st.st_mode)) continue;
+    /* The console can leave an empty folder for a title on another drive than the one it's installed on
+     * (seen on the M.2), and deleting a game by hand can leave one behind. Neither holds a game. */
+    if(is_empty_dir(path)) continue;
     meta[0] = 0;
     if(read_appmeta(metas, id, title_id, name, version, meta)) {
       /* Installed PS4 games: the metadata is inside app.pkg. */
@@ -224,8 +240,9 @@ api_size(struct MHD_Connection *conn, const drives_t *drives) {
 
   if(!arg) return error;
   if(lstat(arg, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
-  tree_measure(arg, 1, &bytes, &need); /* What can't be read counts as nothing. */
-  strbuf_appendf(&body, "{\"size\":%llu}", bytes);
+  /* A tree that couldn't be fully read has no known size, rather than a partial one. */
+  if(tree_measure(arg, 1, &bytes, &need)) strbuf_append(&body, "{\"size\":null}");
+  else strbuf_appendf(&body, "{\"size\":%llu}", bytes);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 

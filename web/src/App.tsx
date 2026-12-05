@@ -39,7 +39,7 @@ function useLayout(): [Layout, (layout: Layout) => void] {
 
 /** Fetches folder sizes one at a time so a big scan never floods the console. */
 function useSizes(games: Game[]) {
-  const [sizes, setSizes] = useState<Record<string, number>>({});
+  const [sizes, setSizes] = useState<Record<string, number | null>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -250,7 +250,7 @@ export function App() {
       {moving && (
         <MoveDialog
           game={moving}
-          size={moving.size ?? sizes[moving.path]}
+          size={moving.size ?? sizes[moving.path] ?? undefined}
           drives={drives}
           onClose={() => setMoving(null)}
           onMoved={() => {

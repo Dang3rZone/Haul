@@ -71,7 +71,8 @@ const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeU
 
 export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives);
 export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r) => r.games);
-export const fetchSize = (path: string) => getJson<{ size: number }>(withPath("/api/size", path)).then((r) => r.size);
+/** null when the size couldn't be worked out (something in the tree couldn't be read). */
+export const fetchSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/size", path)).then((r) => r.size);
 export const iconUrl = (path: string) => withPath("/api/icon", path);
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
 export const fileUrl = (path: string) => withPath("/api/files/read", path);
@@ -93,7 +94,7 @@ export const fetchPins = () => pinsFrom("/api/pins");
 /** Pins or unpins a folder and returns the new list. */
 export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/api/pins/${pinned ? "add" : "remove"}`, path), { method: "POST" });
 
-export const fetchFolderSize = (path: string) => getJson<{ size: number }>(withPath("/api/files/size", path)).then((r) => r.size);
+export const fetchFolderSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/files/size", path)).then((r) => r.size);
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
 

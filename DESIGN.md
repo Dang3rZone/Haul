@@ -27,7 +27,7 @@ On the console a drive other than Internal counts only when `statfs(path).f_mnto
 - Image: `.exfat`, `.ffpkg`, `.ffpfsc`. Named from the file name, title ID taken from it when there is one.
 - Package: `.pkg`. Named from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC.
 - Payload: `.elf`.
-- Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). A package doesn't hide its title ID, since its installed copy is a separate install. Installed games are never moved or deleted.
+- Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. An empty title folder is left out: the console can leave one on another drive than the one the game is installed on (seen on the M.2), and deleting a game by hand can leave one behind. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). A package doesn't hide its title ID, since its installed copy is a separate install. Installed games are never moved or deleted.
 
 ## API
 Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Paths are absolute console paths, passed as `path` and `dest` query parameters. Every POST must carry an `X-Haul` header, and any request whose Host is not an IP address or localhost gets 403. Together they keep other sites open in the same browser from reading or changing anything.
@@ -37,10 +37,10 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | GET /api/version | `{name, version}` |
 | GET /api/drives | `{drives: [{id, label, path, roots, total, free}]}` |
 | GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, package, payload or installed. Packages that are DLC also have `dlc: true`. size is null for folders and installed games (ask /api/size). |
-| GET /api/size?path= | `{size}`: bytes of every regular file below, links not followed. Only for direct children of a scan root or of user/app. |
+| GET /api/size?path= | `{size}`: bytes of every regular file below, links not followed. null when something below couldn't be read, never a partial count. Only for direct children of a scan root or of user/app. |
 | GET /api/icon?path= | the game's icon0.png, from its folder or from appmeta. Same paths as /api/size. |
 | GET /api/files?path= | `{root, path, writable, entries: [{name, folder, link, size, mtime, title, writable, downloadable}]}`. Folders first. Links are listed, not followed. title is the game name for folders named like a title ID. No path means `/`. |
-| GET /api/files/size?path= | `{size}`. 403 outside game drives (drive paths and /data). |
+| GET /api/files/size?path= | `{size}`, null when something below couldn't be read. 403 outside game drives (drive paths and /data). |
 | GET /api/files/read?path= | the file's bytes, typed as an image by extension, else `text/plain`. Regular files only, up to 8 MB (413 above). |
 | GET /api/files/download?path= | a regular file as it is, or a folder as an uncompressed tar named `<folder>.tar` that unpacks into the folder. Sent with a 512 KB socket send buffer and 1 MB reads, since the console's defaults can't fill a gigabit link. Folders only on game drives (403 elsewhere). Single `Range` requests get 206, an unsatisfiable one 416, and `If-Range` with a stale `ETag` gets the whole thing. |
 | POST /api/files/mkdir?path=&name= | 201 `{path}`, 409 if it exists. |
