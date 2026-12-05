@@ -48,7 +48,8 @@ async function moveAndWait(path: string, dest: string, name?: string) {
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-move-"));
   for (const dir of ["user", "data", "mnt/ext1", "mnt/usb0"]) mkdirSync(at(dir), { recursive: true });
-  server = await startServer(root);
+  // USB 1 stands in for a FAT32 drive.
+  server = await startServer(root, { HAUL_FAT32: at("mnt/usb0") });
 });
 
 afterAll(async () => {
@@ -119,6 +120,16 @@ test("a move that does not fit is refused before anything is copied", async () =
   expect(await response.json()).toMatchObject({ error: "not enough space" });
   expect(existsSync(at("mnt/ext1/Huge.exfat"))).toBe(false);
   rmSync(at("data/Huge.exfat"));
+});
+
+test("a file over 4 GB is refused for a FAT32 drive before anything is queued", async () => {
+  file("data/Big4.exfat");
+  truncateSync(at("data/Big4.exfat"), 4 * 1024 ** 3);
+  const response = await move("data/Big4.exfat", "mnt/usb0");
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toBe("a file is over 4 GB, which a FAT32 drive can't hold");
+  expect(await tasks()).not.toContainEqual(expect.objectContaining({ from: at("data/Big4.exfat") }));
+  rmSync(at("data/Big4.exfat"));
 });
 
 test("cancel stops a running copy, removes the partial copy and keeps the original", async () => {

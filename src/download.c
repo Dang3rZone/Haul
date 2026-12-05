@@ -3,7 +3,6 @@
  * download picks up where it was. Data is read into MHD's buffer with pread (never sendfile). */
 #include "download.h"
 
-#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
@@ -14,6 +13,7 @@
 #include <unistd.h>
 
 #include "http.h"
+#include "tree.h"
 
 #define BLOCK 512ULL
 #define USTAR_SIZE_MAX 077777777777ULL
@@ -128,41 +128,12 @@ add(download_t *d, const char *path, const struct stat *st) {
   return 0;
 }
 
+/* Keeps folders and regular files. The walk gives each folder's entries in name order, so a resumed request
+ * sees the same layout. */
 static int
-by_path(const void *a, const void *b) {
-  return strcmp(((const part_t *)a)->path, ((const part_t *)b)->path);
-}
-
-/* Lists the folder breadth first without recursion (request threads have a small stack), with lstat only,
- * keeping folders and regular files. Each folder's entries are sorted so a resumed request sees the same
- * layout. */
-static int
-walk(download_t *d) {
-  char *path = malloc(PATH_MAX);
-
-  if(!path) return -1;
-  for(size_t i = 0; i < d->count; i++) {
-    size_t first = d->count;
-    struct dirent *e;
-    DIR *dir;
-
-    if(!d->parts[i].dir || !(dir = opendir(d->parts[i].path))) continue;
-    while((e = readdir(dir))) {
-      struct stat st;
-      if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-      if(snprintf(path, PATH_MAX, "%s/%s", d->parts[i].path, e->d_name) >= PATH_MAX) continue;
-      if(lstat(path, &st) || !(S_ISDIR(st.st_mode) || S_ISREG(st.st_mode))) continue;
-      if(add(d, path, &st)) {
-        closedir(dir);
-        free(path);
-        return -1;
-      }
-    }
-    closedir(dir);
-    qsort(d->parts + first, d->count - first, sizeof(part_t), by_path);
-  }
-  free(path);
-  return 0;
+add_part(const char *path, const struct stat *st, void *ctx) {
+  if(!S_ISDIR(st->st_mode) && !S_ISREG(st->st_mode)) return 0;
+  return add(ctx, path, st) ? 1 : 0;
 }
 
 static ssize_t
@@ -250,7 +221,7 @@ download_send(struct MHD_Connection *conn, const char *path, const struct stat *
   d->fd_part = d->header_part = (size_t)-1;
   d->tar = S_ISDIR(st->st_mode);
   d->skip = (size_t)(name - path);
-  if(add(d, path, st) || (d->tar && walk(d)) || !(d->header = malloc(HEADER_MAX))) {
+  if((d->tar ? tree_walk(path, add_part, NULL, d) > 0 : add(d, path, st)) || !(d->header = malloc(HEADER_MAX))) {
     download_free(d);
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   }

@@ -18,7 +18,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/download.c | file and folder (tar) downloads with Range support |
 | src/pins.c | pinned destination folders for Files |
 | src/loader.c | asks the console's game loader which games it registered |
-| src/tree.c | tree walks: size and space needed, removal |
+| src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
 | src/tasks.c | the task queue (move, copy, delete) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
@@ -50,6 +50,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 ## PS5 rules
 - Guard PS5 only code with `#ifdef __PROSPERO__`. Link -lSceIpmi before -lSceAppInstUtil.
 - Threads have a small stack on the console (about 64 KB). No big buffers on the stack. Set the stack size of any thread you create.
+- Walk trees with `tree_walk` (tree.c), never with recursion: a deep folder dropped the server.
 - Never use MHD_create_response_from_fd: sendfile cuts files short on the console. Read into memory or stream with a callback.
 - Only read regular files (lstat and S_ISREG). List folders with lstat only and never follow links: following links while listing / panicked the console.
 - Never walk system folders recursively. Walks stay on game drives.

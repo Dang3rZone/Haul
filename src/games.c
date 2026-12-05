@@ -234,15 +234,15 @@ enum MHD_Result
 api_size(struct MHD_Connection *conn, const drives_t *drives) {
   enum MHD_Result error;
   const char *arg = item_arg(conn, drives, &error);
-  unsigned long long bytes = 0, need = 0;
+  tree_size_t size;
   strbuf_t body = {0};
   struct stat st;
 
   if(!arg) return error;
   if(lstat(arg, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   /* A tree that couldn't be fully read has no known size, rather than a partial one. */
-  if(tree_measure(arg, 1, &bytes, &need)) strbuf_append(&body, "{\"size\":null}");
-  else strbuf_appendf(&body, "{\"size\":%llu}", bytes);
+  if(tree_measure(arg, 1, &size)) strbuf_append(&body, "{\"size\":null}");
+  else strbuf_appendf(&body, "{\"size\":%llu}", size.bytes);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 

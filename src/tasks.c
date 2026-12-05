@@ -10,6 +10,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#ifdef __PROSPERO__
+#include <sys/mount.h>
+#else
+#include <sys/vfs.h>
+#endif
 #include <unistd.h>
 
 #include "drives.h"
@@ -21,6 +26,8 @@
 #define HISTORY_MAX 20
 #define TEMP_PREFIX ".haul-"
 #define TEMP_LIST "/data/haul/temp"
+#define WORKER_STACK (64 * 1024)
+#define FAT32_FILE_MAX 0xFFFFFFFFULL
 
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
@@ -111,39 +118,31 @@ copy_file(task_t *t, const char *src, const char *dst, mode_t mode, char *buf) {
   return ret;
 }
 
+typedef struct {
+  task_t *task;
+  size_t src_len; /* What follows the source's path is the same below the copy. */
+  const char *dst;
+  char *buf;
+} copy_t;
+
+/* Copies one entry of the source tree to the same place in the copy. Folders come before what they hold. */
 static int
-copy_tree(task_t *t, const char *src, const char *dst, char *buf) {
-  struct stat st;
-  struct dirent *e;
-  DIR *dir;
-  int ret = 0;
+copy_entry(const char *path, const struct stat *st, void *ctx) {
+  copy_t *c = ctx;
+  char dst[PATH_MAX];
 
-  if(canceled(t) || lstat(src, &st)) return -1;
-  if(S_ISREG(st.st_mode)) return copy_file(t, src, dst, st.st_mode, buf);
-  if(S_ISLNK(st.st_mode)) {
+  if(canceled(c->task) || snprintf(dst, sizeof(dst), "%s%s", c->dst, path + c->src_len) >= (int)sizeof(dst)) return 1;
+  if(S_ISREG(st->st_mode)) return copy_file(c->task, path, dst, st->st_mode, c->buf) ? 1 : 0;
+  if(S_ISDIR(st->st_mode)) return mkdir(dst, 0777) ? 1 : 0;
+  if(S_ISLNK(st->st_mode)) {
     char target[PATH_MAX];
-    ssize_t n = readlink(src, target, sizeof(target) - 1);
+    ssize_t n = readlink(path, target, sizeof(target) - 1);
 
-    if(n < 0) return -1;
+    if(n < 0) return 1;
     target[n] = 0;
-    return symlink(target, dst);
+    return symlink(target, dst) ? 1 : 0;
   }
-  if(!S_ISDIR(st.st_mode)) return 0;
-  if(mkdir(dst, 0777) || !(dir = opendir(src))) return -1;
-  while(!ret && (e = readdir(dir))) {
-    char s[PATH_MAX];
-    char d[PATH_MAX];
-
-    if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-    if(snprintf(s, sizeof(s), "%s/%s", src, e->d_name) >= (int)sizeof(s) ||
-       snprintf(d, sizeof(d), "%s/%s", dst, e->d_name) >= (int)sizeof(d)) {
-      ret = -1;
-      break;
-    }
-    ret = copy_tree(t, s, d, buf);
-  }
-  closedir(dir);
-  return ret;
+  return 0;
 }
 
 static void
@@ -201,6 +200,7 @@ run(task_t *t) {
   char temp[PATH_MAX];
   const char *name;
   char *buf;
+  copy_t c;
 
   if(t->kind == TASK_DELETE) {
     tree_remove(t->src);
@@ -221,7 +221,8 @@ run(task_t *t) {
   if(!(buf = malloc(COPY_CHUNK))) return finish(t, FAILED, "out of memory");
   note_temp(temp);
   tree_remove(temp);
-  if(copy_tree(t, t->src, temp, buf)) {
+  c = (copy_t){t, strlen(t->src), temp, buf};
+  if(tree_walk(t->src, copy_entry, NULL, &c)) {
     const char *error = strerror(errno);
     int was_canceled = canceled(t);
 
@@ -314,13 +315,13 @@ suggest(const char *root, const char *name, int is_file, char *out, size_t size)
 }
 
 /* statvfs of a destination root, or of its nearest existing parent while the root does not exist yet
- * (a drive's homebrew or etaHEN/games folder before the first move into it). */
+ * (a drive's homebrew or etaHEN/games folder before the first move into it). That folder's path goes
+ * into `path` (PATH_MAX bytes). */
 static int
-root_vfs(const char *root, struct statvfs *vfs) {
-  char path[PATH_MAX];
+root_vfs(const char *root, struct statvfs *vfs, char *path) {
   char *slash;
 
-  snprintf(path, sizeof(path), "%s", root);
+  snprintf(path, PATH_MAX, "%s", root);
   while(statvfs(path, vfs)) {
     if(!(slash = strrchr(path, '/')) || slash == path) return -1;
     *slash = 0;
@@ -335,13 +336,14 @@ api_move(struct MHD_Connection *conn, const drives_t *drives) {
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
   char from_drive[16];
   char to_drive[16];
+  char existing[PATH_MAX];
   struct statvfs vfs;
 
   if(!src || !root) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path or dest");
   if(strlen(src) >= PATH_MAX || drives_locate(drives, src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src)) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   }
-  if(strlen(root) >= PATH_MAX || drives_locate(drives, root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs)) {
+  if(strlen(root) >= PATH_MAX || drives_locate(drives, root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs, existing)) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   }
   return tasks_queue(conn, TASK_MOVE, src, root, name, from_drive, to_drive);
@@ -358,8 +360,13 @@ enqueue(task_t *t) {
   *tail = t;
   if(!worker_running) {
     pthread_t thread;
+    pthread_attr_t attr;
 
-    worker_running = !pthread_create(&thread, NULL, worker, NULL);
+    /* Set in both builds, so the Linux tests run the worker with the console's small stack. */
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, WORKER_STACK);
+    worker_running = !pthread_create(&thread, &attr, worker, NULL);
+    pthread_attr_destroy(&attr);
     if(worker_running) pthread_detach(thread);
   }
   pthread_cond_signal(&wake);
@@ -378,9 +385,26 @@ busy(const char *path) {
   return 0;
 }
 
+/* FAT32 can't hold a file of 4 GB or more. The Linux build also treats paths under HAUL_FAT32 as FAT32,
+ * for the tests. */
+static int
+is_fat32(const char *path) {
+  struct statfs fs;
+#ifdef __PROSPERO__
+  return !statfs(path, &fs) && !strcmp(fs.f_fstypename, "msdosfs");
+#else
+  const char *fake = getenv("HAUL_FAT32");
+
+  if(fake && fake[0] && !strncmp(path, fake, strlen(fake))) return 1;
+  return !statfs(path, &fs) && fs.f_type == 0x4d44; /* MSDOS_SUPER_MAGIC */
+#endif
+}
+
 enum MHD_Result
 tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
             const char *from_drive, const char *to_drive) {
+  char existing[PATH_MAX];
+  tree_size_t size;
   struct statvfs vfs;
   struct stat st;
   strbuf_t body = {0};
@@ -388,7 +412,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
 
   if(!name) name = strrchr(src, '/') + 1;
   if(!tasks_valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
-  if(root_vfs(root, &vfs)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
+  if(root_vfs(root, &vfs, existing)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", src);
   snprintf(t->to_drive, sizeof(t->to_drive), "%s", to_drive);
@@ -404,9 +428,17 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     free(t);
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "can't go inside itself");
   }
-  if(t->copy && tree_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &t->total, &t->need)) {
-    free(t);
-    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not read the source");
+  if(t->copy) {
+    if(tree_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &size)) {
+      free(t);
+      return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not read the source");
+    }
+    if(size.largest > FAT32_FILE_MAX && is_fat32(existing)) {
+      free(t);
+      return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "a file is over 4 GB, which a FAT32 drive can't hold");
+    }
+    t->total = size.bytes;
+    t->need = size.need;
   }
 
   pthread_mutex_lock(&lock);
