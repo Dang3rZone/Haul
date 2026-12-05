@@ -11,6 +11,8 @@ const game: Game = { drive: "usb0", kind: "package", name: "Astro.pkg", titleId:
 test.each([
   ["a package", game, "PKG"],
   ["an exFAT image", { ...game, kind: "image" as const, path: "/mnt/usb0/Astro.exfat" }, "exFAT"],
+  ["a plain folder", { ...game, kind: "folder" as const, packing: "plain" as const }, "Plain"],
+  ["a zstd folder", { ...game, kind: "folder" as const, packing: "zstd" as const }, "ZSTD"],
   ["an FFPFSC image", { ...game, kind: "image" as const, path: "/mnt/usb0/Astro.FFPFSC" }, "FFPFSC"],
   ["a DLC package", { ...game, dlc: true }, "DLC"],
   ["an update package", { ...game, update: true }, "Update"],
