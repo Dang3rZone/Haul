@@ -14,20 +14,28 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dang3rZone/Haul" alt="License"></a>
 </p>
  
-<!-- Screenshots: add docs/screenshots/games.png, move.png and files.png, then show them here. -->
+> **Public beta.** Haul works on my console, but yours may have a setup I haven't seen. If something looks wrong, open **Report a bug** at the bottom of Haul's sidebar, copy the report and paste it into a [new issue](https://github.com/Dang3rZone/Haul/issues/new/choose).
+
+<p align="center">
+  <img src="docs/screenshots/games.jpg" alt="Games: every game on every drive" width="32%">
+  <img src="docs/screenshots/haul-to.jpg" alt="Haul to: pick a drive and the game moves there" width="32%">
+  <img src="docs/screenshots/files.jpg" alt="Files: browse, copy, move and download" width="32%">
+</p>
  
 ## What it does
  
-- **All your games in one place.** Pkg, Game folders, disk images (`.exfat`, `.ffpkg`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games show their real name and title ID.
+- **All your games in one place.** Game folders, packages (`.pkg`), disk images (`.exfat`, `.ffpkg`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games and packages show their real name, title ID, version and icon.
 - **Move games safely.** Pick a game, pick a drive, done. Haul checks there's room first, shows the progress and lets you cancel at any time.
-- **Browse the whole console.** The Files view opens any folder, shows the game name next to PPSA and CUSA folders, and works out folder sizes on your game drives.
-- **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC.
+- **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete or download to your PC with resume. Pin the folders you use most and paste into them with one press.
+- **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
 - **Find things fast.** Search by name or title ID, switch between grid and list, and Haul remembers where you were when you refresh.
+- **Know when to update.** Haul tells you when a new version is out.
  
 ## Your games stay safe
  
-- Haul copies first and deletes the original only once the copy is complete. If a move fails or you cancel it, your game stays exactly where it was.
-- It checks the free space before starting, counting the extra room thousands of small files really take on a drive.
+- Haul copies first and deletes the original only once the copy is complete and written to the drive. If a move fails or you cancel it, your game stays exactly where it was.
+- It checks the free space before starting, counting the extra room thousands of small files really take on a drive. Files of 4 GB or more can't go to a FAT32 drive, so Haul stops before the copy starts.
+- Before you move a game a loader registered, Haul warns you that its tile will stop working until the loader registers it again.
 - Installed games are never moved, because the console keeps track of where their files are.
 - Apart from its own Media tab tile, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives. System folders are never touched.
  
@@ -41,13 +49,15 @@
  
 The Haul tile shows up in the Media tab the first time Haul runs. Payloads don't survive a restart, so after rebooting send `haul.elf` again before opening the tile.
  
-Tested on an original PS5 on firmware 13.x. If it runs on your model and firmware, tell me in an [issue](https://github.com/Dang3rZone/Haul/issues).
+Haul has no login. While it runs, anyone on your network can open it, so only use it on a network you trust. To stop Haul, restart the console.
+
+Tested on an original PS5 on firmware 13.00, sent with Payload Manager, with games loaded by Kraken Mount. If it runs on your model, firmware or loader, tell me in an [issue](https://github.com/Dang3rZone/Haul/issues).
  
 ## Good to know
  
 - **Where does Haul look for games?** In `/data`, `/data/homebrew`, `/data/etaHEN/games`, and the root, `homebrew` and `etaHEN/games` folders of every other drive.
 - **Games added by a loader** (Kraken Mount, ShadowMount+, etaHEN): after you move one, its tile stops working until the loader registers it again from its new place.
-- **Installed games** show up under Installed but can't be moved.
+- **Installed games** show up under Installed but can't be moved. A game a loader mounted shows once, where its files are.
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
  
 ## On the way
