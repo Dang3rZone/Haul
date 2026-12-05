@@ -30,13 +30,15 @@ export function sfo(fields: Record<string, string>): Buffer {
 }
 
 /** Builds the start of a PS4 package: a big-endian header, a table of 32 byte entries, then the data.
- * An encrypted param.sfo entry comes first, so readers must skip it and use the plain one. */
-export function pkg(paramSfo: Buffer): Buffer {
+ * An encrypted param.sfo entry comes first, so readers must skip it and use the plain one. An icon goes
+ * in entry 0x1200. */
+export function pkg(paramSfo: Buffer, icon?: Buffer): Buffer {
   const tableOffset = 0x100;
   const entries = [
     { id: 0x0001, flags: 0, data: Buffer.from("head") },
     { id: 0x1000, flags: 0x80000000, data: Buffer.alloc(32, 0xee) },
     { id: 0x1000, flags: 0, data: paramSfo },
+    ...(icon ? [{ id: 0x1200, flags: 0, data: icon }] : []),
   ];
   let offset = tableOffset + entries.length * 32;
   const table = entries.map(({ id, flags, data }) => {

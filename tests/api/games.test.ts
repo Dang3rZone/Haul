@@ -54,7 +54,7 @@ beforeAll(async () => {
   file("user/app/PPSA24913/eboot.bin", Buffer.alloc(40));
   file("user/appmeta/PPSA24913/param.json", '{ "titleId": "PPSA24913", "contentVersion": "01.001.001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ACE COMBAT 8" } } }');
   file("user/appmeta/PPSA24913/icon0.png", PNG);
-  file("user/app/CUSA00694/app.pkg", pkg(sfo({ APP_VER: "01.00", TITLE: "Journey", TITLE_ID: "CUSA00694" })));
+  file("user/app/CUSA00694/app.pkg", pkg(sfo({ APP_VER: "01.00", TITLE: "Journey", TITLE_ID: "CUSA00694" }), PNG));
   file("user/app/HAUL00001/sce_sys/param.json", "{}");
   file("user/appmeta/HAUL00001/param.json", '{ "applicationCategoryType": 65536, "titleId": "HAUL00001", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Haul" } } }');
   mkdirSync(join(root, "user/app/CUSA00038"), { recursive: true });
@@ -91,7 +91,7 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
     { drive: "usb0", kind: "package", name: "Journey DLC.pkg", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100, version: null, dlc: true },
     { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
-    { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: false, size: null, version: "01.00" },
+    { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: true, size: null, version: "01.00" },
     { drive: "internal", kind: "installed", name: "ACE COMBAT 8", titleId: "PPSA24913", path: join(root, "user/app/PPSA24913"), icon: true, size: null, version: "01.001.001" },
   ]);
 });
@@ -160,8 +160,8 @@ test("icon serves the game's icon0.png", async () => {
   expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG);
 });
 
-test("icon serves a package's icon0.png entry", async () => {
-  const response = await query("/api/icon", join(root, "mnt/usb0/Astro.pkg"));
+test.each(["mnt/usb0/Astro.pkg", "user/app/CUSA00694"])("icon serves the icon0.png entry of %s's package", async (path) => {
+  const response = await query("/api/icon", join(root, path));
   expect(response.status).toBe(200);
   expect(Buffer.from(await response.arrayBuffer())).toEqual(PNG);
 });

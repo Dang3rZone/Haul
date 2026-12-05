@@ -161,6 +161,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
     char id[16], key[20], title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
     struct stat st;
+    int pkg_icon = 0;
 
     games_title_id(e->d_name, id);
     if(strcmp(id, e->d_name)) continue;
@@ -174,14 +175,16 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     if(is_empty_dir(path)) continue;
     meta[0] = 0;
     if(read_appmeta(metas, id, title_id, name, version, meta)) {
-      /* Installed PS4 games: the metadata is inside app.pkg. */
-      char pkg[PATH_MAX];
+      /* Installed PS4 games: the metadata and icon are inside app.pkg. */
+      char pkg[PATH_MAX], content_id[META_CONTENT_ID_MAX];
+      int dlc;
       if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) || meta_pkg(pkg, title_id, name, version) ||
          !name[0]) continue;
+      meta_package(pkg, content_id, &dlc, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
-                snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode),
+                pkg_icon || (snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode)),
                 NULL, version, 0);
   }
   closedir(dir);
@@ -273,7 +276,11 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
        (fd = open(path, O_RDONLY)) < 0) {
       if(snprintf(path, sizeof(path), "%s/user/appmeta/%s/icon0.png", drives_root_prefix(), id) >= (int)sizeof(path) ||
          (fd = open(path, O_RDONLY)) < 0) {
-        return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+        /* Installed PS4 games keep theirs inside app.pkg. */
+        if(snprintf(path, sizeof(path), "%s/app.pkg", arg) >= (int)sizeof(path) || !(data = (char *)meta_package_icon(path, &len))) {
+          return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+        }
+        goto send;
       }
     }
   }
