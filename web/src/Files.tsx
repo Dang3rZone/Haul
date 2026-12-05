@@ -98,7 +98,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
       if (!listing) break;
       fresh.push(listing);
     }
-    if (fresh.length) setColumns(fresh);
+    if (!fresh.length) return;
+    setColumns(fresh);
+    // A finished move or delete can take the selected item away: then nothing is selected.
+    setSelected((s) => (s && fresh.some((c) => c.entries.some((e) => join(c.path, e.name) === s.path)) ? s : null));
   }
 
   // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.

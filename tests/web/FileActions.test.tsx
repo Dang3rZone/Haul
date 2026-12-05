@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
+import { Files } from "../../web/src/Files";
 import type { FileEntry, Listing } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
 
@@ -243,4 +244,20 @@ test("download sends the selected file or folder to the browser as a plain GET, 
   expect(new FormData(download.form!).get("path")).toBe("/data/Game");
   fireEvent.click(within(await column("/")).getByRole("button", { name: "system" }));
   expect(download.disabled).toBe(true);
+});
+
+test("when a reload no longer lists the selected item, nothing is selected", async () => {
+  const { rerender } = render(<Files />);
+  fireEvent.click(await screen.findByRole("button", { name: "data" }));
+  fireEvent.click(within(await column("/data")).getByRole("button", { name: /notes\.txt/ }));
+  expect(action("Copy").disabled).toBe(false);
+  const before = listings["/data"];
+  listings["/data"] = { ...before, entries: before.entries.filter((e) => e.name !== "notes.txt") };
+  try {
+    rerender(<Files refresh={1} />);
+    await vi.waitFor(() => expect(screen.getByText("Select a file or folder")).toBeTruthy());
+    for (const name of ["Copy", "Cut", "Delete"]) expect(action(name).disabled, name).toBe(true);
+  } finally {
+    listings["/data"] = before;
+  }
 });
