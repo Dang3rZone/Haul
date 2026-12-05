@@ -3,6 +3,7 @@ import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
 import { ApiError, deleteItem, fetchFiles, fetchFolderSize, fetchPins, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
+import { LoaderWarning } from "./LoaderWarning";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
 
@@ -186,6 +187,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued }: Props) {
         onPin={() => last && pin(last.path, !pinned)}
         onDelete={() => selected && setDialog({ kind: "delete", target: selected })}
       />
+      {clipboard?.cut && <LoaderWarning path={clipboard.path} />}
       {clipboard && pins.length > 0 && <PinnedFolders pins={pins} onPaste={paste} onUnpin={(path) => pin(path, false)} />}
       {error && <p role="alert">{error}</p>}
 

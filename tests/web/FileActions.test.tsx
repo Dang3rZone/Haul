@@ -17,11 +17,13 @@ let posts: string[];
 let postHeaders: unknown[];
 let tasks: unknown[];
 let requested: string[];
+let registered: string[];
 
 beforeEach(() => {
   posts = [];
   postHeaders = [];
   requested = [];
+  registered = [];
   tasks = [];
   stubFetch((url, init) => {
     const params = new URL(url, "http://x").searchParams;
@@ -35,6 +37,7 @@ beforeEach(() => {
     if (url === "/api/drives") return reply({ drives: [] });
     if (url === "/api/games") return reply({ games: [] });
     if (url === "/api/tasks") return reply({ tasks });
+    if (url.startsWith("/api/loader")) return reply({ registered: registered.includes(path) });
     if (url.startsWith("/api/files/size")) return reply({ size: 3 * GB });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
@@ -109,6 +112,32 @@ test("delete asks first, names what goes, and only deletes after the second clic
   fireEvent.click(within(screen.getByRole("dialog", { name: "Delete Game" })).getByRole("button", { name: "Delete" }));
   await vi.waitFor(() => expect(posts).toEqual(["/api/files/delete?path=%2Fdata%2FGame"]));
   await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+const LOADER = "A loader registered this game. Its tile may stop working until the loader registers it again.";
+
+test("deleting or cutting something a loader registered warns about its tile, a copy doesn't", async () => {
+  registered = ["/data/Game"];
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Delete"));
+  expect(await within(screen.getByRole("dialog", { name: "Delete Game" })).findByText(LOADER)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+  fireEvent.click(action("Copy"));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByText(LOADER)).toBeNull();
+  fireEvent.click(action("Cut"));
+  expect(await screen.findByText(LOADER)).toBeTruthy();
+});
+
+test("nothing registered, no warning", async () => {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Delete"));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(screen.queryByText(LOADER)).toBeNull();
 });
 
 test("copy then paste, with a new name when one is taken", async () => {

@@ -3,6 +3,7 @@ import { ArrowRight, X, Zap } from "lucide-react";
 import { ApiError, baseName, moveItem, parentOf, rootName, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
+import { LoaderWarning } from "./LoaderWarning";
 
 type Props = {
   game: Game;
@@ -89,6 +90,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
             <p className="eyebrow">Haul to</p>
             <h2>{game.name}</h2>
             {current && <p className="now">Now in {placeLabel(current, here)}</p>}
+            <LoaderWarning path={game.path} />
           </div>
           <button className="icon" onClick={onClose} aria-label="Close">
             <X aria-hidden="true" />
