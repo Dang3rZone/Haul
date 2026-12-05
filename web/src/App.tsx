@@ -8,6 +8,7 @@ import { Files } from "./Files";
 import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
 import { MoveDialog } from "./MoveDialog";
+import { Report } from "./Report";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
@@ -69,6 +70,7 @@ export function App() {
   const [filesPath, setFilesPath] = useState<string | null>(start.path);
   const [error, setError] = useState<string | null>(null);
   const [moving, setMoving] = useState<Game | null>(null);
+  const [reporting, setReporting] = useState(false);
   const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
   const sizes = useSizes(games);
@@ -193,6 +195,9 @@ export function App() {
             )}
           </>
         )}
+        <button className="report-bug" onClick={() => setReporting(true)}>
+          Report a bug
+        </button>
         <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
           by Dang3rZone
         </a>
@@ -259,6 +264,7 @@ export function App() {
           }}
         />
       )}
+      {reporting && <Report onClose={() => setReporting(false)} />}
     </div>
   );
 }

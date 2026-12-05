@@ -1,0 +1,26 @@
+# Bug reports labelled "needs info" get a reminder after a week without activity and close a week later.
+name: Close issues without the needed info
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  issues: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v10
+        with:
+          only-issue-labels: needs info
+          days-before-issue-stale: 7
+          days-before-issue-close: 7
+          stale-issue-label: stale
+          stale-issue-message: This issue still needs the information asked for above. Without it, it closes in a week.
+          close-issue-message: Closed because the information asked for never came. Comment with it and it can be reopened.
+          days-before-pr-stale: -1
+          days-before-pr-close: -1

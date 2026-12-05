@@ -5,6 +5,7 @@
 
 #include "http.h"
 #include "launcher.h"
+#include "log.h"
 #include "notify.h"
 #include "tasks.h"
 
@@ -63,10 +64,12 @@ main(void) {
   tasks_clean_leftovers();
   if(http_start(port, &bound)) {
     perror("http_start");
+    log_line("Haul %s could not start on port %u", HAUL_VERSION, port);
     notify_user("Haul could not start on port %u", port);
     return 1;
   }
   launcher_install();
+  log_line("Haul %s started on port %u", HAUL_VERSION, bound);
   printf("Haul %s listening on port %u\n", HAUL_VERSION, bound);
   fflush(stdout);
   notify_user("Haul %s by Dang3rZone\nPort: %u", HAUL_VERSION, bound);

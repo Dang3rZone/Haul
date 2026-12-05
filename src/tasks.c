@@ -20,6 +20,7 @@
 #include "drives.h"
 #include "games.h"
 #include "http.h"
+#include "log.h"
 #include "tree.h"
 
 #define COPY_CHUNK (1024 * 1024)
@@ -147,10 +148,14 @@ copy_entry(const char *path, const struct stat *st, void *ctx) {
 
 static void
 finish(task_t *t, state_t state, const char *error) {
+  static const char *states[] = {"queued", "running", "done", "failed", "canceled"};
+
   pthread_mutex_lock(&lock);
   t->state = state;
   if(error) snprintf(t->error, sizeof(t->error), "%s", error);
   pthread_mutex_unlock(&lock);
+  log_line("%s %s%s%s: %s%s%s", kind_names[t->kind], t->src, t->dest[0] ? " -> " : "", t->dest, states[state],
+           error ? ", " : "", error ? error : "");
 }
 
 static unsigned long long

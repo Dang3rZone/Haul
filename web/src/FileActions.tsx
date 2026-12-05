@@ -108,7 +108,7 @@ export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste
 }
 
 /** A small centred dialog that closes on Esc or a click outside. */
-function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   useClose(onClose);
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">

@@ -97,6 +97,12 @@ export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/
 /** True when the console's game loader registered a game at `path` or inside it. */
 export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
 export const fetchFolderSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/files/size", path)).then((r) => r.size);
+/** The diagnostics report: plain text to paste into a bug report. */
+export async function fetchDiagnostics() {
+  const response = await fetch("/api/diagnostics");
+  if (!response.ok) throw new Error(`/api/diagnostics: ${response.status}`);
+  return response.text();
+}
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
 
