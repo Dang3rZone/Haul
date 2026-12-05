@@ -285,7 +285,6 @@ svg {
 }
 
 .kinds button {
-  min-height: 44px;
   margin: 0 6px 6px 0;
 }
 
@@ -294,7 +293,7 @@ svg {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   background: transparent;
   border-color: transparent;
@@ -471,7 +470,6 @@ svg {
   border-radius: 20px;
   font: 700 11px/1.7 var(--body);
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--text);
   background: rgba(10, 17, 32, 0.72);
   -webkit-backdrop-filter: blur(6px);

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -27,4 +28,12 @@ test("flex layouts don't rely on gap", () => {
       if (/display:\s*(inline-)?flex/.test(block)) expect(block, `${file}: ${block.trim()}`).not.toMatch(/(^|[;{\s])gap\s*:/m);
     }
   }
+});
+
+// jsdom applies the stylesheet's cascade (not layout), so it catches a later rule overriding an earlier one.
+test("sidebar folders and kind chips are 44 px targets, and badges keep their case (exFAT)", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  document.body.innerHTML = `<div class="folders"><button></button></div><div class="kinds"><button></button></div><span class="kind"></span>`;
+  document.querySelectorAll("button").forEach((button) => expect(getComputedStyle(button).minHeight).toBe("44px"));
+  expect(getComputedStyle(document.querySelector(".kind")!).textTransform).not.toBe("uppercase");
 });
