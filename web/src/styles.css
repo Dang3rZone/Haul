@@ -131,6 +131,12 @@ svg {
   border-right: 1px solid var(--line);
 }
 
+/* The PS5 browser shrinks flex items below their content, which drew the drive folders under Report a bug.
+ * Kept at full height, a long sidebar scrolls instead. */
+.sidebar > * {
+  flex-shrink: 0;
+}
+
 .main {
   min-width: 0;
   padding: 26px 32px 120px;

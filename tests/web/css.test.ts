@@ -37,3 +37,10 @@ test("sidebar folders and kind chips are 44 px targets, and badges keep their ca
   document.querySelectorAll("button").forEach((button) => expect(getComputedStyle(button).minHeight).toBe("44px"));
   expect(getComputedStyle(document.querySelector(".kind")!).textTransform).not.toBe("uppercase");
 });
+
+// The PS5 browser shrinks flex items below their content: the drive folders ended up under Report a bug.
+test("sidebar sections keep their height, so a long sidebar scrolls", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  document.body.innerHTML = `<aside class="sidebar"><div class="folders"></div></aside>`;
+  expect(getComputedStyle(document.querySelector(".folders")!).flexShrink).toBe("0");
+});
