@@ -38,6 +38,7 @@ beforeAll(async () => {
   file("mnt/ext1/[Game]-[PPSA05555].exfat", Buffer.alloc(2048));
   file("mnt/ext1/.hidden.exfat", "x");
   file("mnt/ext1/notes.txt", "x");
+  file("mnt/usb0/homebrew/PPSA06666.ffpfs", Buffer.alloc(20));
   file("mnt/usb0/homebrew/PPSA07777.FFPKG", Buffer.alloc(10));
   // Packages: the title ID comes from the header's content ID, else the file name.
   // PS5 packages keep param.json and icon0.png as plain entries, readers skip encrypted copies.
@@ -95,6 +96,7 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
     { drive: "usb0", kind: "package", name: "ASTRO BOT", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: true, size: 0x1100 + 3 * 32 + 16 + 135 + PNG.length, version: "01.600.000" },
     { drive: "usb0", kind: "package", name: "Journey Soundtrack", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100 + 32 + 132, version: "01.02", dlc: true },
     { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
+    { drive: "usb0", kind: "image", name: "PPSA06666.ffpfs", titleId: "PPSA06666", path: join(root, "mnt/usb0/homebrew/PPSA06666.ffpfs"), icon: false, size: 20, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
     { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: true, size: null, version: "01.00" },
     { drive: "internal", kind: "installed", name: "ACE COMBAT 8", titleId: "PPSA24913", path: join(root, "user/app/PPSA24913"), icon: true, size: null, version: "01.001.001" },

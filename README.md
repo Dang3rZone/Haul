@@ -24,7 +24,7 @@
  
 ## What it does
  
-- **All your games in one place.** Game folders, packages (`.pkg`), disk images (`.exfat`, `.ffpkg`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games and packages show their real name, title ID, version and icon.
+- **All your games in one place.** Game folders, packages (`.pkg`), disk images (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games and packages show their real name, title ID, version and icon.
 - **Move games safely.** Pick a game, pick a drive, done. Haul checks there's room first, shows the progress and lets you cancel at any time.
 - **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete or download to your PC with resume. Pin the folders you use most and paste into them with one press.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
