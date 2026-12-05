@@ -8,8 +8,8 @@ import { reply, stubFetch } from "./stub";
 const GB = 1024 ** 3;
 
 const drives: Drive[] = [
-  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB },
-  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew"], total: 1000 * GB, free: 1000 * GB },
+  { id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew", "/data/etaHEN/games"], total: 800 * GB, free: 200 * GB },
+  { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0", "/mnt/usb0/homebrew", "/mnt/usb0/etaHEN/games"], total: 1000 * GB, free: 1000 * GB },
 ];
 
 const games: Game[] = [
@@ -87,7 +87,7 @@ test("the drive's folders narrow the list, with a count each", async () => {
   render(<App />);
   await screen.findByText("Saros");
   const folders = screen.getByLabelText("Folders");
-  expect(within(folders).getAllByRole("button").map((b) => b.textContent)).toEqual(["Everything2", "data2", "homebrew0"]);
+  expect(within(folders).getAllByRole("button").map((b) => b.textContent)).toEqual(["Everything2", "data2", "homebrew0", "etaHEN/games0"]);
   fireEvent.click(within(folders).getByRole("button", { name: /homebrew/ }));
   expect(screen.getByText("No games here yet.")).toBeTruthy();
   fireEvent.click(within(folders).getByRole("button", { name: /data/ }));

@@ -73,6 +73,14 @@ test("moves an image file to another drive's root", async () => {
   expect(existsSync(at("mnt/ext1/Game.exfat"))).toBe(false);
 });
 
+test("moves into etaHEN/games, creating both folders, and lists the game there", async () => {
+  game("data/Saros");
+  expect(await moveAndWait("data/Saros", "mnt/ext1/etaHEN/games")).toMatchObject({ state: "done" });
+  expect(readFileSync(at("mnt/ext1/etaHEN/games/Saros/eboot.bin"))).toEqual(Buffer.alloc(3000, 7));
+  const { games } = await (await fetch(server.base + "/api/games")).json();
+  expect(games.map((g: { path: string }) => g.path)).toContain(at("mnt/ext1/etaHEN/games/Saros"));
+});
+
 test("moves a package file", async () => {
   file("data/Game.pkg", "pkg");
   expect(await moveAndWait("data/Game.pkg", "mnt/usb0")).toMatchObject({ state: "done" });

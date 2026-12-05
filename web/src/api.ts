@@ -105,6 +105,10 @@ export function moveItem(path: string, dest: string, name?: string) {
 
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+/** A scan root as the UI names it: "root" for a drive's top folder, else its path below the drive's first
+ * root ("data", "homebrew", "etaHEN/games"). */
+export const rootName = (drive: Drive, root: string) =>
+  root === drive.path ? "root" : root === drive.roots[0] ? baseName(root) : root.slice(drive.roots[0].length + 1);
 
 const post = (action: string, params: Record<string, string>) =>
   getJson<{ path?: string; id?: number }>(`/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST" });

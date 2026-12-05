@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchSize, parentOf, type Drive, type Game } from "./api";
+import { fetchDrives, fetchGames, fetchSize, parentOf, rootName, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -11,7 +11,6 @@ import { MoveDialog } from "./MoveDialog";
 import { Tasks, useTasks } from "./Tasks";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
-const folderName = (drive: Drive, root: string) => (root === drive.path ? "root" : root.slice(root.lastIndexOf("/") + 1));
 /** The sidebar's folder filter: one of the drive's roots, "installed", or null for everything. */
 const INSTALLED = "installed";
 const inFolder = (game: Game, folder: string) => (folder === INSTALLED ? game.kind === "installed" : game.kind !== "installed" && parentOf(game.path) === folder);
@@ -186,7 +185,7 @@ export function App() {
               <div className="folders" aria-label="Folders">
                 {[null, ...drive.roots, ...(onDrive.some((g) => g.kind === "installed") ? [INSTALLED] : [])].map((root) => (
                   <button key={root ?? "all"} aria-pressed={folder === root} onClick={() => setFolder(root)}>
-                    {root === INSTALLED ? "Installed" : root ? folderName(drive, root) : "Everything"}
+                    {root === INSTALLED ? "Installed" : root ? rootName(drive, root) : "Everything"}
                     <span className="count">{root ? onDrive.filter((g) => inFolder(g, root)).length : onDrive.length}</span>
                   </button>
                 ))}
@@ -234,7 +233,7 @@ export function App() {
                   key={game.path}
                   game={game}
                   size={game.size ?? sizes[game.path]}
-                  place={drive ? `${drive.label} › ${game.kind === "installed" ? "installed" : folderName(drive, parentOf(game.path))}` : ""}
+                  place={drive ? `${drive.label} › ${game.kind === "installed" ? "installed" : rootName(drive, parentOf(game.path))}` : ""}
                   index={i}
                   onMove={() => setMoving(game)}
                 />

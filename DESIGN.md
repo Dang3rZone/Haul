@@ -19,7 +19,7 @@ One payload process.
 | usb0 to usb7 | USB 1 to USB 8 | /mnt/usb0 to /mnt/usb7 |
 
 On the console a drive other than Internal counts only when `statfs(path).f_mntonname` equals the path, so an empty mount point is skipped.
-- Scan roots: Internal uses `/data` and `/data/homebrew`. Every other drive uses its root and `homebrew/`. Only direct children of a scan root are games.
+- Scan roots: Internal uses `/data`, `/data/homebrew` and `/data/etaHEN/games`. Every other drive uses its root, `homebrew/` and `etaHEN/games/`, where loaders look by default. Only direct children of a scan root are games. The UI names a root by its path below the first one (root, homebrew, etaHEN/games).
 - Installed titles: `/user/app/<title ID>` on Internal, `<drive>/user/app/<title ID>` elsewhere. Their metadata and icon come from `<drive>/user/appmeta/<title ID>/`, then `/user/appmeta/<title ID>/`.
 
 ## What counts as a game
@@ -59,6 +59,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 
 ## Moves and copies
 - Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
+- A destination root that doesn't exist yet is created, with its missing parents (`etaHEN/`). Until then the space check reads the nearest folder that exists.
 - Same drive move: `rename()`.
 - Different drive, or a copy: copy into a hidden `.haul-<name>` next to the destination, rename it into place once complete, then (for a move) delete the source. A failure or cancel removes the partial copy and leaves the source untouched. Links are recreated, never followed.
 - Before the source is deleted, every copied file is flushed with `fsync`, and so is the destination folder after the rename. `sync()` isn't used: it may return before the data is written. A failed flush fails the task and keeps the source.

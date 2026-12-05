@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
-import { ApiError, baseName, moveItem, parentOf, type Drive, type Game } from "./api";
+import { ApiError, baseName, moveItem, parentOf, rootName, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 
@@ -13,7 +13,7 @@ type Props = {
 };
 
 /** "Internal › homebrew", or "USB 1 › root" for a drive's top folder. */
-export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${root === drive.path ? "root" : baseName(root)}`;
+export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${rootName(drive, root)}`;
 
 const percent = (used: number, total: number) => (total ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
 
@@ -34,7 +34,7 @@ function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: 
   return (
     <li>
       <button className="destination" disabled={tooBig} onClick={onPick} aria-label={`${placeLabel(drive, root)} ${detail}`}>
-        <span className="folder">{root === drive.path ? "root" : baseName(root)}</span>
+        <span className="folder">{rootName(drive, root)}</span>
         <span className={tooBig ? "detail warn" : "detail"}>
           {sameDrive && <Zap aria-hidden="true" />}
           {detail}
