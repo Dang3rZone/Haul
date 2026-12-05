@@ -42,7 +42,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 ## Rules
 - DESIGN.md is the contract. Change it in the same PR as the code.
 - Never write outside game drives: /data, and the M.2, extended storage and USB drives except their user/ folder. Haul's own files go in /data/haul/. Installed games are never moved or deleted.
-- Moves copy into a hidden .haul-<name>, rename it into place once complete, and only then delete the source.
+- Moves copy into a hidden .haul-<task id>, rename it into place once complete, and only then delete the source.
 - Credits: code taken from another project keeps its credit at the top of the file and in the README. Don't name other projects anywhere else: code, comments, docs, issues, PRs or commits.
 - Smallest correct diff, matching the surrounding code. No new dependencies without asking first, and an added one gets its license credited. Comment deliberate shortcuts and their limits. Error messages name the path.
 - C: return type on its own line, two space indent, `if(` without a space, bounds checks on every offset read from a file.

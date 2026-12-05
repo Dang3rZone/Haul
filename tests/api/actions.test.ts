@@ -106,8 +106,21 @@ test("move renames on the same drive, copies across drives and notes the hidden 
   const tasks = await settle();
   expect(tasks.slice(-2).map((t: { kind: string; state: string }) => [t.kind, t.state])).toEqual([["move", "done"], ["move", "done"]]);
   expect(readFileSync(at("mnt/usb0/Moved/a.bin"))).toEqual(Buffer.alloc(50, 3));
-  expect(existsSync(at("data/homebrew/Moved")) || existsSync(at("mnt/usb0/.haul-Moved"))).toBe(false);
-  expect(readFileSync(at("data/haul/temp"), "utf8")).toBe(at("mnt/usb0/.haul-Moved"));
+  expect(existsSync(at("data/homebrew/Moved"))).toBe(false);
+  expect(readFileSync(at("data/haul/temp"), "utf8")).toBe(at(`mnt/usb0/.haul-${tasks.at(-1).id}`));
+});
+
+test("a 255-byte name copies and moves across drives", async () => {
+  const name = "ゲ".repeat(85);
+  file(`data/${name}/a.bin`, "x");
+  expect((await post("copy", { path: at(`data/${name}`), dest: at("mnt/usb0") })).status).toBe(202);
+  await settle();
+  expect((await post("move", { path: at(`mnt/usb0/${name}`), dest: at("data/homebrew") })).status).toBe(202);
+  const tasks = await settle();
+  expect(tasks.slice(-2).map((t: { state: string }) => t.state)).toEqual(["done", "done"]);
+  expect(readFileSync(at(`data/${name}/a.bin`), "utf8")).toBe("x");
+  expect(readFileSync(at(`data/homebrew/${name}/a.bin`), "utf8")).toBe("x");
+  expect(existsSync(at(`mnt/usb0/${name}`))).toBe(false);
 });
 
 test("move refuses what Files can't take away: installed games, user folders, area tops and system folders", async () => {

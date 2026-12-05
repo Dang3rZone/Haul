@@ -220,7 +220,8 @@ run(task_t *t) {
     t->copy = 1;
   }
   if(free_space(parent) < t->need) return finish(t, FAILED, "not enough space");
-  if(snprintf(temp, sizeof(temp), "%s/" TEMP_PREFIX "%s", parent, name) >= (int)sizeof(temp)) {
+  /* Named after the task, not the item, so a 255-byte name still fits. */
+  if(snprintf(temp, sizeof(temp), "%s/" TEMP_PREFIX "%u", parent, t->id) >= (int)sizeof(temp)) {
     return finish(t, FAILED, "path too long");
   }
   if(!(buf = malloc(COPY_CHUNK))) return finish(t, FAILED, "out of memory");
