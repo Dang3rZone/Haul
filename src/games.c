@@ -27,10 +27,11 @@ has_ext(const char *name, const char *ext) {
   return n > e && !strcasecmp(name + n - e, ext);
 }
 
-/* "payload" or "image" for a file Haul lists, else NULL. */
+/* "payload", "package" or "image" for a file Haul lists, else NULL. */
 static const char *
 file_kind(const char *name) {
   if(has_ext(name, ".elf")) return "payload";
+  if(has_ext(name, ".pkg")) return "package";
   for(size_t i = 0; i < sizeof(image_exts) / sizeof(image_exts[0]); i++) {
     if(has_ext(name, image_exts[i])) return "image";
   }
@@ -55,7 +56,7 @@ games_title_id(const char *name, char *out) {
 
 static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
-            const char *title_id, const char *path, int icon, const struct stat *st, const char *version) {
+            const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc) {
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
   strbuf_append(body, ",\"titleId\":");
@@ -69,6 +70,7 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   strbuf_append(body, ",\"version\":");
   if(version && version[0]) strbuf_append_json_string(body, version);
   else strbuf_append(body, "null");
+  if(dlc) strbuf_append(body, ",\"dlc\":true");
   strbuf_append(body, "}");
   *sep = ",";
 }
@@ -95,14 +97,20 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(meta_folder(path, title_id, name)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
-                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, NULL);
+                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, NULL, 0);
       if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = file_kind(e->d_name);
+      int package = kind && !strcmp(kind, "package"), dlc = 0;
+      char content_id[META_CONTENT_ID_MAX];
+
       if(!kind) continue;
-      games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, NULL);
-      if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
+      title_id[0] = 0;
+      if(package && !meta_package(path, content_id, &dlc)) games_title_id(content_id, title_id);
+      if(!title_id[0]) games_title_id(e->d_name, title_id);
+      append_item(body, sep, drive, kind, e->d_name, title_id, path, 0, &st, NULL, dlc);
+      /* A package's installed copy is its own install, so it stays listed. */
+      if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
   }
   closedir(dir);
@@ -159,7 +167,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
                 snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode),
-                NULL, version);
+                NULL, version, 0);
   }
   closedir(dir);
 }

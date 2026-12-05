@@ -25,8 +25,9 @@ On the console a drive other than Internal counts only when `statfs(path).f_mnto
 ## What counts as a game
 - Folder: has `sce_sys/param.json` (PS5) or `sce_sys/param.sfo` (PS4). Name, title ID and version come from there.
 - Image: `.exfat`, `.ffpkg`, `.ffpfsc`. Named from the file name, title ID taken from it when there is one.
+- Package: `.pkg`. Named from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC.
 - Payload: `.elf`.
-- Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). Installed games are never moved or deleted.
+- Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). A package doesn't hide its title ID, since its installed copy is a separate install. Installed games are never moved or deleted.
 
 ## API
 Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Paths are absolute console paths, passed as `path` and `dest` query parameters. Every POST must carry an `X-Haul` header, and any request whose Host is not an IP address or localhost gets 403. Together they keep other sites open in the same browser from reading or changing anything.
@@ -35,7 +36,7 @@ Every reply is JSON. Errors are `{"error": "..."}` with a 4xx or 5xx status. Pat
 | --- | --- |
 | GET /api/version | `{name, version}` |
 | GET /api/drives | `{drives: [{id, label, path, roots, total, free}]}` |
-| GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, payload or installed. size is null for folders and installed games (ask /api/size). |
+| GET /api/games | `{games: [{drive, kind, name, titleId, path, icon, size, version}]}`. kind is folder, image, package, payload or installed. Packages that are DLC also have `dlc: true`. size is null for folders and installed games (ask /api/size). |
 | GET /api/size?path= | `{size}`: bytes of every regular file below, links not followed. Only for direct children of a scan root or of user/app. |
 | GET /api/icon?path= | the game's icon0.png, from its folder or from appmeta. Same paths as /api/size. |
 | GET /api/files?path= | `{root, path, writable, entries: [{name, folder, link, size, mtime, title, writable, downloadable}]}`. Folders first. Links are listed, not followed. title is the game name for folders named like a title ID. No path means `/`. |
@@ -82,7 +83,8 @@ Files can change things only on game drives: `/data`, and the M.2, extended stor
 
 ## Known limits
 Deliberate gaps, so nobody fixes them by accident.
-- Images are named from the file name. `.pkg` files aren't listed in Games yet.
+- Images and packages are named from the file name.
+- A package a loader mounted also shows its registration under Installed.
 - Only direct children of the scan roots are found, not games in subfolders.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.

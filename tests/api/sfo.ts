@@ -54,3 +54,17 @@ export function pkg(paramSfo: Buffer): Buffer {
   header.writeUInt32BE(tableOffset, 0x18);
   return Buffer.concat([header, ...table, ...entries.map((e) => e.data)]);
 }
+
+/** Builds the start of a game package: the \x7fCNT header with its content ID and type, behind a PS5
+ * \x7fFIH header when `ps5` is set. */
+export function fpkg(contentId: string, type: number, ps5 = false): Buffer {
+  const cnt = Buffer.alloc(0x100);
+  cnt.writeUInt32BE(0x7f434e54, 0x00);
+  cnt.write(contentId, 0x40, "latin1");
+  cnt.writeUInt32BE(type, 0x74);
+  if (!ps5) return cnt;
+  const fih = Buffer.alloc(0x1000);
+  fih.writeUInt32BE(0x7f464948, 0x00);
+  fih.writeBigUInt64LE(BigInt(fih.length), 0x58);
+  return Buffer.concat([fih, cnt]);
+}

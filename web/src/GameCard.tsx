@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { iconUrl, type Game } from "./api";
 import { formatBytes } from "./format";
 
-const KIND = { folder: "Folder", image: "Image", payload: "Payload", installed: "Installed" } as const;
+const KIND = { folder: "Folder", image: "Image", package: "Package", payload: "Payload", installed: "Installed" } as const;
 
 /** A stable hue per game, so games without an icon still look different from each other. */
 function hue(text: string) {
@@ -36,7 +36,7 @@ export function GameCard({ game, size, place, index, onMove }: Props) {
             {initials(game.name) || "?"}
           </span>
         )}
-        <span className={`kind kind-${game.kind}`}>{KIND[game.kind]}</span>
+        <span className={`kind kind-${game.kind}`}>{game.dlc ? "DLC" : KIND[game.kind]}</span>
       </div>
       <div className="info">
         <span className="name">{game.name}</span>
