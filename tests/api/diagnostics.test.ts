@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +40,24 @@ test("every finished task is logged", async () => {
   for (let i = 0; i < 100 && existsSync(at("data/Game.exfat")); i++) await new Promise((r) => setTimeout(r, 25));
   await new Promise((r) => setTimeout(r, 50));
   expect(readFileSync(at("data/haul/log"), "utf8")).toContain(`move ${at("data/Game.exfat")} -> ${at("mnt/usb0/Game.exfat")}: done\n`);
+});
+
+test("refused actions are logged with their reason, GETs are not", async () => {
+  const post = (route: string, args: Record<string, string>) =>
+    fetch(`${server.base}${route}?${new URLSearchParams(args)}`, { method: "POST", headers: { "X-Haul": "1" } });
+  const usb = (await (await fetch(server.base + "/api/drives")).json()).drives.find((d: { id: string }) => d.id === "usb0");
+  writeFileSync(at("data/Huge.exfat"), "");
+  truncateSync(at("data/Huge.exfat"), usb.free + 1024 ** 3);
+  expect((await post("/api/move", { path: at("data/Huge.exfat"), dest: at("mnt/usb0") })).status).toBe(507);
+  rmSync(at("data/Huge.exfat"));
+  mkdirSync(at("data/A"));
+  mkdirSync(at("data/B"));
+  expect((await post("/api/files/rename", { path: at("data/A"), name: "B" })).status).toBe(409);
+  const log = readFileSync(at("data/haul/log"), "utf8");
+  expect(log).toMatch(new RegExp(`refused ${at("data/Huge.exfat")} -> ${at("mnt/usb0")}: not enough space, need \\d+ bytes, \\d+ free\\n`));
+  expect(log).toContain(`refused ${at("data/A")}: exists\n`);
+  expect((await fetch(`${server.base}/api/files?${new URLSearchParams({ path: at("data/missing") })}`)).status).toBe(404);
+  expect(readFileSync(at("data/haul/log"), "utf8")).toBe(log);
 });
 
 test("the report has the version, firmware, loader, drives and the log's last 50 lines", async () => {

@@ -83,8 +83,14 @@ http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body)
 
 enum MHD_Result
 http_send_error(struct MHD_Connection *conn, unsigned int status, const char *message) {
+  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  const char *dest = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "dest");
   strbuf_t body = {0};
 
+  /* Only Haul's own POSTs send X-Haul, so this logs refused and failed actions but no GET. */
+  if(MHD_lookup_connection_value(conn, MHD_HEADER_KIND, "X-Haul")) {
+    log_line("%s %s%s%s: %s", status >= 500 ? "failed" : "refused", path ? path : "", dest ? " -> " : "", dest ? dest : "", message);
+  }
   strbuf_append(&body, "{\"error\":");
   strbuf_append_json_string(&body, message);
   strbuf_append(&body, "}");
