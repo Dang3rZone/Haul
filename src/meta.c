@@ -200,13 +200,13 @@ done:
 
 /* PS5 games describe themselves in sce_sys/param.json, PS4 games in sce_sys/param.sfo. */
 int
-meta_folder(const char *dir, char *title_id, char *name) {
+meta_folder(const char *dir, char *title_id, char *name, char *version) {
   char path[PATH_MAX];
 
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.json", dir) >= (int)sizeof(path)) return -1;
-  if(!meta_param_json(path, title_id, name, NULL)) return 0;
+  if(!meta_param_json(path, title_id, name, version)) return 0;
   if(snprintf(path, sizeof(path), "%s/sce_sys/param.sfo", dir) >= (int)sizeof(path)) return -1;
-  return meta_param_sfo(path, title_id, name, NULL);
+  return meta_param_sfo(path, title_id, name, version);
 }
 
 /* Web shortcuts such as Haul's own Media tab tile are installed apps too, but not games. */

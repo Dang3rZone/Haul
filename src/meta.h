@@ -13,7 +13,7 @@ int meta_pkg(const char *path, char *title_id, char *name, char *version);
 /* A game package's content ID (META_CONTENT_ID_MAX bytes) and whether it is a DLC. */
 int meta_package(const char *path, char *content_id, int *dlc);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
-int meta_folder(const char *dir, char *title_id, char *name);
+int meta_folder(const char *dir, char *title_id, char *name, char *version);
 /* True for a param.json of a media app or web shortcut (applicationCategoryType 65536), not a game. */
 int meta_is_media_app(const char *param_json);
 /* Reads the game name from the param.json, param.sfo or PS4 app.pkg at `param` into `name`. Returns 0 when found. */
