@@ -33,14 +33,12 @@ read_file(const char *path, size_t max) {
   return buf;
 }
 
-/* Reads titleId and the default language's titleName from sce_sys/param.json. */
-int
-meta_param_json(const char *path, char *title_id, char *name, char *version) {
+/* Reads titleId, contentVersion and the default language's titleName from param.json text. */
+static void
+parse_param_json(const char *json, char *title_id, char *name, char *version) {
   char lang[32];
   const char *lang_at = NULL;
-  char *json;
 
-  if(!(json = read_file(path, PARAM_MAX))) return -1;
   title_id[0] = name[0] = 0;
   json_string(json, "titleId", title_id, 16);
   if(version && !json_string(json, "contentVersion", version, META_VERSION_MAX)) version[0] = 0;
@@ -59,6 +57,15 @@ meta_param_json(const char *path, char *title_id, char *name, char *version) {
   if(!lang_at || !json_string(lang_at, "titleName", name, META_NAME_MAX)) {
     json_string(json, "titleName", name, META_NAME_MAX);
   }
+}
+
+/* Reads sce_sys/param.json. */
+int
+meta_param_json(const char *path, char *title_id, char *name, char *version) {
+  char *json;
+
+  if(!(json = read_file(path, PARAM_MAX))) return -1;
+  parse_param_json(json, title_id, name, version);
   free(json);
   return 0;
 }
@@ -179,18 +186,25 @@ read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
   return find_entry(f, base, id, max, &at, &size) ? NULL : read_at(f, at, size, len);
 }
 
-/* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. param.sfo (entry 0x1000) is
- * stored unencrypted, so the name is read from the first few KB without touching the rest of the file. */
+/* PS4 packages store param.sfo unencrypted as entry 0x1000, so it's read without touching the rest. */
+static int
+read_sfo_entry(FILE *f, char *title_id, char *name, char *version) {
+  size_t len;
+  unsigned char *sfo = read_entry(f, 0, 0x1000, SFO_MAX, &len);
+  int err = sfo ? parse_sfo(sfo, len, title_id, name, version) : -1;
+
+  free(sfo);
+  return err;
+}
+
+/* Installed PS4 games keep their metadata inside /user/app/<id>/app.pkg. */
 int
 meta_pkg(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
-  unsigned char *sfo;
-  size_t len;
-  int err = -1;
+  int err;
 
   if(!f) return -1;
-  if((sfo = read_entry(f, 0, 0x1000, SFO_MAX, &len))) err = parse_sfo(sfo, len, title_id, name, version);
-  free(sfo);
+  err = read_sfo_entry(f, title_id, name, version);
   fclose(f);
   return err;
 }
@@ -211,14 +225,16 @@ find_cnt(FILE *f, unsigned char *cnt, unsigned long *base) {
 }
 
 /* A game package (.pkg). Its \x7fCNT header holds the content ID (36 characters at 0x40) and the content
- * type (BE u32 at 0x74). PS5 packages keep param.json unencrypted as entry 0x2000, which gives the
- * version. icon0.png is entry 0x1200: only looked up here, read by meta_package_icon. */
+ * type (BE u32 at 0x74). The name and version come from param.json, unencrypted as entry 0x2000 in PS5
+ * packages, or param.sfo in PS4 ones. icon0.png is entry 0x1200: only looked up here, read by
+ * meta_package_icon. */
 int
-meta_package(const char *path, char *content_id, int *dlc, char *version, int *icon) {
+meta_package(const char *path, char *content_id, int *dlc, char *name, char *version, int *icon) {
   FILE *f = fopen(path, "rb");
   unsigned char cnt[0x78];
   unsigned long at = 0, icon_at;
   unsigned char *json;
+  char title_id[16];
   size_t len;
   unsigned type;
   int err = -1;
@@ -228,8 +244,10 @@ meta_package(const char *path, char *content_id, int *dlc, char *version, int *i
   sfo_copy(content_id, META_CONTENT_ID_MAX, cnt + 0x40, 36);
   type = be32(cnt + 0x74);
   *dlc = type == 0x1b || type == 0x1c || type == 0x21;
-  if(at && (json = read_entry(f, (unsigned long)at, 0x2000, PARAM_MAX, &len))) {
-    json_string((const char *)json, "contentVersion", version, META_VERSION_MAX);
+  if(!at) {
+    read_sfo_entry(f, title_id, name, version);
+  } else if((json = read_entry(f, at, 0x2000, PARAM_MAX, &len))) {
+    parse_param_json((const char *)json, title_id, name, version);
     free(json);
   }
   *icon = !find_entry(f, at, 0x1200, ICON_MAX, &icon_at, &len);

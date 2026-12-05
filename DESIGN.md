@@ -26,7 +26,7 @@ On the console a drive other than Internal counts only when `statfs(path).f_mnto
 ## What counts as a game
 - Folder: has `sce_sys/param.json` (PS5) or `sce_sys/param.sfo` (PS4). Name, title ID and version come from there.
 - Image: `.exfat`, `.ffpkg`, `.ffpfsc`. Named from the file name, title ID taken from it when there is one.
-- Package: `.pkg`. Named from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC. PS5 packages also give their version: param.json is their CNT's entry 0x2000, unencrypted, with entry offsets counted from the CNT header. A package with an unencrypted icon0.png entry (0x1200) shows that icon.
+- Package: `.pkg`. Named from its own param.json `titleName` (PS5) or param.sfo `TITLE` (PS4), else from the file name. The title ID comes from the content ID in the package header, else from the file name. PS4 packages start with the `\x7FCNT` header, PS5 ones with `\x7FFIH`, whose LE u64 at 0x58 is where their `\x7FCNT` header is. The content ID is at CNT+0x40 (the title ID is its characters 7 to 16), and a content type (BE u32 at CNT+0x74) of 0x1B, 0x1C or 0x21 marks a DLC. The name and version come from param.json in PS5 packages (their CNT's entry 0x2000, unencrypted, with entry offsets counted from the CNT header) and from param.sfo in PS4 ones (entry 0x1000, unencrypted, its `APP_VER` is the version). A package with an unencrypted icon0.png entry (0x1200) shows that icon.
 - Payload: `.elf`.
 - Installed: a `user/app/<title ID>` folder with readable metadata. Installed PS4 games only have `app.pkg`, so the name comes from the unencrypted `param.sfo` entry (0x1000) at the start of the package, and the icon from its icon0.png entry (0x1200). An empty title folder is left out: the console can leave one on another drive than the one the game is installed on (seen on the M.2), and deleting a game by hand can leave one behind. Media apps (`applicationCategoryType` 65536, like Haul's own tile) are left out, and so is any title ID already listed as a folder or image (homebrew a loader registered). A package doesn't hide its title ID, since its installed copy is a separate install. Installed games are never moved or deleted.
 
@@ -93,7 +93,7 @@ Game loaders register games as home screen tiles and answer `POST http://127.0.0
 
 ## Known limits
 Deliberate gaps, so nobody fixes them by accident.
-- Images and packages are named from the file name.
+- Images are named from the file name.
 - A package a loader mounted also shows its registration under Installed.
 - Only direct children of the scan roots are found, not games in subfolders.
 - One task at a time, and the history is lost when Haul restarts.

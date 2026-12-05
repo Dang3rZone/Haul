@@ -43,11 +43,12 @@ beforeAll(async () => {
   // PS5 packages keep param.json and icon0.png as plain entries, readers skip encrypted copies.
   const astro = [
     { id: 0x2000, flags: 0x80000000, data: Buffer.alloc(16, 0xee) },
-    { id: 0x2000, data: '{\r\n  "contentVersion": "01.600.000"\r\n}' },
+    { id: 0x2000, data: '{\r\n  "contentVersion": "01.600.000",\r\n  "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "ASTRO BOT" } }\r\n}' },
     { id: 0x1200, data: PNG },
   ];
+  const journeyDlc = sfo({ APP_VER: "01.02", TITLE: "Journey Soundtrack", TITLE_ID: "CUSA00694" });
   file("mnt/usb0/Astro.pkg", fpkg("EP9000-PPSA01111_00-ASTROBOT00000000", 0x1a, true, astro));
-  file("mnt/usb0/Journey DLC.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21));
+  file("mnt/usb0/Journey DLC.pkg", fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21, false, [{ id: 0x1000, data: journeyDlc }]));
   file("mnt/usb0/PPSA02222 cut short.pkg", fpkg("EP9000-PPSA03333_00-NEVERREAD0000000", 0x1a, true).subarray(0, 0x1040));
   file("outside/sce_sys/icon0.png", PNG);
   // Installed through the console: store games and FPKGs, with metadata in appmeta or inside app.pkg.
@@ -87,8 +88,8 @@ test("lists games, apps, images, packages and payloads in each drive's root and 
     { drive: "internal", kind: "payload", name: "payload.elf", titleId: null, path: join(root, "data/homebrew/payload.elf"), icon: false, size: 77, version: null },
     { drive: "m2", kind: "image", name: "[Game]-[PPSA05555].exfat", titleId: "PPSA05555", path: join(root, "mnt/ext1/[Game]-[PPSA05555].exfat"), icon: false, size: 2048, version: null },
     { drive: "m2", kind: "installed", name: "On The M.2", titleId: "PPSA30000", path: join(root, "mnt/ext1/user/app/PPSA30000"), icon: false, size: null, version: "02.000.000" },
-    { drive: "usb0", kind: "package", name: "Astro.pkg", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: true, size: 0x1100 + 3 * 32 + 16 + 38 + PNG.length, version: "01.600.000" },
-    { drive: "usb0", kind: "package", name: "Journey DLC.pkg", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100, version: null, dlc: true },
+    { drive: "usb0", kind: "package", name: "ASTRO BOT", titleId: "PPSA01111", path: join(root, "mnt/usb0/Astro.pkg"), icon: true, size: 0x1100 + 3 * 32 + 16 + 135 + PNG.length, version: "01.600.000" },
+    { drive: "usb0", kind: "package", name: "Journey Soundtrack", titleId: "CUSA00694", path: join(root, "mnt/usb0/Journey DLC.pkg"), icon: false, size: 0x100 + 32 + 132, version: "01.02", dlc: true },
     { drive: "usb0", kind: "package", name: "PPSA02222 cut short.pkg", titleId: "PPSA02222", path: join(root, "mnt/usb0/PPSA02222 cut short.pkg"), icon: false, size: 0x1040, version: null },
     { drive: "usb0", kind: "image", name: "PPSA07777.FFPKG", titleId: "PPSA07777", path: join(root, "mnt/usb0/homebrew/PPSA07777.FFPKG"), icon: false, size: 10, version: null },
     { drive: "internal", kind: "installed", name: "Journey", titleId: "CUSA00694", path: join(root, "user/app/CUSA00694"), icon: true, size: null, version: "01.00" },
