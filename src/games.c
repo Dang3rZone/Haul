@@ -74,7 +74,7 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
 }
 
 static void
-scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, strbuf_t *seen) {
+scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, strbuf_t *seen, strbuf_t *packages) {
   DIR *dir = opendir(root);
   struct dirent *e;
 
@@ -109,7 +109,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(!title_id[0]) games_title_id(e->d_name, title_id);
       append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc);
       /* A package's installed copy is its own install, so it stays listed. */
-      if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
+      if(title_id[0]) strbuf_appendf(package ? packages : seen, "%s|", title_id);
     }
   }
   closedir(dir);
@@ -149,16 +149,17 @@ is_empty_dir(const char *path) {
 
 /* Games installed through the console (store games and FPKGs) live in <drive>/user/app/<title ID>. They're
  * listed so everything is in one place, but never moved: the console's own database points at them.
- * `seen` holds "|ID|ID|" for every folder and image already listed. */
+ * `seen` holds "|ID|ID|" for every folder and image already listed, `packages` the same for packages. */
 static void
-scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta, const strbuf_t *seen) {
+scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta, const strbuf_t *seen,
+               const strbuf_t *packages) {
   const char *metas[2] = {drive->appmeta, strcmp(drive->appmeta, internal_meta) ? internal_meta : NULL};
   DIR *dir = opendir(drive->apps);
   struct dirent *e;
 
   if(!dir) return;
   while((e = readdir(dir))) {
-    char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX];
+    char path[PATH_MAX], meta[PATH_MAX], icon[PATH_MAX], pkg[PATH_MAX];
     char id[16], key[20], title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
     struct stat st;
     int pkg_icon = 0;
@@ -173,13 +174,15 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
     /* The console can leave an empty folder for a title on another drive than the one it's installed on
      * (seen on the M.2), and deleting a game by hand can leave one behind. Neither holds a game. */
     if(is_empty_dir(path)) continue;
+    /* A loader that mounts a package leaves a stub here without app.pkg. Every real install has one. */
+    if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) ||
+       (packages->data && strstr(packages->data, key) && lstat(pkg, &st))) continue;
     meta[0] = 0;
     if(read_appmeta(metas, id, title_id, name, version, meta)) {
       /* Installed PS4 games: the metadata and icon are inside app.pkg. */
-      char pkg[PATH_MAX], content_id[META_CONTENT_ID_MAX];
+      char content_id[META_CONTENT_ID_MAX];
       int dlc;
-      if(snprintf(pkg, sizeof(pkg), "%s/app.pkg", path) >= (int)sizeof(pkg) || meta_pkg(pkg, title_id, name, version) ||
-         !name[0]) continue;
+      if(meta_pkg(pkg, title_id, name, version) || !name[0]) continue;
       meta_package(pkg, content_id, &dlc, name, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
@@ -207,16 +210,18 @@ games_is_movable(const char *path) {
 enum MHD_Result
 api_games(struct MHD_Connection *conn, const drives_t *drives) {
   const drive_t *d = drives->drive;
-  strbuf_t body = {0}, seen = {0};
+  strbuf_t body = {0}, seen = {0}, packages = {0};
   const char *sep = "";
 
   strbuf_append(&body, "{\"games\":[");
   strbuf_append(&seen, "|");
+  strbuf_append(&packages, "|");
   for(size_t i = 0; i < drives->count; i++) {
-    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, d[i].id, d[i].roots[r], &seen);
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, d[i].id, d[i].roots[r], &seen, &packages);
   }
-  for(size_t i = 0; i < drives->count; i++) scan_installed(&body, &sep, &d[i], d[0].appmeta, &seen);
+  for(size_t i = 0; i < drives->count; i++) scan_installed(&body, &sep, &d[i], d[0].appmeta, &seen, &packages);
   strbuf_free(&seen);
+  strbuf_free(&packages);
   strbuf_append(&body, "]}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
