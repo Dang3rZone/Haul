@@ -26,10 +26,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test("a newer release shows a link to it", async () => {
+test("a newer release shows a link to it in place of What's new", async () => {
   serve("0.9.0", { tag_name: "v0.10.0", html_url: "https://github.com/Dang3rZone/Haul/releases/tag/v0.10.0" });
   const link = await screen.findByRole("link", { name: "Haul 0.10.0 is out" });
   expect(link.getAttribute("href")).toBe("https://github.com/Dang3rZone/Haul/releases/tag/v0.10.0");
+  expect(screen.queryByRole("button", { name: "What's new" })).toBeNull();
 });
 
 test.each([
