@@ -163,6 +163,25 @@ test("cancel asks the console to stop the move", async () => {
   await vi.waitFor(() => expect(calls).toContain("/api/tasks/cancel?id=1"));
 });
 
+test("a running copy shows its speed and time left, smoothed between polls", async () => {
+  const MB = 1024 ** 2;
+  let now = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  const poll = async (at: number, done: number, text: string) => {
+    now = at;
+    tasks = [{ ...tasks[0], done }];
+    expect(await screen.findByText(text, {}, { timeout: 2500 })).toBeTruthy();
+  };
+  tasks = [{ id: 5, from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "running", done: 0, total: 20000 * MB, error: null }];
+  render(<App />);
+  expect(await screen.findByText("0%")).toBeTruthy();
+  expect(document.querySelector(".task .speed")).toBeNull();
+  await poll(2000, 10 * MB, "5.0 MB/s · 1 h 7 min left");
+  await poll(3000, 310 * MB, "93.5 MB/s · 4 min left");
+  await poll(4000, 19990 * MB, "5.8 GB/s · under a minute left");
+  clock.mockRestore();
+});
+
 test("shows a move that was already running when the page loads", async () => {
   tasks = [{ id: 7, from: "/data/Saros.exfat", to: "/mnt/usb0/homebrew/Saros.exfat", state: "running", done: 1, total: 4, error: null }];
   render(<App />);

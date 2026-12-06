@@ -1029,6 +1029,13 @@ button.primary svg {
   transition: width 0.8s linear;
 }
 
+.task .speed {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .task .error {
   grid-column: 1 / -1;
   font-size: 13px;
