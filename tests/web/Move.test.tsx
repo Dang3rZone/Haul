@@ -20,6 +20,8 @@ let calls: string[];
 let gameLoads: number;
 let registered: boolean;
 let sizeRequests: string[];
+/** Holds the move's answer, as the console does while it measures. */
+let moveGate: Promise<void>;
 
 beforeEach(() => {
   games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
@@ -29,6 +31,7 @@ beforeEach(() => {
   gameLoads = 0;
   registered = false;
   sizeRequests = [];
+  moveGate = Promise.resolve();
   stubFetch((url, init) => {
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
@@ -42,7 +45,7 @@ beforeEach(() => {
       sizeRequests.push(new URLSearchParams(url.split("?")[1]).get("path")!);
       return reply({ size: GB });
     }
-    if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
+    if (url.startsWith("/api/move?")) return moveGate.then(() => reply(moveReply.body, moveReply.status));
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
   });
 });
@@ -132,6 +135,18 @@ test("after a move only games whose size isn't known yet are measured", async ()
   await waitFor(() => expect(sizeRequests).toHaveLength(3));
   await act(() => new Promise((r) => setTimeout(r, 50)));
   expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222", "/data/homebrew/PPSA02222"]);
+});
+
+test("while the move is measured, the destinations say so and take no second press", async () => {
+  let release = () => {};
+  moveGate = new Promise((r) => (release = r));
+  const dialog = await openMove();
+  fireEvent.click(within(dialog).getByRole("button", { name: /USB 1 › root/ }));
+  expect((await within(dialog).findByRole("status")).textContent).toBe("Measuring…");
+  expect(destinations(dialog).every((b) => b.disabled)).toBe(true);
+  release();
+  await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls).toEqual(["/api/move?path=%2Fdata%2FSaros.exfat&dest=%2Fmnt%2Fusb0"]);
 });
 
 test("a name clash offers the suggested name to move under instead", async () => {

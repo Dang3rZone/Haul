@@ -62,7 +62,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 
 ## Moves and copies
 - A file over 4 GB going to a FAT32 drive is refused before anything is queued (400), since FAT32 can't hold it. FAT32 is `msdosfs` on the console. The Linux build also treats paths under `HAUL_FAT32` as FAT32, for the tests.
-- Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
+- Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts. The move or copy only answers once that walk is done, so meanwhile the UI says Measuring… and its Haul to destinations, Paste and pins take no second press.
 - A destination root that doesn't exist yet is created, with its missing parents (`etaHEN/`). Until then the space check reads the nearest folder that exists.
 - Same drive move: `rename()`.
 - Different drive, or a copy: copy into a hidden `.haul-<task id>` next to the destination (named after the task so any name up to 255 bytes fits), rename it into place once complete, then (for a move) delete the source. A failure or cancel removes the partial copy and leaves the source untouched. Links are recreated, never followed.

@@ -22,6 +22,8 @@ type BarProps = {
   onView: () => void;
   onInfo: () => void;
   onPaste: () => void;
+  /** A paste is waiting for the console to measure what it copies. */
+  pasting: boolean;
   /** The open folder is a pinned destination. */
   pinned: boolean;
   onPin: () => void;
@@ -30,7 +32,7 @@ type BarProps = {
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onInfo, onPaste, pinned, onPin, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onInfo, onPaste, pasting, pinned, onPin, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   return (
@@ -75,9 +77,9 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
       </button>
       {/* A copy stays until it's cancelled, so it can be pasted more than once. A cut goes with its paste. */}
       <span className={clipboard ? "paste-group armed" : "paste-group"}>
-        <button onClick={onPaste} disabled={!canAdd || !clipboard}>
+        <button onClick={onPaste} disabled={!canAdd || !clipboard || pasting}>
           <ClipboardPaste aria-hidden="true" />
-          {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
+          {pasting ? "Measuring…" : clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
         </button>
         {clipboard && (
           <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel ${clipboard.cut ? "moving" : "copying"} ${clipboard.entry.name}`} title="Cancel (Esc)">
@@ -96,12 +98,12 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
 
 /** Pinned folders, shown while something is copied or cut: one press pastes there. A pin whose folder is
  * gone shows as missing and can only be unpinned. Full paths, since many drives have a homebrew folder. */
-export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste: (path: string) => void; onUnpin: (path: string) => void }) {
+export function PinnedFolders({ pins, busy, onPaste, onUnpin }: { pins: Pin[]; busy: boolean; onPaste: (path: string) => void; onUnpin: (path: string) => void }) {
   return (
     <div className="actions" role="toolbar" aria-label="Pinned folders">
       {pins.map((pin) => (
         <span key={pin.path} className="paste-group armed">
-          <button onClick={() => onPaste(pin.path)} disabled={pin.missing} title={`Paste into ${pin.path}`}>
+          <button onClick={() => onPaste(pin.path)} disabled={pin.missing || busy} title={`Paste into ${pin.path}`}>
             <PinIcon aria-hidden="true" />
             {pin.missing ? `${pin.path} (missing)` : pin.path}
           </button>

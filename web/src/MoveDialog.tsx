@@ -19,7 +19,7 @@ export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${
 const percent = (used: number, total: number) => (total ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
 
 /** One destination: what happens to the drive's space if the game goes there. */
-function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: string; game: Game; size: number | undefined; onPick: () => void }) {
+function Destination({ drive, root, game, size, busy, onPick }: { drive: Drive; root: string; game: Game; size: number | undefined; busy: boolean; onPick: () => void }) {
   const sameDrive = drive.id === game.drive;
   const incoming = sameDrive || size === undefined ? 0 : size;
   const tooBig = incoming > drive.free;
@@ -34,7 +34,7 @@ function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: 
 
   return (
     <li>
-      <button className="destination" disabled={tooBig} onClick={onPick} aria-label={`${placeLabel(drive, root)} ${detail}`}>
+      <button className="destination" disabled={tooBig || busy} onClick={onPick} aria-label={`${placeLabel(drive, root)} ${detail}`}>
         <span className="folder">{rootName(drive, root)}</span>
         <span className={tooBig ? "detail warn" : "detail"}>
           {sameDrive && <Zap aria-hidden="true" />}
@@ -59,13 +59,17 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
   const [dest, setDest] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The move only answers once the console has measured the game, which takes a while for a big folder.
+  const [busy, setBusy] = useState(false);
   const here = parentOf(game.path);
   const current = drives.find((d) => d.id === game.drive);
 
   useClose(onClose);
 
   async function send(root: string, newName?: string) {
+    if (busy) return;
     setError(null);
+    setBusy(true);
     try {
       await moveItem(game.path, root, newName);
       onMoved();
@@ -79,6 +83,8 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
       } else {
         setError((e as Error).message);
       }
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -109,7 +115,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
                 </h3>
                 <ul className="places">
                   {roots.map((root) => (
-                    <Destination key={root} drive={drive} root={root} game={game} size={size} onPick={() => send(root)} />
+                    <Destination key={root} drive={drive} root={root} game={game} size={size} busy={busy} onPick={() => send(root)} />
                   ))}
                 </ul>
               </section>
@@ -125,11 +131,12 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
             <label>
               New name <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
             </label>
-            <button type="submit" className="primary">
+            <button type="submit" className="primary" disabled={busy}>
               Haul as this name <ArrowRight aria-hidden="true" />
             </button>
           </form>
         )}
+        {busy && <p role="status">Measuring…</p>}
         {error && <p role="alert">{error}</p>}
       </aside>
     </div>

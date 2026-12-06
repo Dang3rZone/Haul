@@ -47,6 +47,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
   const [search, setSearch] = useState({ path: "", text: "" });
   const strip = useRef<HTMLDivElement>(null);
 
@@ -132,8 +133,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
   const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
 
+  // A paste only answers once the console has measured what it copies, so a second press waits for it.
   async function paste(dest: string, name?: string) {
-    if (!clipboard) return;
+    if (!clipboard || pasting) return;
+    setPasting(true);
     try {
       await pasteItem(clipboard.cut, clipboard.path, dest, name);
       if (clipboard.cut) setClipboard(null);
@@ -150,6 +153,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
         closeDialog();
         setError(`Could not ${clipboard.cut ? "move" : "copy"} ${clipboard.entry.name}: ${(e as Error).message}`);
       }
+    } finally {
+      setPasting(false);
     }
   }
 
@@ -204,12 +209,13 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
         onCancelCopy={() => setClipboard(null)}
         onView={() => selected && setViewing(selected)}
         onPaste={() => last && paste(last.path)}
+        pasting={pasting}
         pinned={pinned}
         onPin={() => last && pin(last.path, !pinned)}
         onDelete={() => selected && setDialog({ kind: "delete", target: selected })}
       />
       {clipboard?.cut && <LoaderWarning path={clipboard.path} />}
-      {clipboard && pins.length > 0 && <PinnedFolders pins={pins} onPaste={paste} onUnpin={(path) => pin(path, false)} />}
+      {clipboard && pins.length > 0 && <PinnedFolders pins={pins} busy={pasting} onPaste={paste} onUnpin={(path) => pin(path, false)} />}
       {error && <p role="alert">{error}</p>}
 
       <div className="columns" ref={strip}>

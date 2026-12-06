@@ -19,6 +19,8 @@ let postHeaders: unknown[];
 let tasks: unknown[];
 let requested: string[];
 let registered: string[];
+/** Holds copy and move answers, as the console does while it measures. */
+let gate: Promise<void>;
 
 beforeEach(() => {
   posts = [];
@@ -26,6 +28,7 @@ beforeEach(() => {
   requested = [];
   registered = [];
   tasks = [];
+  gate = Promise.resolve();
   stubFetch((url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
@@ -33,6 +36,7 @@ beforeEach(() => {
       posts.push(url);
       postHeaders.push(init.headers);
       if (/^\/api\/files\/(copy|move)/.test(url) && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
+      if (/^\/api\/files\/(copy|move)/.test(url)) return gate.then(() => reply({ id: 1 }, 202));
       return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
     }
     if (url === "/api/drives") return reply({ drives: [] });
@@ -156,6 +160,21 @@ test("copy then paste, with a new name when one is taken", async () => {
   expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/copy?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
 });
 
+test("while a paste is measured, Paste says so and takes no second press", async () => {
+  let release = () => {};
+  gate = new Promise((r) => (release = r));
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
+  fireEvent.click(action("Copy"));
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  await column("/data/Game");
+  fireEvent.click(action("Paste notes.txt"));
+  expect(action("Measuring…").disabled).toBe(true);
+  release();
+  expect((await within(bar()).findByRole("button", { name: "Paste notes.txt" })).hasAttribute("disabled")).toBe(false);
+  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame"]);
+});
+
 test("cut then paste moves it, with a new name when one is taken, and the cut is used up", async () => {
   const data = await openData();
   fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
@@ -217,7 +236,7 @@ test("a pending copy stays for more pastes until it is cancelled with its button
   fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
   await column("/data/Game");
   fireEvent.click(action("Paste notes.txt"));
-  fireEvent.click(action("Paste notes.txt"));
+  fireEvent.click(await within(bar()).findByRole("button", { name: "Paste notes.txt" }));
   await vi.waitFor(() => expect(posts).toHaveLength(2));
   expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame", "/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fdata%2FGame"]);
   listings["/data"].entries.pop();

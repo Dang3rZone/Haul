@@ -16,6 +16,8 @@ const listings: Record<string, Listing> = {
 const usb = { id: "usb0", label: "USB 1", path: "/mnt/usb0", roots: ["/mnt/usb0"], total: 1, free: 1 };
 let pins: Pin[];
 let posts: string[];
+/** Holds the copy's answer into /mnt/usb0/done, as the console does while it measures. */
+let gate: Promise<void>;
 
 beforeEach(() => {
   pins = [
@@ -23,6 +25,7 @@ beforeEach(() => {
     { path: "/mnt/usb1/games", missing: true },
   ];
   posts = [];
+  gate = Promise.resolve();
   stubFetch((url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
@@ -30,6 +33,7 @@ beforeEach(() => {
     if (url.startsWith("/api/pins/add")) return { pins: (pins = [...pins, { path, missing: false }]) };
     if (url.startsWith("/api/pins/remove")) return { pins: (pins = pins.filter((p) => p.path !== path)) };
     if (url === "/api/pins") return { pins };
+    if (url.startsWith("/api/files/copy") && url.includes("usb0%2Fdone")) return gate.then(() => reply({ id: 1 }, 202));
     if (url.startsWith("/api/files/copy")) return params.get("name") ? reply({ id: 1 }, 202) : reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
     if (url === "/api/drives") return { drives: [usb] };
     if (url === "/api/games") return { games: [] };
@@ -75,6 +79,18 @@ test("while something is copied, one press pastes into a pinned folder, and a na
     "/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fmnt%2Fusb0%2Fgames",
     "/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fmnt%2Fusb0%2Fgames&name=notes+%282%29.txt",
   ]);
+});
+
+test("while a paste into a pin is measured, the pins take no second press", async () => {
+  let release = () => {};
+  gate = new Promise((r) => (release = r));
+  pins.push({ path: "/mnt/usb0/done", missing: false });
+  const row = await copyNotes();
+  fireEvent.click(row.getByRole("button", { name: "/mnt/usb0/done" }));
+  expect((row.getByRole("button", { name: "/mnt/usb0/games" }) as HTMLButtonElement).disabled).toBe(true);
+  release();
+  await vi.waitFor(() => expect((row.getByRole("button", { name: "/mnt/usb0/games" }) as HTMLButtonElement).disabled).toBe(false));
+  expect(posts).toEqual(["/api/files/copy?path=%2Fdata%2Fnotes.txt&dest=%2Fmnt%2Fusb0%2Fdone"]);
 });
 
 test("a pinned folder that's gone shows as missing, can't take a paste, and can be unpinned", async () => {
