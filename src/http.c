@@ -15,6 +15,7 @@
 #include "loader.h"
 #include "log.h"
 #include "pins.h"
+#include "probe.h"
 #include "tasks.h"
 
 /* `drives` is read once for the request when the route needs it, else NULL. */
@@ -58,6 +59,9 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/pins/remove", api_pins_remove, 0},
   {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks, 0},
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe", api_probe, 0},
+  {MHD_HTTP_METHOD_POST, "/api/probe/update", api_probe_update, 0},
+  {MHD_HTTP_METHOD_POST, "/api/probe/manager", api_probe_manager, 0},
 };
 
 enum MHD_Result
