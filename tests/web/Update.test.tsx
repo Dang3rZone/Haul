@@ -49,3 +49,16 @@ test("a dev build doesn't ask", async () => {
   expect(asked).toContain("/api/version");
   expect(asked).not.toContain(RELEASES);
 });
+
+test("on the PS5 the notice points to the payload manager instead of a release page it can't use", async () => {
+  const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
+  try {
+    serve("0.9.0", { tag_name: "v0.10.0", html_url: "https://github.com/Dang3rZone/Haul/releases/tag/v0.10.0" });
+    await screen.findByText("Haul 0.10.0 is out. Update it from your payload manager.");
+    expect(screen.queryByRole("link", { name: /is out/ })).toBeNull();
+  } finally {
+    if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  }
+});
