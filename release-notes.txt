@@ -1,7 +1,13 @@
-Haul 0.3.3 by Dang3rZone
+Haul 0.4.0 by Dang3rZone
 
-A small fix for updating on the PS5.
+Haul now knows which game you're playing and keeps it safe, can update itself, and tells you more while it works.
 
-- When a new Haul is out, the notice on the PS5 now says to update from your payload manager, instead of linking to a GitHub page the console can't use
+- The game you're playing reads Playing on its card, and Haul won't move, rename or delete it, or the folder it's in, until you close it. The label follows the console, no reload needed
+- When a newer Haul is out, an Update button under the notice updates Haul through your payload manager and starts the new version. It works when Haul was installed from its source in the payload manager
+- The task dock shows speed and time left for copies and moves between drives
+- A console notification when a move, copy or delete ends, with the reason in plain words when one fails
+- Search in Files filters the open folder by file name or game name
+- Info in Files shows a folder's size, file count and game
+- Sizes refresh faster after a task, and the Haul to panel measures a game before you pick a destination
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

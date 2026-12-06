@@ -2,6 +2,20 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.0] - 2026-12-06
+
+### Added
+- The game the console is running reads Playing on its card. Moving, renaming or deleting it, anything inside it or a folder that holds it is refused until the game is closed. Copying it still works. The label follows the console without a reload.
+- An Update button under the "Haul X is out" notice: Haul asks the payload manager to update it from the source it was installed from, then starts the new version, which replaces the old one.
+- The task dock shows speed and time left for copies and moves between drives.
+- A console notification when a move, copy or delete ends, with the reason in plain words when it fails.
+- Search in Files filters the deepest open folder by file name or game name.
+- Info in Files shows a folder's size, file count and, for a game, its name, title ID and version.
+
+### Changed
+- After a task only moved or new games are measured again.
+- The Haul to panel measures a game whose size isn't known yet before its destinations can be picked.
+
 ## [0.3.3] - 2026-12-06
 
 ### Fixed
