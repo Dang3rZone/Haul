@@ -180,6 +180,12 @@ svg {
   color: var(--copper-hi);
 }
 
+/* The PS5's notice is text, not a link, and wraps in the sidebar. */
+p.update {
+  margin: 10px 4px;
+  line-height: 1.5;
+}
+
 /* A button that reads like the credit links (What's new). */
 .link,
 .link:hover {

@@ -271,11 +271,15 @@ export function App() {
             What's new
           </button>
         )}
-        {update && (
-          <a className="credit update" href={update.url} target="_blank" rel="noopener noreferrer">
-            Haul {update.version} is out
-          </a>
-        )}
+        {/* On the PS5 a release page is no use: the payload manager offers the update with one press. */}
+        {update &&
+          (/PlayStation/.test(navigator.userAgent) ? (
+            <p className="credit update">Haul {update.version} is out. Update it from your payload manager.</p>
+          ) : (
+            <a className="credit update" href={update.url} target="_blank" rel="noopener noreferrer">
+              Haul {update.version} is out
+            </a>
+          ))}
         <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
           by Dang3rZone
         </a>
