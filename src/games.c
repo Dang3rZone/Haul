@@ -68,7 +68,7 @@ folder_packing(const char *dir) {
 }
 
 static void
-append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
+append_item(strbuf_t *body, const char **sep, const running_t *running, const char *drive, const char *kind, const char *name,
             const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update, const char *packing) {
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
@@ -86,12 +86,13 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   if(dlc) strbuf_append(body, ",\"dlc\":true");
   if(update) strbuf_append(body, ",\"update\":true");
   if(packing) strbuf_appendf(body, ",\"packing\":\"%s\"", packing);
+  if(running && running_is(running, path, title_id, !strcmp(kind, "installed"))) strbuf_append(body, ",\"running\":true");
   strbuf_append(body, "}");
   *sep = ",";
 }
 
 static void
-scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, strbuf_t *seen) {
+scan_root(strbuf_t *body, const char **sep, const running_t *running, const char *drive, const char *root, strbuf_t *seen) {
   DIR *dir = opendir(root);
   struct dirent *e;
 
@@ -112,7 +113,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
 
       if(meta_folder(path, title_id, name, version)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
-      append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
+      append_item(body, sep, running, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
                   path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, folder_packing(path));
       if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
@@ -124,7 +125,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       title_id[0] = name[0] = version[0] = 0;
       if(package && !meta_package(path, content_id, &dlc, &update, name, version, &icon)) games_title_id(content_id, title_id);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update, NULL);
+      append_item(body, sep, running, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update, NULL);
       /* A package's installed copy is its own install, so it stays listed. */
       if(title_id[0] && !package) strbuf_appendf(seen, "%s|", title_id);
     }
@@ -155,7 +156,7 @@ read_appmeta(const char *const *metas, const char *id, char *title_id, char *nam
  * listed so everything is in one place, but never moved: the console's own database points at them.
  * `seen` holds "|ID|ID|" for every folder and image already listed. */
 static void
-scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta, const strbuf_t *seen) {
+scan_installed(strbuf_t *body, const char **sep, const running_t *running, const drive_t *drive, const char *internal_meta, const strbuf_t *seen) {
   const char *metas[2] = {drive->appmeta, strcmp(drive->appmeta, internal_meta) ? internal_meta : NULL};
   DIR *dir = opendir(drive->apps);
   struct dirent *e;
@@ -186,7 +187,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
       meta_package(pkg, content_id, &dlc, &update, name, version, &pkg_icon);
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
-    append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path,
+    append_item(body, sep, running, drive->id, "installed", name, title_id[0] ? title_id : id, path,
                 pkg_icon || (snprintf(icon, sizeof(icon), "%s/icon0.png", meta) < (int)sizeof(icon) && !stat(icon, &st) && S_ISREG(st.st_mode)),
                 NULL, version, 0, 0, NULL);
   }
@@ -207,20 +208,29 @@ games_is_movable(const char *path) {
   return !stat(param, &st) && S_ISREG(st.st_mode);
 }
 
-enum MHD_Result
-api_games(struct MHD_Connection *conn, const drives_t *drives) {
+void
+games_list(const drives_t *drives, const running_t *running, strbuf_t *body) {
   const drive_t *d = drives->drive;
-  strbuf_t body = {0}, seen = {0};
+  strbuf_t seen = {0};
   const char *sep = "";
 
-  strbuf_append(&body, "{\"games\":[");
+  strbuf_append(body, "{\"games\":[");
   strbuf_append(&seen, "|");
   for(size_t i = 0; i < drives->count; i++) {
-    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(&body, &sep, d[i].id, d[i].roots[r], &seen);
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(body, &sep, running, d[i].id, d[i].roots[r], &seen);
   }
-  for(size_t i = 0; i < drives->count; i++) scan_installed(&body, &sep, &d[i], d[0].appmeta, &seen);
+  for(size_t i = 0; i < drives->count; i++) scan_installed(body, &sep, running, &d[i], d[0].appmeta, &seen);
   strbuf_free(&seen);
-  strbuf_append(&body, "]}");
+  strbuf_append(body, "]}");
+}
+
+enum MHD_Result
+api_games(struct MHD_Connection *conn, const drives_t *drives) {
+  strbuf_t body = {0};
+  running_t running;
+
+  running_read(&running);
+  games_list(drives, &running, &body);
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 

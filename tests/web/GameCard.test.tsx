@@ -36,3 +36,22 @@ test("version and size are labelled rows under the title ID, and a game without 
   expect(rows({ ...game, kind: "installed", version: "01.001.001" })).toEqual(["Version", "v01.001.001", "Size", "102.4 GB"]);
   expect(rows(game)).toEqual(["Size", "102.4 GB"]);
 });
+
+test("the running copy reads Playing and can't be hauled until the game is closed", () => {
+  const { container, getByRole } = render(<GameCard game={{ ...game, running: true }} size={1} place="USB 1" index={0} onMove={() => {}} />);
+  expect(container.querySelector(".playing")?.textContent).toBe("Playing");
+  const haul = getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement;
+  expect(haul.disabled).toBe(true);
+  expect(haul.title).toBe("Close the game first");
+});
+
+test("an installed game that runs reads Playing too", () => {
+  const { container } = render(<GameCard game={{ ...game, kind: "installed", running: true }} size={1} place="Internal" index={0} onMove={() => {}} />);
+  expect(container.querySelector(".playing")?.textContent).toBe("Playing");
+});
+
+test("a game that isn't running has no Playing label and can be hauled", () => {
+  const { container, getByRole } = render(<GameCard game={game} size={1} place="USB 1" index={0} onMove={() => {}} />);
+  expect(container.querySelector(".playing")).toBeNull();
+  expect((getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement).disabled).toBe(false);
+});

@@ -23,6 +23,8 @@ export type Game = {
   update?: boolean;
   /** Folders only: how the game's files are packed. */
   packing?: "plain" | "lz4" | "zstd";
+  /** The copy the console is running. */
+  running?: boolean;
 };
 
 export type FileEntry = {

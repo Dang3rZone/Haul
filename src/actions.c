@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 
 #include "http.h"
+#include "running.h"
 #include "tasks.h"
 
 #define ARG(name) MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, name)
@@ -42,6 +43,7 @@ api_files_rename(struct MHD_Connection *conn, const drives_t *drives) {
   if(!files_writable(drives, path, 0, NULL)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   if(tasks_busy(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  if(running_blocks(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
   if(snprintf(dest, sizeof(dest), "%.*s/%s", (int)(strrchr(path, '/') - path), path, name) >= (int)sizeof(dest)) {
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
   }

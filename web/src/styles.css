@@ -556,6 +556,14 @@ p.update {
   padding-bottom: 14px;
 }
 
+.playing {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--copper-hi);
+}
+
 .info {
   display: grid;
   grid-gap: 3px;
