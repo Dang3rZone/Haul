@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Truck } from "lucide-react";
 import { baseName, cancelTask, fetchTasks, type Task } from "./api";
+import { formatBytes } from "./format";
+
+/** A task with its copy speed in bytes per second, once two polls have measured it. */
+type Shown = Task & { rate?: number };
 
 const active = (task: Task) => task.state === "queued" || task.state === "running";
 const ended = (state: Task["state"] | undefined) => state !== undefined && state !== "queued" && state !== "running";
@@ -11,16 +15,28 @@ export const DONE_VISIBLE_MS = 3000;
 /** Polls the task list every second while a move is queued or running, and calls `onFinished`
  * when a move ends so the lists can refresh. */
 export function useTasks(onFinished: () => void) {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Shown[]>([]);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const known = useRef<Map<number, Task["state"]> | null>(null);
+  const samples = useRef(new Map<number, { done: number; at: number; rate?: number }>());
 
   const refresh = useCallback(async () => {
     const latest = await fetchTasks().catch(() => null);
     if (!latest) return;
     const before = known.current;
     known.current = new Map(latest.map((t) => [t.id, t.state]));
-    setTasks(latest);
+    // Speed from how far each running task got since the last poll, smoothed so one slow second doesn't swing it.
+    const now = Date.now();
+    const last = samples.current;
+    samples.current = new Map();
+    for (const t of latest) {
+      if (t.state !== "running") continue;
+      const p = last.get(t.id);
+      const instant = p && now > p.at ? ((t.done - p.done) * 1000) / (now - p.at) : undefined;
+      const rate = !p || instant === undefined ? undefined : p.rate === undefined ? instant : p.rate * 0.7 + instant * 0.3;
+      samples.current.set(t.id, { done: t.done, at: now, rate });
+    }
+    setTasks(latest.map((t) => ({ ...t, rate: samples.current.get(t.id)?.rate })));
     if (!before) {
       // Moves that ended before the page opened stay out of the way.
       setHidden(new Set(latest.filter((t) => !active(t)).map((t) => t.id)));
@@ -53,13 +69,22 @@ export function useTasks(onFinished: () => void) {
   return { tasks: tasks.filter((t) => !hidden.has(t.id)), refresh, dismiss };
 }
 
-type Props = { tasks: Task[]; onCancel: () => void; onDismiss: (id: number) => void };
+type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => void };
 
 /** "Game → /mnt/usb0", "Copy Game → /mnt/usb0" or "Delete Game". */
 const title = (task: Task) =>
   task.kind === "delete" || !task.to
     ? `Delete ${baseName(task.from)}`
     : `${task.kind === "copy" ? "Copy " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
+
+/** "85.0 MB/s · 3 min left" for a running copy whose speed is known. */
+function speed(task: Shown) {
+  if (!task.rate || task.total <= 0) return null;
+  const left = (task.total - task.done) / task.rate;
+  const min = Math.ceil(left / 60);
+  const time = left < 60 ? "under a minute" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+  return `${formatBytes(task.rate)}/s · ${time} left`;
+}
 
 const STATE: Record<Task["state"], string> = { queued: "Waiting", running: "", done: "Done", failed: "Failed", canceled: "Canceled" };
 
@@ -69,6 +94,7 @@ export function Tasks({ tasks, onCancel, onDismiss }: Props) {
     <section className="tasks" aria-label="Moves">
       {[...tasks].reverse().map((task) => {
         const pct = task.total > 0 ? Math.floor((task.done / task.total) * 100) : 0;
+        const rate = task.state === "running" && speed(task);
         return (
           <div key={task.id} className={`task ${task.state}`}>
             <Truck className="task-icon" aria-hidden="true" />
@@ -79,6 +105,7 @@ export function Tasks({ tasks, onCancel, onDismiss }: Props) {
                 <span style={{ width: `${task.state === "running" ? pct : 0}%` }} />
               </span>
             )}
+            {rate && <span className="speed">{rate}</span>}
             {task.error && <span className="error">{task.error}</span>}
             {active(task) && (
               <button onClick={() => cancelTask(task.id).finally(onCancel)} aria-label={`Cancel ${baseName(task.from)}`}>
