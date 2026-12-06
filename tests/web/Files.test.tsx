@@ -109,6 +109,36 @@ test("Up and the path both go back, dropping the columns after", async () => {
   expect(screen.queryByLabelText("/user", { selector: ".column" })).toBeNull();
 });
 
+test("search filters the open folder by file or game name, and opening or leaving a folder clears it", async () => {
+  await openFiles();
+  fireEvent.click(await screen.findByRole("button", { name: "user" }));
+  fireEvent.click(await within(await screen.findByLabelText("/user", { selector: ".column" })).findByRole("button", { name: /app/ }));
+  await screen.findByLabelText("/user/app", { selector: ".column" });
+  const box = () => screen.getByRole("searchbox", { name: "Search this folder" }) as HTMLInputElement;
+  fireEvent.change(box(), { target: { value: "leftover" } });
+  expect(rows("/user/app")).toEqual(["PPSA01111Leftover Game"]);
+  expect(within(column("/user/app")).getByText("1 of 3 items · 3.0 GB")).toBeTruthy();
+  expect(rows("/user")).toHaveLength(3);
+  fireEvent.change(box(), { target: { value: " NOTES " } });
+  expect(rows("/user/app")).toEqual(["notes.txt2.0 KB"]);
+  fireEvent.change(box(), { target: { value: "zzz" } });
+  expect(within(column("/user/app")).getByText("Nothing here matches the search.")).toBeTruthy();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(box().value).toBe("");
+  expect(rows("/user/app")).toHaveLength(3);
+  expect(crumbs()).toEqual(["/", "user", "app"]);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(crumbs()).toEqual(["/", "user"]);
+  fireEvent.change(box(), { target: { value: "docs" } });
+  expect(rows("/user")).toEqual(["docs"]);
+  fireEvent.click(within(column("/user")).getByRole("button", { name: "docs" }));
+  await screen.findByLabelText("/user/docs", { selector: ".column" });
+  expect(box().value).toBe("");
+  expect(rows("/user/docs")).toHaveLength(5);
+  fireEvent.click(screen.getByRole("button", { name: "Up" }));
+  expect(rows("/user")).toHaveLength(3);
+});
+
 test("arrow keys move between folders, Right opens and Left goes back", async () => {
   await openFiles();
   const data = await screen.findByRole("button", { name: "data" });

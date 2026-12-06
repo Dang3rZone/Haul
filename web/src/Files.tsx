@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
+import { ArrowUp, File, Folder, FolderSymlink, Gamepad2, Search } from "lucide-react";
 import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
@@ -47,6 +47,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [search, setSearch] = useState({ path: "", text: "" });
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -121,6 +122,12 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   };
   const failed = (e: unknown) => setDialogError((e as Error).message);
   const last = columns[columns.length - 1];
+  // The search belongs to the folder it was typed in, so opening or leaving a folder clears it, before that folder shows.
+  const lastPath = last ? last.path : "";
+  if (search.path !== lastPath) setSearch({ path: lastPath, text: "" });
+  const text = search.text;
+  const query = text.trim().toLowerCase();
+  const matches = (entry: FileEntry) => entry.name.toLowerCase().includes(query) || (!!entry.title && entry.title.toLowerCase().includes(query));
 
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
   const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
@@ -151,8 +158,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   }, [columns, onPath]);
 
   const up = () => setColumns((cols) => (cols.length > 1 ? cols.slice(0, -1) : cols));
-  // Back cancels a pending copy or move first, then goes up a column. Dialogs on top close before either.
-  useBack(() => (clipboard ? (setClipboard(null), true) : columns.length > 1 && (up(), true)));
+  // Back clears the search first, then cancels a pending copy or move, then goes up a column. Dialogs on top close before any.
+  useBack(() => (text ? (setSearch({ path: lastPath, text: "" }), true) : clipboard ? (setClipboard(null), true) : columns.length > 1 && (up(), true)));
 
   // Keep the newest column in view.
   useEffect(() => {
@@ -174,6 +181,16 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
             </button>
           ))}
         </nav>
+        <label className="search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search by name or game"
+            aria-label="Search this folder"
+            value={text}
+            onChange={(e) => setSearch({ path: lastPath, text: e.target.value })}
+          />
+        </label>
       </header>
       <ActionBar
         selected={selected}
@@ -199,17 +216,19 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
         {columns.map((col, depth) => {
           const next = columns[depth + 1];
           const size = sizes[col.path];
+          const shown = query && col === last ? col.entries.filter(matches) : col.entries;
           return (
             <div key={col.path} className="column" aria-label={col.path}>
               <div className="column-head">
                 <span className="column-name">{nameOf(col)}</span>
                 <span className="column-meta">
+                  {shown.length < col.entries.length && `${shown.length} of `}
                   {col.entries.length} items
                   {depth > 0 && size !== null && ` · ${size === undefined ? "…" : formatBytes(size)}`}
                 </span>
               </div>
               <ul className="entries">
-                {col.entries.map((entry: FileEntry) => {
+                {shown.map((entry: FileEntry) => {
                   const path = join(col.path, entry.name);
                   const Icon = entry.link ? FolderSymlink : entry.folder ? Folder : File;
                   const body = (
@@ -254,6 +273,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
                 })}
               </ul>
               {col.entries.length === 0 && <p className="column-empty">This folder is empty.</p>}
+              {shown.length === 0 && col.entries.length > 0 && <p className="column-empty">Nothing here matches the search.</p>}
             </div>
           );
         })}
