@@ -15,6 +15,7 @@
 #include "loader.h"
 #include "log.h"
 #include "pins.h"
+#include "running.h"
 #include "tasks.h"
 
 /* `drives` is read once for the request when the route needs it, else NULL. */
@@ -39,6 +40,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/version", api_version, 0},
   {MHD_HTTP_METHOD_GET, "/api/drives", api_drives, 1},
   {MHD_HTTP_METHOD_GET, "/api/games", api_games, 1},
+  {MHD_HTTP_METHOD_GET, "/api/running", api_running, 0},
   {MHD_HTTP_METHOD_GET, "/api/size", api_size, 1},
   {MHD_HTTP_METHOD_GET, "/api/icon", api_icon, 1},
   {MHD_HTTP_METHOD_GET, "/api/files", api_files, 1},

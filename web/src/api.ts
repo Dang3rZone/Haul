@@ -23,8 +23,6 @@ export type Game = {
   update?: boolean;
   /** Folders only: how the game's files are packed. */
   packing?: "plain" | "lz4" | "zstd";
-  /** The copy the console is running. */
-  running?: boolean;
 };
 
 export type FileEntry = {
@@ -77,6 +75,17 @@ const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeU
 
 export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives);
 export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r) => r.games);
+/** The game the console runs: the copy when it's pinned down, else every copy with the title ID. */
+export type Running = { titleId: string | null; path?: string | null; installed?: boolean };
+export const fetchRunning = () => getJson<Running>("/api/running");
+
+/** The server's rule for which listed copy runs, so the cards match what it refuses. */
+export function isRunning(game: Game, running: Running | null) {
+  if (!running || !running.titleId || game.titleId !== running.titleId) return false;
+  if (running.installed) return game.kind === "installed";
+  return !running.path || game.path === running.path;
+}
+
 /** null when the size couldn't be worked out (something in the tree couldn't be read). */
 export const fetchSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/size", path)).then((r) => r.size);
 export const iconUrl = (path: string) => withPath("/api/icon", path);
