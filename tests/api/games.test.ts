@@ -153,7 +153,7 @@ test("a size that can't be worked out is null, not what could be counted", async
   file("data/Deep/readable.bin", Buffer.alloc(100));
   const deep = join(root, "data/Deep");
   expect(await (await query("/api/size", deep)).json()).toEqual({ size: null });
-  expect(await (await query("/api/files/size", deep)).json()).toEqual({ size: null });
+  expect(await (await query("/api/files/info", deep)).json()).toEqual({ size: null, files: null, game: null });
   // Taken apart by renames too, since removing a path that long fails.
   let top = deep;
   for (let i = 0; i < 18; i++) {

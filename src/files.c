@@ -72,26 +72,26 @@ files_writable(const drives_t *drives, const char *path, int allow_root, char *d
   return found;
 }
 
-/* The game name for a folder named after a title ID: from its own param.json or param.sfo, or from the
- * console's appmeta copy, which is still there for leftovers whose game is gone. */
-static void
-find_title(const char *path, const char *name, char *title) {
+/* The game in a folder: its own param.json or param.sfo, then, for a folder named after a title ID, the
+ * console's appmeta copy (still there for leftovers whose game is gone) and an installed PS4 game's app.pkg.
+ * `version` may be NULL. Returns 0 when found. */
+static int
+find_game(const char *path, const char *name, char *title_id, char *title, char *version) {
   char id[16];
   char param[PATH_MAX];
 
-  title[0] = 0;
+  title_id[0] = title[0] = 0;
   games_title_id(name, id);
-  if(!id[0]) return;
   /* PS5 titles use param.json, PS4 (CUSA) titles param.sfo. */
-  for(int i = 0; i < 4; i++) {
+  for(int i = 0; i < 5 && (i < 2 || id[0]); i++) {
     const char *file = i % 2 ? "param.sfo" : "param.json";
-    int n = i < 2 ? snprintf(param, sizeof(param), "%s/sce_sys/%s", path, file)
-                  : snprintf(param, sizeof(param), "%s/user/appmeta/%s/%s", drives_root_prefix(), id, file);
-    if(n < (int)sizeof(param) && !meta_title_name(param, title)) return;
+    int n = i < 2   ? snprintf(param, sizeof(param), "%s/sce_sys/%s", path, file)
+            : i < 4 ? snprintf(param, sizeof(param), "%s/user/appmeta/%s/%s", drives_root_prefix(), id, file)
+                    : snprintf(param, sizeof(param), "%s/app.pkg", path);
+    if(n < (int)sizeof(param) && !meta_read(param, title_id, title, version)) return 0;
   }
-  /* Installed PS4 games: only an app.pkg, with param.sfo inside. */
-  if(snprintf(param, sizeof(param), "%s/app.pkg", path) < (int)sizeof(param) && !meta_title_name(param, title)) return;
   title[0] = 0;
+  return -1;
 }
 
 static int
@@ -140,8 +140,13 @@ api_files(struct MHD_Connection *conn, const drives_t *drives) {
     entry->regular = S_ISREG(st.st_mode);
     entry->size = S_ISREG(st.st_mode) ? (unsigned long long)st.st_size : 0;
     entry->mtime = (long long)st.st_mtime;
-    if(entry->folder) find_title(path, e->d_name, entry->title);
-    else entry->title[0] = 0;
+    /* Listings only look inside folders named after a title ID, which keeps big folders quick. */
+    entry->title[0] = 0;
+    if(entry->folder) {
+      char id[16];
+      games_title_id(e->d_name, id);
+      if(id[0]) find_game(path, e->d_name, id, entry->title, NULL);
+    }
   }
   closedir(dir);
   qsort(entries, count, sizeof(entry_t), compare);
@@ -195,19 +200,33 @@ files_on_game_drive(const drives_t *drives, const char *path) {
   return found;
 }
 
+/* A folder's size and file count from one walk, and its game when it is one. */
 enum MHD_Result
-api_files_size(struct MHD_Connection *conn, const drives_t *drives) {
+api_files_info(struct MHD_Connection *conn, const drives_t *drives) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
   tree_size_t size;
   strbuf_t body = {0};
   struct stat st;
+  char title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
 
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
-  /* A tree that couldn't be fully read has no known size, rather than a partial one. */
-  if(tree_measure(path, 1, &size)) strbuf_append(&body, "{\"size\":null}");
-  else strbuf_appendf(&body, "{\"size\":%llu}", size.bytes);
+  /* A tree that couldn't be fully read has no known size or count, rather than a partial one. */
+  if(tree_measure(path, 1, &size)) strbuf_append(&body, "{\"size\":null,\"files\":null,\"game\":");
+  else strbuf_appendf(&body, "{\"size\":%llu,\"files\":%llu,\"game\":", size.bytes, size.files);
+  version[0] = 0;
+  if(!S_ISDIR(st.st_mode) || find_game(path, strrchr(path, '/') + 1, title_id, name, version)) strbuf_append(&body, "null}");
+  else {
+    strbuf_append(&body, "{\"titleId\":");
+    strbuf_append_json_string(&body, title_id);
+    strbuf_append(&body, ",\"name\":");
+    strbuf_append_json_string(&body, name);
+    strbuf_append(&body, ",\"version\":");
+    if(version[0]) strbuf_append_json_string(&body, version);
+    else strbuf_append(&body, "null");
+    strbuf_append(&body, "}}");
+  }
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 

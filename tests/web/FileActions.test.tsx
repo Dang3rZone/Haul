@@ -39,7 +39,8 @@ beforeEach(() => {
     if (url === "/api/games") return reply({ games: [] });
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/loader")) return reply({ registered: registered.includes(path) });
-    if (url.startsWith("/api/files/size")) return reply({ size: 3 * GB });
+    if (url.startsWith("/api/files/info"))
+      return reply({ size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -260,4 +261,28 @@ test("when a reload no longer lists the selected item, nothing is selected", asy
   } finally {
     listings["/data"] = before;
   }
+});
+
+test("Info measures a folder and names its game, with a busy state while it runs", async () => {
+  const data = await openData();
+  expect(action("Info").disabled).toBe(true);
+  fireEvent.click(within(data).getByRole("button", { name: /notes.txt/ }));
+  expect(action("Info").disabled).toBe(true);
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  fireEvent.click(action("Info"));
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  expect(within(dialog).getByText("Measuring…")).toBeTruthy();
+  await within(dialog).findByText("Astro Bot");
+  const rows = Array.from(dialog.querySelectorAll("dt"), (dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`);
+  expect(rows).toEqual(["Game: Astro Bot", "Title ID: PPSA05555", "Version: v01.002.000", "Size: 3.0 GB", "Files: 1234"]);
+  expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Info is greyed out for folders off a game drive", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  fireEvent.click(await screen.findByRole("button", { name: "system" }));
+  expect(action("Info").disabled).toBe(true);
 });

@@ -23,7 +23,7 @@ beforeEach(() => {
     if (url === "/api/games") return { games };
     if (url === "/api/tasks") return { tasks: [] };
     if (url.startsWith("/api/files/read")) return new Response("hi");
-    if (url.startsWith("/api/files/size")) return { size: 0 };
+    if (url.startsWith("/api/files/info")) return { size: 0 };
     if (url.startsWith("/api/files")) return listings[path] ? listings[path] : reply({ error: "not found" }, 404);
   });
 });

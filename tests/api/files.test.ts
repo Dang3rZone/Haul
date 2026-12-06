@@ -26,7 +26,7 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-files-"));
   file("user/app/PPSA01111/app.pkg", Buffer.alloc(300));
   file("user/app/CUSA03333/app.pkg", "");
-  file("user/app/CUSA00694/app.pkg", pkg(sfo({ TITLE: "Journey", TITLE_ID: "CUSA00694" })));
+  file("user/app/CUSA00694/app.pkg", pkg(sfo({ TITLE: "Journey", TITLE_ID: "CUSA00694", APP_VER: "01.05" })));
   file("user/app/CUSA00666/app.pkg", Buffer.concat([pkg(sfo({ TITLE: "Never shown" })).subarray(0, 0x20), Buffer.alloc(8, 0xff)]));
   file("user/appmeta/CUSA03333/param.sfo", sfo({ TITLE: "Gran Turismo Sport", TITLE_ID: "CUSA03333" }));
   file("user/app/PPSA02222/sce_sys/param.json", title("PPSA02222", "Own Name"));
@@ -37,6 +37,9 @@ beforeAll(async () => {
   file("user/appmeta/PPSA02222/param.json", title("PPSA02222", "Appmeta Name"));
   file("user/appmeta/PPSA03333/param.json", title("PPSA03333", "Dump Game"));
   mkdirSync(join(root, "mnt/usb0"), { recursive: true });
+  file("mnt/usb0/homebrew/Astro Bot/sce_sys/param.json", '{ "titleId": "PPSA05555", "contentVersion": "01.002.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Astro Bot" } } }');
+  file("mnt/usb0/homebrew/Astro Bot/eboot.bin", Buffer.alloc(40));
+  file("mnt/usb0/PPSA01111.txt", "");
   symlinkSync(join(root, "user"), join(root, "data"));
   symlinkSync(join(root, "user/app/notes.txt"), join(root, "user/app/link.txt"));
   server = await startServer(root);
@@ -93,13 +96,28 @@ test("answers 404 for a missing folder or a file", async () => {
 });
 
 const size = async (path: string) => {
-  const res = await fetch(server.base + `/api/files/size?path=${encodeURIComponent(path)}`);
+  const res = await fetch(server.base + `/api/files/info?path=${encodeURIComponent(path)}`);
   return { status: res.status, body: await res.json() };
 };
 
-test("works out a folder's size on a game drive", async () => {
-  expect(await size(join(root, "user/app/PPSA01111"))).toEqual({ status: 200, body: { size: 300 } });
-  expect(await size(join(root, "mnt/usb0"))).toEqual({ status: 200, body: { size: 0 } });
+test("works out a folder's size and file count on a game drive", async () => {
+  expect((await size(join(root, "user/app/PPSA01111"))).body).toMatchObject({ size: 300, files: 1 });
+  expect((await size(join(root, "mnt"))).status).toBe(403);
+  const param = statSync(join(root, "mnt/usb0/homebrew/Astro Bot/sce_sys/param.json")).size;
+  expect((await size(join(root, "mnt/usb0/homebrew"))).body).toEqual({ size: 40 + param, files: 2, game: null });
+});
+
+test("names the game in a folder: its own sce_sys whatever the folder's name, else appmeta or app.pkg for a title ID", async () => {
+  expect((await size(join(root, "mnt/usb0/homebrew/Astro Bot"))).body.game).toEqual({ titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" });
+  expect((await size(join(root, "user/app/PPSA02222"))).body.game).toEqual({ titleId: "PPSA02222", name: "Own Name", version: null });
+  expect((await size(join(root, "user/app/PPSA01111"))).body.game).toEqual({ titleId: "PPSA01111", name: "Leftover Game", version: null });
+  expect((await size(join(root, "user/app/CUSA00694"))).body.game).toEqual({ titleId: "CUSA00694", name: "Journey", version: "01.05" });
+  // Only folders hold games: a file named after a title ID isn't one.
+  expect((await size(join(root, "mnt/usb0/PPSA01111.txt"))).body.game).toBeNull();
+  // Listings only look inside folders named after a title ID, which keeps big folders quick.
+  expect((await list(join(root, "mnt/usb0/homebrew"))).body.entries[0]).toMatchObject({ name: "Astro Bot", title: null });
+  expect((await size(join(root, "user/app/PPSA03333-app0"))).body.game).toMatchObject({ titleId: "PPSA03333", name: "Dump Game" });
+  expect((await size(join(root, "user/app/notes.txt"))).body).toEqual({ size: 5, files: 1, game: null });
 });
 
 test("refuses folder sizes outside game drives, so system folders are never walked", async () => {

@@ -100,7 +100,9 @@ export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/
 
 /** True when the console's game loader registered a game at `path` or inside it. */
 export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
-export const fetchFolderSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/files/size", path)).then((r) => r.size);
+/** A folder's size and file count (null when something below couldn't be read), and its game when it is one. */
+export type FolderInfo = { size: number | null; files: number | null; game: { titleId: string; name: string; version: string | null } | null };
+export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/api/files/info", path));
 /** The diagnostics report: plain text to paste into a bug report. */
 export async function fetchDiagnostics() {
   const response = await fetch("/api/diagnostics");

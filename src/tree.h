@@ -17,6 +17,7 @@ typedef struct {
   unsigned long long bytes;   /* every regular file's size added up */
   unsigned long long need;    /* the space they take on a drive with the given cluster size */
   unsigned long long largest; /* the biggest single file */
+  unsigned long long files;   /* how many regular files */
 } tree_size_t;
 
 /* Measures a file or folder tree. Links count as one cluster. Returns -1 if anything was skipped. */
