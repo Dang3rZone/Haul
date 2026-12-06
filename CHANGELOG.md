@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.4.1] - 2026-12-06
+
+### Changed
+- While a newer Haul is out, the sidebar hides What's new, so the running version's notes aren't mistaken for the new version's.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
