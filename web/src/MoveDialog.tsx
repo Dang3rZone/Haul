@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
 import { ApiError, baseName, moveItem, parentOf, rootName, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
@@ -9,6 +9,8 @@ type Props = {
   game: Game;
   size: number | undefined;
   drives: Drive[];
+  /** Given while the game's size isn't known yet: measures it ahead of the size queue. */
+  onMeasure?: () => Promise<void>;
   onMoved: () => void;
   onClose: () => void;
 };
@@ -19,7 +21,7 @@ export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${
 const percent = (used: number, total: number) => (total ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
 
 /** One destination: what happens to the drive's space if the game goes there. */
-function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: string; game: Game; size: number | undefined; onPick: () => void }) {
+function Destination({ drive, root, game, size, busy, onPick }: { drive: Drive; root: string; game: Game; size: number | undefined; busy: boolean; onPick: () => void }) {
   const sameDrive = drive.id === game.drive;
   const incoming = sameDrive || size === undefined ? 0 : size;
   const tooBig = incoming > drive.free;
@@ -34,7 +36,7 @@ function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: 
 
   return (
     <li>
-      <button className="destination" disabled={tooBig} onClick={onPick} aria-label={`${placeLabel(drive, root)} ${detail}`}>
+      <button className="destination" disabled={tooBig || busy} onClick={onPick} aria-label={`${placeLabel(drive, root)} ${detail}`}>
         <span className="folder">{rootName(drive, root)}</span>
         <span className={tooBig ? "detail warn" : "detail"}>
           {sameDrive && <Zap aria-hidden="true" />}
@@ -55,7 +57,9 @@ function Destination({ drive, root, game, size, onPick }: { drive: Drive; root: 
 }
 
 /** The "Haul to" panel. Closes on Esc, on a click outside it, or with the close button. */
-export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
+export function MoveDialog({ game, size, drives, onMeasure, onMoved, onClose }: Props) {
+  // No destination can be picked before Haul knows whether the game fits.
+  const [measuring, setMeasuring] = useState(!!onMeasure);
   const [dest, setDest] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +67,11 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
   const current = drives.find((d) => d.id === game.drive);
 
   useClose(onClose);
+  useEffect(() => {
+    if (onMeasure) onMeasure().then(() => setMeasuring(false));
+    // Only when the panel opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function send(root: string, newName?: string) {
     setError(null);
@@ -109,7 +118,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
                 </h3>
                 <ul className="places">
                   {roots.map((root) => (
-                    <Destination key={root} drive={drive} root={root} game={game} size={size} onPick={() => send(root)} />
+                    <Destination key={root} drive={drive} root={root} game={game} size={size} busy={measuring} onPick={() => send(root)} />
                   ))}
                 </ul>
               </section>
@@ -130,6 +139,7 @@ export function MoveDialog({ game, size, drives, onMoved, onClose }: Props) {
             </button>
           </form>
         )}
+        {measuring && <p role="status">Measuring…</p>}
         {error && <p role="alert">{error}</p>}
       </aside>
     </div>

@@ -47,28 +47,42 @@ function useLayout(): [Layout, (layout: Layout) => void] {
 }
 
 /** Fetches folder sizes one at a time so a big scan never floods the console. A path measured once isn't
- * measured again when the games reload (after each task), so only moved or new games are walked. */
+ * measured again when the games reload (after each task), so only moved or new games are walked. `measure`
+ * lets the Haul to panel ask for one game ahead of the queue. */
 function useSizes(games: Game[]) {
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
-  const known = useRef(sizes);
-  known.current = sizes;
+  // Each path's walk, finished or running, so the queue and the panel never walk one twice. A failed one is
+  // forgotten, so it's tried again after the next reload.
+  const walks = useRef(new Map<string, Promise<void>>());
+
+  const measure = useCallback((path: string) => {
+    let walk = walks.current.get(path);
+    if (!walk) {
+      walk = fetchSize(path).then(
+        (size) => setSizes((current) => ({ ...current, [path]: size })),
+        () => {
+          walks.current.delete(path);
+        },
+      );
+      walks.current.set(path, walk);
+    }
+    return walk;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       for (const game of games) {
         if (cancelled) return;
-        if (game.size !== null || game.path in known.current) continue;
-        const size = await fetchSize(game.path).catch(() => undefined);
-        if (!cancelled && size !== undefined) setSizes((current) => ({ ...current, [game.path]: size }));
+        if (game.size === null) await measure(game.path);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [games]);
+  }, [games, measure]);
 
-  return sizes;
+  return { sizes, measure };
 }
 
 export function App() {
@@ -90,7 +104,7 @@ export function App() {
   const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
-  const sizes = useSizes(games);
+  const { sizes, measure } = useSizes(games);
 
   const load = useCallback(() => {
     Promise.all([fetchDrives(), fetchGames()])
@@ -356,6 +370,7 @@ export function App() {
         <MoveDialog
           game={moving}
           size={moving.size ?? sizes[moving.path] ?? undefined}
+          onMeasure={moving.size === null && !(moving.path in sizes) ? () => measure(moving.path) : undefined}
           drives={drives}
           onClose={() => setMoving(null)}
           onMoved={() => {
