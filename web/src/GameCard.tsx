@@ -33,9 +33,9 @@ const initials = (name: string) =>
     .join("");
 
 /** alsoOn: where the other copies of this title ID are, with their versions. */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; onMove: () => void };
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void };
 
-export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove }: Props) {
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -53,7 +53,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Prop
       </div>
       <div className="info">
         <span className="name">{game.name}</span>
-        {game.running && <span className="playing">Playing</span>}
+        {running && <span className="playing">Playing</span>}
         <span className="place">{place}</span>
         <span className="title-id">{game.titleId}</span>
         {/* Labelled rows, so a long version or size gets its own line instead of crowding the title ID. */}
@@ -76,7 +76,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Prop
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved. */}
       {game.kind !== "installed" && (
-        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={game.running} title={game.running ? "Close the game first" : undefined}>
+        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
           Haul
         </button>
       )}
