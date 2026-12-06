@@ -22,6 +22,7 @@
 #include "http.h"
 #include "log.h"
 #include "notify.h"
+#include "running.h"
 #include "tree.h"
 
 #define COPY_CHUNK (1024 * 1024)
@@ -440,6 +441,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
   task_t *t;
 
   if(!name) name = strrchr(src, '/') + 1;
+  if(kind == TASK_MOVE && running_blocks(src)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
   if(!tasks_valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
   if(root_vfs(root, &vfs, existing)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
@@ -521,6 +523,7 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
   strbuf_t body = {0};
   task_t *t;
 
+  if(running_blocks(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", path);
   t->kind = TASK_DELETE;

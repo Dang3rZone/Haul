@@ -26,7 +26,7 @@ ifndef PS5_PAYLOAD_SDK
 endif
 	$(PS5_PAYLOAD_SDK)/bin/prospero-clang -Oz -Wall -Werror -Isrc -DHAUL_VERSION=\"$(VERSION)\" \
 	  `$(PS5_PAYLOAD_SDK)/bin/prospero-pkg-config libmicrohttpd --cflags` \
-	  -o $@ $(SRCS) `$(PS5_PAYLOAD_SDK)/bin/prospero-pkg-config libmicrohttpd --libs` -lSceIpmi -lSceAppInstUtil
+	  -o $@ $(SRCS) `$(PS5_PAYLOAD_SDK)/bin/prospero-pkg-config libmicrohttpd --libs` -lSceIpmi -lSceAppInstUtil -lSceSystemService
 	$(PS5_PAYLOAD_SDK)/bin/prospero-strip $@
 
 $(LINUX_BIN): $(SRCS) $(HDRS) Makefile

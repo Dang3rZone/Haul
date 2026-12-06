@@ -87,6 +87,25 @@ loader_answers(void) {
   return answers;
 }
 
+int
+loader_mounted(const char *title_id, char *path, size_t size) {
+  strbuf_t reply = {0};
+  const char *p = games(&reply);
+  char key[32] = "\"title_id\":\"";
+  int found = 0;
+
+  /* A title ID is 9 characters, so the key fits. */
+  strcat(strcat(key, title_id), "\"");
+  /* Each game's fields run from its "path" to the next one's. */
+  while(!found && p && (p = json_string(p, "path", path, size))) {
+    const char *next = strstr(p, "\"path\":"), *id = strstr(p, key), *mounted = strstr(p, "\"mounted\":true");
+
+    found = id && mounted && (!next || (id < next && mounted < next));
+  }
+  strbuf_free(&reply);
+  return found ? 0 : -1;
+}
+
 static int
 registered(const char *path) {
   strbuf_t reply = {0};

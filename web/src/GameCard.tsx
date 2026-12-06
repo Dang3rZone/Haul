@@ -53,6 +53,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Prop
       </div>
       <div className="info">
         <span className="name">{game.name}</span>
+        {game.running && <span className="playing">Playing</span>}
         <span className="place">{place}</span>
         <span className="title-id">{game.titleId}</span>
         {/* Labelled rows, so a long version or size gets its own line instead of crowding the title ID. */}
@@ -75,7 +76,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, onMove }: Prop
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved. */}
       {game.kind !== "installed" && (
-        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`}>
+        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={game.running} title={game.running ? "Close the game first" : undefined}>
           Haul
         </button>
       )}
