@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import { DONE_VISIBLE_MS } from "../../web/src/Tasks";
@@ -19,6 +19,7 @@ let moveReply: { status: number; body: unknown };
 let calls: string[];
 let gameLoads: number;
 let registered: boolean;
+let sizeRequests: string[];
 
 beforeEach(() => {
   games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
@@ -27,6 +28,7 @@ beforeEach(() => {
   calls = [];
   gameLoads = 0;
   registered = false;
+  sizeRequests = [];
   stubFetch((url, init) => {
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
@@ -36,6 +38,10 @@ beforeEach(() => {
     }
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/loader?")) return reply({ registered });
+    if (url.startsWith("/api/size?")) {
+      sizeRequests.push(new URLSearchParams(url.split("?")[1]).get("path")!);
+      return reply({ size: GB });
+    }
     if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
   });
@@ -111,6 +117,21 @@ test("moving queues the task, shows its progress and reloads the games when it f
   await act(() => new Promise((r) => setTimeout(r, 1100)));
   expect(screen.getByText("Done")).toBeTruthy();
   expect(screen.getByText("No games here yet.")).toBeTruthy();
+});
+
+test("after a move only games whose size isn't known yet are measured", async () => {
+  const folder = (id: string, path = `/data/${id}`): Game => ({ drive: "internal", kind: "folder", name: id, titleId: id, path, icon: false, size: null });
+  games = [folder("PPSA01111"), folder("PPSA02222")];
+  tasks = [{ id: 4, from: "/data/PPSA02222", to: "/data/homebrew/PPSA02222", state: "running", done: 1, total: 2, error: null }];
+  render(<App />);
+  await waitFor(() => expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222"]));
+
+  games = [folder("PPSA01111"), folder("PPSA02222", "/data/homebrew/PPSA02222")];
+  tasks = [{ ...tasks[0], state: "done", done: 2 }];
+  await act(() => new Promise((r) => setTimeout(r, 1100)));
+  await waitFor(() => expect(sizeRequests).toHaveLength(3));
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222", "/data/homebrew/PPSA02222"]);
 });
 
 test("a name clash offers the suggested name to move under instead", async () => {

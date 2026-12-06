@@ -46,16 +46,19 @@ function useLayout(): [Layout, (layout: Layout) => void] {
   return [layout, save];
 }
 
-/** Fetches folder sizes one at a time so a big scan never floods the console. */
+/** Fetches folder sizes one at a time so a big scan never floods the console. A path measured once isn't
+ * measured again when the games reload (after each task), so only moved or new games are walked. */
 function useSizes(games: Game[]) {
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
+  const known = useRef(sizes);
+  known.current = sizes;
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       for (const game of games) {
         if (cancelled) return;
-        if (game.size !== null) continue;
+        if (game.size !== null || game.path in known.current) continue;
         const size = await fetchSize(game.path).catch(() => undefined);
         if (!cancelled && size !== undefined) setSizes((current) => ({ ...current, [game.path]: size }));
       }
