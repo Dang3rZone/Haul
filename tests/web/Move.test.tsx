@@ -20,6 +20,8 @@ let calls: string[];
 let gameLoads: number;
 let registered: boolean;
 let sizeRequests: string[];
+/** Holds a path's size answer, as the console does while it walks the folder. */
+let sizeGates: Record<string, Promise<void>>;
 
 beforeEach(() => {
   games = [{ drive: "internal", kind: "image", name: "Saros.exfat", titleId: "PPSA07632", path: "/data/Saros.exfat", icon: false, size: 512 * 1024 ** 2 }];
@@ -29,6 +31,7 @@ beforeEach(() => {
   gameLoads = 0;
   registered = false;
   sizeRequests = [];
+  sizeGates = {};
   stubFetch((url, init) => {
     if (init?.method === "POST") calls.push(url);
     if (url === "/api/drives") return reply({ drives });
@@ -39,8 +42,9 @@ beforeEach(() => {
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/loader?")) return reply({ registered });
     if (url.startsWith("/api/size?")) {
-      sizeRequests.push(new URLSearchParams(url.split("?")[1]).get("path")!);
-      return reply({ size: GB });
+      const path = new URLSearchParams(url.split("?")[1]).get("path")!;
+      sizeRequests.push(path);
+      return (sizeGates[path] ?? Promise.resolve()).then(() => reply({ size: 512 * 1024 ** 2 }));
     }
     if (url.startsWith("/api/move?")) return reply(moveReply.body, moveReply.status);
     if (url.startsWith("/api/tasks/cancel?")) return reply({});
@@ -132,6 +136,31 @@ test("after a move only games whose size isn't known yet are measured", async ()
   await waitFor(() => expect(sizeRequests).toHaveLength(3));
   await act(() => new Promise((r) => setTimeout(r, 50)));
   expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222", "/data/homebrew/PPSA02222"]);
+});
+
+test("the panel measures a game whose size isn't known yet, ahead of the queue, before any destination can be picked", async () => {
+  const folder = (id: string): Game => ({ drive: "internal", kind: "folder", name: id, titleId: id, path: `/data/${id}`, icon: false, size: null });
+  games = [folder("PPSA01111"), folder("PPSA02222")];
+  let release = () => {};
+  let releaseQueue = () => {};
+  sizeGates = { "/data/PPSA01111": new Promise((r) => (releaseQueue = r)), "/data/PPSA02222": new Promise((r) => (release = r)) };
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Haul PPSA02222" }));
+  const dialog = screen.getByRole("dialog", { name: "Haul PPSA02222" });
+  expect(within(dialog).getByRole("status").textContent).toBe("Measuring…");
+  expect(destinations(dialog).every((b) => b.disabled)).toBe(true);
+  await vi.waitFor(() => expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222"]));
+
+  release();
+  const usb = await within(dialog).findByRole("button", { name: "USB 1 › root 512.0 MB free after" });
+  expect((usb as HTMLButtonElement).disabled).toBe(false);
+  expect(within(dialog).queryByRole("status")).toBeNull();
+  const card = screen.getAllByRole("listitem").filter((li) => !dialog.contains(li))[1];
+  expect(card.querySelector(".size")!.textContent).toContain("512.0 MB");
+  // The queue then skips the game the panel measured.
+  releaseQueue();
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(sizeRequests).toEqual(["/data/PPSA01111", "/data/PPSA02222"]);
 });
 
 test("a name clash offers the suggested name to move under instead", async () => {
