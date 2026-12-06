@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.3] - 2026-12-06
+
+### Fixed
+- The new version notice in the PS5's browser says to update from the payload manager instead of linking to the GitHub release, which the console can't use.
+
 ## [0.3.2] - 2026-12-06
 
 ### Added
