@@ -99,6 +99,7 @@ Deliberate gaps, so nobody fixes them by accident.
 - Images are named from the file name.
 - PS5 update packages show as Package with the game's name, so they look like a second copy of the game. Nothing known in a PS5 package marks an update yet (PS4 ones show as Update).
 - Only direct children of the scan roots are found, not games in subfolders.
+- Games measures each folder once per page load. A game folder changed from Files (a file added or deleted inside it) keeps its old size until the page is reloaded.
 - One task at a time, and the history is lost when Haul restarts.
 - A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
 - A running delete can't be cancelled.
