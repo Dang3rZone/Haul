@@ -2,6 +2,19 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.3.2] - 2026-12-06
+
+### Added
+- Type chips in Games (Folders, Images, Packages, Installed, Payloads) that combine with the sidebar folder and the search, kept in the URL.
+- Format badges on game cards: exFAT, FFPKG, FFPFS, FFPFSC and PKG from the file, Plain, LZ4 or ZSTD for game folders.
+- Duplicate games: a game whose title ID is listed more than once shows where the other copies are, with their versions. DLC and update packages don't count.
+- Pinned folders in the sidebar, by folder name with the drive under it. Pressing one opens Files there, from Games too, and keeps what's copied.
+- A What's new dialog once after each update, and a What's new link under Report a bug. The notes come from `release-notes.txt`, which is also the release's tag message.
+
+### Changed
+- Installed moved from the sidebar folders to the type chips.
+- Sidebar folder buttons and type chips are 44 px tall, and badges keep their case (exFAT).
+
 ## [0.3.1] - 2026-12-05
 
 ### Added

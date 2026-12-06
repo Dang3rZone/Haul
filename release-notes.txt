@@ -1,9 +1,12 @@
-Haul 0.3.1 by Dang3rZone
+Haul 0.3.2 by Dang3rZone
 
-Haul can now be kept up to date through a payload manager, and it lists a few more of your games.
+Games are easier to sort through, and your pinned folders are now one press away.
 
-- A payload manager source with every release. Add https://github.com/Dang3rZone/Haul/releases/latest/download/payloads.json in Settings, Manage Sources, Add Source and each new Haul shows up as an update, with its icon
-- .ffpfs disk images show up in Games
-- PS4 update packages show as Update instead of looking like a second copy of the game
+- Filter Games by type (folders, images, packages, installed and payloads) together with the drive and folder in the sidebar
+- Badges show each game's format, like exFAT, FFPKG or PKG, and whether a game folder is Plain, LZ4 or ZSTD
+- Games you have more than once are flagged, with where the other copies are and their versions
+- Pinned folders are also in the sidebar now. Press one to open it in Files, from Games too
+- This What's new window opens once after each update, and again any time from the sidebar
+- Bigger sidebar buttons for the controller
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
