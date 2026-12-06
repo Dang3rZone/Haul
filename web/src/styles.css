@@ -180,6 +180,16 @@ svg {
   color: var(--copper-hi);
 }
 
+/* A button that reads like the credit links (What's new). */
+.link,
+.link:hover {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+}
+
 .views {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1210,6 +1220,21 @@ button.danger.solid svg {
 
 .modal-buttons button {
   margin-left: 10px;
+}
+
+.modal-buttons .credit {
+  margin-right: auto;
+}
+
+/* Plain text from release-notes.txt: its line breaks and bullets show as written, long links wrap. */
+.notes {
+  margin: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.5;
+  color: var(--steel);
 }
 
 @media (max-width: 600px) {

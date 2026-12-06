@@ -108,6 +108,9 @@ export async function fetchDiagnostics() {
   return response.text();
 }
 
+/** The running Haul's version. Dev builds are `0.0.0-<sha>`. */
+export const fetchVersion = () => getJson<{ version: string }>("/api/version").then((r) => r.version);
+
 export type Update = { version: string; url: string };
 
 /** "0.10.0" is newer than "0.9.0". */
@@ -121,7 +124,7 @@ function isNewer(a: string, b: string) {
  * an offline console, the rate limit, or the 404 while the repo is private. */
 export async function fetchUpdate(): Promise<Update | null> {
   try {
-    const { version } = await getJson<{ version: string }>("/api/version");
+    const version = await fetchVersion();
     if (version.includes("-")) return null;
     const release = await getJson<{ tag_name: string; html_url: string }>("https://api.github.com/repos/Dang3rZone/Haul/releases/latest");
     const latest = release.tag_name.replace(/^v/, "");

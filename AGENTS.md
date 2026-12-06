@@ -70,4 +70,4 @@ Not planned: installing packages, loading payloads, cheats, save management, a f
 - One PR, one change. A second fix or feature goes in another PR.
 - `Closes #N` in the description, and fill in the PR template.
 - Describe only what is in the diff and only the tests you ran.
-- Never change the version, CHANGELOG.md or the release workflow. Only the maintainer releases.
+- Never change the version, CHANGELOG.md, release-notes.txt or the release workflow. Only the maintainer releases.
