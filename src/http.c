@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
 
 #include "assets.h"
 #include "drives.h"
@@ -17,6 +20,9 @@
 #include "pins.h"
 #include "running.h"
 #include "tasks.h"
+#include "update.h"
+
+#define LOCAL_REPLY_MAX (8 * 1024 * 1024)
 
 /* `drives` is read once for the request when the route needs it, else NULL. */
 typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn, const drives_t *drives);
@@ -60,7 +66,41 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/pins/remove", api_pins_remove, 0},
   {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks, 0},
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
+  {MHD_HTTP_METHOD_POST, "/api/update", api_update, 0},
 };
+
+const char *
+http_local(unsigned short port, const char *port_env, const char *request, int timeout, strbuf_t *reply) {
+  struct sockaddr_in addr = {0};
+  struct timeval wait = {timeout, 0};
+  char chunk[4096];
+  const char *body;
+  ssize_t n;
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+
+#ifndef __PROSPERO__
+  if(getenv(port_env)) port = (unsigned short)atoi(getenv(port_env));
+#else
+  (void)port_env;
+#endif
+  if(fd < 0) return NULL;
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &wait, sizeof(wait));
+  if(connect(fd, (struct sockaddr *)&addr, sizeof(addr)) || send(fd, request, strlen(request), 0) != (ssize_t)strlen(request)) {
+    close(fd);
+    return NULL;
+  }
+  while(reply->len < LOCAL_REPLY_MAX && (n = recv(fd, chunk, sizeof(chunk) - 1, 0)) > 0) {
+    chunk[n] = 0;
+    strbuf_append(reply, chunk);
+  }
+  close(fd);
+  if(reply->failed || !reply->data || reply->len >= LOCAL_REPLY_MAX || !(body = strstr(reply->data, "\r\n\r\n"))) return NULL;
+  return body + 4;
+}
 
 enum MHD_Result
 http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body) {
