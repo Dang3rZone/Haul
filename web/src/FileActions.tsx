@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, X } from "lucide-react";
-import type { FileEntry, Pin } from "./api";
+import { useEffect, useState, type ReactNode } from "react";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, X } from "lucide-react";
+import { fetchFolderInfo, type FileEntry, type FolderInfo, type Pin } from "./api";
 import { useClose } from "./close";
+import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
 
 export type Selected = { path: string; entry: FileEntry };
@@ -19,6 +20,7 @@ type BarProps = {
   onCut: () => void;
   onCancelCopy: () => void;
   onView: () => void;
+  onInfo: () => void;
   onPaste: () => void;
   /** The open folder is a pinned destination. */
   pinned: boolean;
@@ -28,7 +30,7 @@ type BarProps = {
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onPaste, pinned, onPin, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onInfo, onPaste, pinned, onPin, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   return (
@@ -36,6 +38,11 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
       <button onClick={onView} disabled={!isFile}>
         <Eye aria-hidden="true" />
         View
+      </button>
+      {/* Folders are measured only on game drives, the same rule as folder downloads. */}
+      <button onClick={onInfo} disabled={!(selected?.entry.folder && selected.entry.downloadable)}>
+        <Info aria-hidden="true" />
+        Info
       </button>
       {/* A plain GET the browser downloads itself, so it can pause and resume it. */}
       <form method="get" action="/api/files/download">
@@ -116,6 +123,52 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
         {children}
       </div>
     </div>
+  );
+}
+
+/** A folder's size, file count and game, measured when opened. Only reads, so it works in /user/app too. */
+export function InfoDialog({ target, onClose }: { target: Selected; onClose: () => void }) {
+  const [info, setInfo] = useState<FolderInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    fetchFolderInfo(target.path).then(setInfo, (e: Error) => setError(e.message));
+  }, [target.path]);
+  const game = info && info.game;
+  return (
+    <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
+      <h2>{target.entry.name}</h2>
+      {error ? (
+        <p role="alert">Could not measure it: {error}</p>
+      ) : !info ? (
+        <p aria-busy="true">Measuring…</p>
+      ) : (
+        <dl className="meta">
+          {game && (
+            <>
+              <dt>Game</dt>
+              <dd>{game.name}</dd>
+              <dt>Title ID</dt>
+              <dd>{game.titleId}</dd>
+              {game.version && (
+                <>
+                  <dt>Version</dt>
+                  <dd>v{game.version}</dd>
+                </>
+              )}
+            </>
+          )}
+          <dt>Size</dt>
+          <dd>{info.size === null ? "unknown" : formatBytes(info.size)}</dd>
+          <dt>Files</dt>
+          <dd>{info.files === null ? "unknown" : info.files}</dd>
+        </dl>
+      )}
+      <div className="modal-buttons">
+        <button className="primary" onClick={onClose} autoFocus>
+          Close
+        </button>
+      </div>
+    </Modal>
   );
 }
 

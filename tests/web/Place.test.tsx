@@ -27,7 +27,7 @@ beforeEach(() => {
     if (url === "/api/drives") return reply({ drives });
     if (url === "/api/games") return reply({ games });
     if (url === "/api/tasks") return reply({ tasks: [] });
-    if (url.startsWith("/api/files/size")) return reply({ size: 0 });
+    if (url.startsWith("/api/files/info")) return reply({ size: 0 });
     if (url.startsWith("/api/files")) return listings[path] ? reply(listings[path]) : reply({ error: "not found" }, 404);
   });
 });

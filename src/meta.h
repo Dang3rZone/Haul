@@ -22,5 +22,6 @@ unsigned char *meta_package_icon(const char *path, size_t *len);
 int meta_folder(const char *dir, char *title_id, char *name, char *version);
 /* True for a param.json of a media app or web shortcut (applicationCategoryType 65536), not a game. */
 int meta_is_media_app(const char *param_json);
-/* Reads the game name from the param.json, param.sfo or PS4 app.pkg at `param` into `name`. Returns 0 when found. */
-int meta_title_name(const char *param, char *name);
+/* Reads a game's title ID, name and version (NULL to skip it) from the param.json, param.sfo or PS4 app.pkg at
+ * `param`. Returns 0 when it has a name. */
+int meta_read(const char *param, char *title_id, char *name, char *version);

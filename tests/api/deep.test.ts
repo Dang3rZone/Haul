@@ -41,7 +41,7 @@ afterAll(async () => {
 
 test("sizes of a very deep folder", async () => {
   expect(await (await query("/api/size", "data/homebrew/Deep")).json()).toEqual({ size: 1000 });
-  expect(await (await query("/api/files/size", "data/homebrew/Deep")).json()).toEqual({ size: 1000 });
+  expect(await (await query("/api/files/info", "data/homebrew/Deep")).json()).toEqual({ size: 1000, files: 2, game: null });
 });
 
 test("downloads a very deep folder", async () => {

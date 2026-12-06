@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2 } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderSize, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
-import { ActionBar, ConfirmDelete, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
+import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
+import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { formatBytes } from "./format";
@@ -36,7 +36,7 @@ type Props = {
   onPins?: (pins: Pin[]) => void;
 };
 
-type Dialog = { kind: "mkdir" } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string };
+type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
@@ -51,8 +51,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
 
   // Only answered on game drives; elsewhere the column just shows no size.
   const loadSize = (path: string) =>
-    fetchFolderSize(path)
-      .then((size) => setSizes((s) => ({ ...s, [path]: size })))
+    fetchFolderInfo(path)
+      .then((info) => setSizes((s) => ({ ...s, [path]: info.size })))
       .catch(() => setSizes((s) => ({ ...s, [path]: null })));
 
   async function open(path: string | undefined, depth: number) {
@@ -181,6 +181,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
         clipboard={clipboard}
         onNewFolder={() => setDialog({ kind: "mkdir" })}
         onRename={() => selected && setDialog({ kind: "rename", target: selected })}
+        onInfo={() => selected && setDialog({ kind: "info", target: selected })}
         onCopy={() => setClipboard(selected && { ...selected, cut: false })}
         onCut={() => setClipboard(selected && { ...selected, cut: true })}
         onCancelCopy={() => setClipboard(null)}
@@ -302,6 +303,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
           onSubmit={(name) => paste(dialog.dest, name)}
         />
       )}
+      {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "delete" && (
         <ConfirmDelete
           target={dialog.target}

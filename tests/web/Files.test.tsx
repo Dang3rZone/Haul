@@ -52,7 +52,7 @@ beforeEach(() => {
     if (url.startsWith("/api/files/read")) {
       return path in contents ? new Response(contents[path], { status: 200 }) : reply({ error: "not found" }, 404);
     }
-    if (url.startsWith("/api/files/size")) {
+    if (url.startsWith("/api/files/info")) {
       sizeRequests.push(path);
       return path.startsWith("/user") ? reply({ size: 3 * 1024 ** 3 }) : reply({ error: "not on a game drive" }, 403);
     }

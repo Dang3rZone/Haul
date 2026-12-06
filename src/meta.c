@@ -302,11 +302,10 @@ meta_is_media_app(const char *param_json) {
 }
 
 int
-meta_title_name(const char *param, char *name) {
-  char title_id[16];
+meta_read(const char *param, char *title_id, char *name, char *version) {
   size_t len = strlen(param);
-  int err = len > 4 && !strcmp(param + len - 4, ".sfo")   ? meta_param_sfo(param, title_id, name, NULL)
-            : len > 4 && !strcmp(param + len - 4, ".pkg") ? meta_pkg(param, title_id, name, NULL)
-                                                          : meta_param_json(param, title_id, name, NULL);
+  int err = len > 4 && !strcmp(param + len - 4, ".sfo")   ? meta_param_sfo(param, title_id, name, version)
+            : len > 4 && !strcmp(param + len - 4, ".pkg") ? meta_pkg(param, title_id, name, version)
+                                                          : meta_param_json(param, title_id, name, version);
   return err || !name[0] ? -1 : 0;
 }

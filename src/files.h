@@ -12,7 +12,7 @@ int files_writable(const drives_t *drives, const char *path, int allow_root, cha
 int files_on_game_drive(const drives_t *drives, const char *path);
 
 enum MHD_Result api_files(struct MHD_Connection *conn, const drives_t *drives);
-enum MHD_Result api_files_size(struct MHD_Connection *conn, const drives_t *drives);
+enum MHD_Result api_files_info(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_files_read(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_files_download(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_files_mkdir(struct MHD_Connection *conn, const drives_t *drives);

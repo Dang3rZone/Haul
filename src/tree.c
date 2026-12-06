@@ -105,6 +105,7 @@ measure(const char *path, const struct stat *st, void *ctx) {
   /* On exFAT many small files use far more space than their sizes add up to. */
   m->size->need += S_ISREG(st->st_mode) ? (bytes + m->cluster - 1) / m->cluster * m->cluster : m->cluster;
   m->size->bytes += bytes;
+  m->size->files += S_ISREG(st->st_mode);
   if(bytes > m->size->largest) m->size->largest = bytes;
   return 0;
 }
