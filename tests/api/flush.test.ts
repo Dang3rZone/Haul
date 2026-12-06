@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -19,7 +19,7 @@ async function moveToUsb(env: Record<string, string>) {
   writeFileSync(join(root, "data/homebrew/Game/eboot.bin"), Buffer.alloc(1000, 1));
   mkdirSync(join(root, "user"));
   mkdirSync(join(root, "mnt/usb0"), { recursive: true });
-  server = await startServer(root, env);
+  server = await startServer(root, { ...env, HAUL_NOTIFY: join(root, "notify.log") });
   const query = new URLSearchParams({ path: join(root, "data/homebrew/Game"), dest: join(root, "mnt/usb0") });
   expect((await fetch(`${server.base}/api/move?${query}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(202);
   for (let i = 0; i < 100; i++) {
@@ -30,14 +30,19 @@ async function moveToUsb(env: Record<string, string>) {
   throw new Error("the move never finished");
 }
 
-test("a move between drives deletes the original only after the copy is flushed", async () => {
+/** The newest console notification. The first is Haul's own start. */
+const lastNotification = () => readFileSync(join(root, "notify.log"), "utf8").trim().split("\n").pop();
+
+test("a move between drives deletes the original only after the copy is flushed, and the console is told", async () => {
   expect(await moveToUsb({})).toMatchObject({ state: "done", error: null });
   expect(existsSync(join(root, "mnt/usb0/Game/eboot.bin"))).toBe(true);
   expect(existsSync(join(root, "data/homebrew/Game"))).toBe(false);
+  expect(lastNotification()).toBe("Haul: Game moved");
 });
 
-test("if the copy can't be flushed to disk, the move fails and the original is kept", async () => {
+test("if the copy can't be flushed to disk, the move fails, the original is kept and the console is told why", async () => {
   expect(await moveToUsb({ HAUL_FAIL_FLUSH: "1" })).toMatchObject({ state: "failed" });
   expect(existsSync(join(root, "data/homebrew/Game/eboot.bin"))).toBe(true);
   expect(readdirSync(join(root, "mnt/usb0"))).toEqual([]);
+  expect(lastNotification()).toBe("Haul: Game could not be moved: Input/output error");
 });
