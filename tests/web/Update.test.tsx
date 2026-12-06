@@ -39,7 +39,8 @@ test.each([
   await screen.findByRole("button", { name: "Report a bug" });
   await new Promise((r) => setTimeout(r, 20));
   expect(asked).toContain(RELEASES);
-  expect(screen.queryByText(/is out/)).toBeNull();
+  // The notice itself: release notes in the What's new dialog can say "is out" too.
+  expect(document.querySelector(".update")).toBeNull();
 });
 
 test("a dev build doesn't ask", async () => {
