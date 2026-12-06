@@ -146,6 +146,10 @@ export async function fetchUpdate(): Promise<Update | null> {
     return null;
   }
 }
+
+/** Has the payload manager update Haul. Resolves with the version it starts, once that copy is stored. */
+export const startUpdate = () => getJson<{ version: string }>("/api/update", { method: "POST" });
+
 export const fetchTasks = () => getJson<{ tasks: Task[] }>("/api/tasks").then((r) => r.tasks);
 export const cancelTask = (id: number) => getJson<object>(`/api/tasks/cancel?id=${id}`, { method: "POST" });
 
