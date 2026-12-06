@@ -309,7 +309,8 @@ export function App() {
         <button className="report-bug" onClick={() => setReporting(true)}>
           Report a bug
         </button>
-        {version && (
+        {/* With a newer release out, the running version's notes would only confuse. */}
+        {version && !update && (
           <button className="credit link" onClick={() => setShowNew(true)}>
             What's new
           </button>
