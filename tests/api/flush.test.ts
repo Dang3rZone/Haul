@@ -41,8 +41,21 @@ test("a move between drives deletes the original only after the copy is flushed,
 });
 
 test("if the copy can't be flushed to disk, the move fails, the original is kept and the console is told why", async () => {
-  expect(await moveToUsb({ HAUL_FAIL_FLUSH: "1" })).toMatchObject({ state: "failed" });
+  expect(await moveToUsb({ HAUL_FAIL_FLUSH: "5" })).toMatchObject({ state: "failed" });
   expect(existsSync(join(root, "data/homebrew/Game/eboot.bin"))).toBe(true);
   expect(readdirSync(join(root, "mnt/usb0"))).toEqual([]);
-  expect(lastNotification()).toBe("Haul: Game could not be moved: Input/output error");
+  expect(lastNotification()).toBe("Haul: Game could not be moved: the drive couldn't be read or written, check its connection");
+});
+
+test.each([
+  [28, "the drive is full"],
+  [30, "the drive is read-only"],
+  [2, "it was moved or deleted meanwhile"],
+  [13, "the console didn't allow it"],
+  [1, "the console didn't allow it"],
+  [36, "a name or path is too long"],
+  [75, "Value too large for defined data type"],
+])("a failed copy says why in plain words, or the system's own text (errno %i)", async (errno, words) => {
+  expect(await moveToUsb({ HAUL_FAIL_FLUSH: String(errno) })).toMatchObject({ state: "failed", error: words });
+  expect(lastNotification()).toBe(`Haul: Game could not be moved: ${words}`);
 });
