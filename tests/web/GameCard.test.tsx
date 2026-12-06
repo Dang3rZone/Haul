@@ -38,7 +38,7 @@ test("version and size are labelled rows under the title ID, and a game without 
 });
 
 test("the running copy reads Playing and can't be hauled until the game is closed", () => {
-  const { container, getByRole } = render(<GameCard game={{ ...game, running: true }} size={1} place="USB 1" index={0} onMove={() => {}} />);
+  const { container, getByRole } = render(<GameCard game={game} size={1} place="USB 1" index={0} running onMove={() => {}} />);
   expect(container.querySelector(".playing")?.textContent).toBe("Playing");
   const haul = getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement;
   expect(haul.disabled).toBe(true);
@@ -46,7 +46,7 @@ test("the running copy reads Playing and can't be hauled until the game is close
 });
 
 test("an installed game that runs reads Playing too", () => {
-  const { container } = render(<GameCard game={{ ...game, kind: "installed", running: true }} size={1} place="Internal" index={0} onMove={() => {}} />);
+  const { container } = render(<GameCard game={{ ...game, kind: "installed" }} size={1} place="Internal" index={0} running onMove={() => {}} />);
   expect(container.querySelector(".playing")?.textContent).toBe("Playing");
 });
 

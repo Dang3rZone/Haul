@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchPins, fetchSize, fetchUpdate, fetchVersion, parentOf, rootName, type Drive, type Game, type Pin, type Update } from "./api";
+import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -49,6 +49,30 @@ function useLayout(): [Layout, (layout: Layout) => void] {
 /** Fetches folder sizes one at a time so a big scan never floods the console. A path measured once isn't
  * measured again when the games reload (after each task), so only moved or new games are walked. `measure`
  * lets the Haul to panel ask for one game ahead of the queue. */
+/** What the console runs: asked when the page shows and every 5 s while it's visible, so the Playing label
+ * follows the console without a reload. Nothing is asked while the page is hidden, which is while a game is
+ * in front on the PS5, and coming back asks at once. */
+function useRunning() {
+  const [running, setRunning] = useState<Running | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const check = () => fetchRunning().then(setRunning, () => {});
+    const watch = () => {
+      clearInterval(timer);
+      if (document.visibilityState !== "visible") return;
+      check();
+      timer = setInterval(check, 5000);
+    };
+    watch();
+    document.addEventListener("visibilitychange", watch);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", watch);
+    };
+  }, []);
+  return running;
+}
+
 function useSizes(games: Game[]) {
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   // Each path's walk, finished or running, so the queue and the panel never walk one twice. A failed one is
@@ -104,6 +128,7 @@ export function App() {
   const [view, setView] = useState<"games" | "files">(start.view);
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
+  const running = useRunning();
   const { sizes, measure } = useSizes(games);
 
   const load = useCallback(() => {
@@ -354,6 +379,7 @@ export function App() {
                   place={placeOf(game)}
                   alsoOn={alsoOn(game)}
                   index={i}
+                  running={isRunning(game, running)}
                   onMove={() => setMoving(game)}
                 />
               ))}

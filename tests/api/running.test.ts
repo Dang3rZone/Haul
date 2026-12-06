@@ -69,8 +69,7 @@ afterAll(async () => {
 });
 
 async function running(server: Server) {
-  const games: { path: string; running?: boolean }[] = (await (await fetch(server.base + "/api/games")).json()).games;
-  return games.filter((g) => g.running).map((g) => g.path.slice(root.length + 1));
+  return (await fetch(server.base + "/api/running")).json();
 }
 
 const post = (server: Server, action: string, params: Record<string, string>) =>
@@ -81,9 +80,9 @@ async function refused(response: Response) {
   expect((await response.json()).error).toBe("close the game first");
 }
 
-test("no game running marks nothing and refuses nothing for it", async () => {
+test("no game running answers no title and refuses nothing for it", async () => {
   const server = await start({});
-  expect(await running(server)).toEqual([]);
+  expect(await running(server)).toEqual({ titleId: null });
   const response = await post(server, "files/rename", { path: at("mnt/usb0/homebrew/Clair"), name: "Clair2" });
   expect(response.status).toBe(200);
   await post(server, "files/rename", { path: at("mnt/usb0/homebrew/Clair2"), name: "Clair" });
@@ -91,7 +90,7 @@ test("no game running marks nothing and refuses nothing for it", async () => {
 
 test("a folder game is pinned down by the mount on /system_ex/app, and only that copy runs", async () => {
   const server = await start(mounts(at("mnt/usb0/homebrew/Clair")));
-  expect(await running(server)).toEqual(["mnt/usb0/homebrew/Clair"]);
+  expect(await running(server)).toEqual({ titleId: "PPSA17599", path: at("mnt/usb0/homebrew/Clair"), installed: false });
   // The copy itself, anything inside it and any folder that holds it.
   await refused(await post(server, "move", { path: at("mnt/usb0/homebrew/Clair"), dest: at("data") }));
   await refused(await post(server, "files/move", { path: at("mnt/usb0/homebrew/Clair/eboot.bin"), dest: at("data") }));
@@ -109,7 +108,7 @@ test("a folder game is pinned down by the mount on /system_ex/app, and only that
 
 test("an image or package game is pinned down by the loader's mounted entry, ahead of the loader's cache", async () => {
   const server = await start({ ...mounts("/data/krakencache/PPSA17599"), HAUL_LOADER_PORT: String(loaderPort) });
-  expect(await running(server)).toEqual(["data/homebrew/Clair"]);
+  expect(await running(server)).toEqual({ titleId: "PPSA17599", path: at("data/homebrew/Clair"), installed: false });
   await refused(await post(server, "files/delete", { path: at("data/homebrew/Clair") }));
   expect((await post(server, "files/rename", { path: at("mnt/usb0/homebrew/Clair"), name: "Clair B" })).status).toBe(200);
   await post(server, "files/rename", { path: at("mnt/usb0/homebrew/Clair B"), name: "Clair" });
@@ -117,7 +116,7 @@ test("an image or package game is pinned down by the loader's mounted entry, ahe
 
 test("when app0 isn't the loader's mount the installed copy runs, and nothing else is refused", async () => {
   const server = await start({ HAUL_RUNNING: "PPSA07631", HAUL_MOUNTS: "/mnt/sandbox/PPSA07631_000/app0=<src0>:/mnt/sandbox/pfsmnt/PPSA07631-app0" });
-  expect(await running(server)).toEqual(["user/app/PPSA07631"]);
+  expect(await running(server)).toEqual({ titleId: "PPSA07631", path: null, installed: true });
   // A folder copy of the same game isn't the one running.
   game("data/homebrew/Seven", "PPSA07631");
   expect((await post(server, "files/rename", { path: at("data/homebrew/Seven"), name: "Seven B" })).status).toBe(200);
@@ -126,7 +125,7 @@ test("when app0 isn't the loader's mount the installed copy runs, and nothing el
 
 test("when the copy can't be pinned down every copy with the title ID counts", async () => {
   const server = await start({ HAUL_RUNNING: "PPSA17599" });
-  expect((await running(server)).sort()).toEqual(["data/homebrew/Clair", "mnt/usb0/homebrew/Clair"]);
+  expect(await running(server)).toEqual({ titleId: "PPSA17599", path: null, installed: false });
   await refused(await post(server, "files/rename", { path: at("data/homebrew/Clair"), name: "Clair B" }));
   await refused(await post(server, "files/delete", { path: at("mnt/usb0/homebrew/Clair/eboot.bin") }));
   expect((await post(server, "files/rename", { path: at("data/homebrew/Other"), name: "Other B" })).status).toBe(200);

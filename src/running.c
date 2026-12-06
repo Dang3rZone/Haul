@@ -13,6 +13,7 @@
 
 #include "drives.h"
 #include "games.h"
+#include "http.h"
 #include "json.h"
 #include "loader.h"
 
@@ -84,13 +85,6 @@ running_read(running_t *r) {
   if(!strncmp(r->path, "/user/data/", 11)) memmove(r->path, r->path + 5, strlen(r->path + 5) + 1);
 }
 
-int
-running_is(const running_t *r, const char *path, const char *title_id, int installed) {
-  if(!r->title_id[0] || strcmp(title_id, r->title_id)) return 0;
-  if(r->installed) return installed;
-  return !r->path[0] || !strcmp(path, r->path);
-}
-
 /* True when `path` is `dir` or inside it. */
 static int
 within(const char *path, const char *dir) {
@@ -114,7 +108,7 @@ running_blocks(const char *path) {
   if(r.path[0]) return within(path, r.path) || within(r.path, path);
   /* The copy can't be pinned down: every listed copy with the title ID counts. */
   if(!(drives = drives_read())) return 1;
-  games_list(drives, NULL, &list);
+  games_list(drives, &list);
   snprintf(key, sizeof(key), "\"titleId\":\"%s\"", r.title_id);
   for(p = list.data; !blocks && p && (p = strstr(p, key)) && (p = json_string(p, "path", copy, sizeof(copy)));) {
     blocks = within(path, copy) || within(copy, path);
@@ -122,4 +116,22 @@ running_blocks(const char *path) {
   strbuf_free(&list);
   free(drives);
   return blocks;
+}
+
+enum MHD_Result
+api_running(struct MHD_Connection *conn, const drives_t *drives) {
+  strbuf_t body = {0};
+  running_t r;
+
+  (void)drives;
+  running_read(&r);
+  if(!r.title_id[0]) {
+    strbuf_append(&body, "{\"titleId\":null}");
+    return http_send_json(conn, MHD_HTTP_OK, &body);
+  }
+  strbuf_appendf(&body, "{\"titleId\":\"%s\",\"path\":", r.title_id);
+  if(r.path[0]) strbuf_append_json_string(&body, r.path);
+  else strbuf_append(&body, "null");
+  strbuf_appendf(&body, ",\"installed\":%s}", r.installed ? "true" : "false");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
 }
