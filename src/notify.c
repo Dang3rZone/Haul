@@ -3,6 +3,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef __PROSPERO__
@@ -26,6 +27,16 @@ notify_user(const char *fmt, ...) {
   va_end(args);
   sceKernelSendNotificationRequest(0, &req, sizeof(req), 0);
 #else
-  (void)fmt;
+  /* The Linux build appends each notification to the file HAUL_NOTIFY names, for the tests. */
+  const char *path = getenv("HAUL_NOTIFY");
+  FILE *f = path ? fopen(path, "a") : NULL;
+  va_list args;
+
+  if(!f) return;
+  va_start(args, fmt);
+  vfprintf(f, fmt, args);
+  va_end(args);
+  fputc('\n', f);
+  fclose(f);
 #endif
 }

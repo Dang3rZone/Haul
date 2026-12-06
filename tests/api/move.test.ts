@@ -49,7 +49,7 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-move-"));
   for (const dir of ["user", "data", "mnt/ext1", "mnt/usb0"]) mkdirSync(at(dir), { recursive: true });
   // USB 1 stands in for a FAT32 drive.
-  server = await startServer(root, { HAUL_FAT32: at("mnt/usb0") });
+  server = await startServer(root, { HAUL_FAT32: at("mnt/usb0"), HAUL_NOTIFY: at("notify.log") });
 });
 
 afterAll(async () => {
@@ -132,7 +132,7 @@ test("a file over 4 GB is refused for a FAT32 drive before anything is queued", 
   rmSync(at("data/Big4.exfat"));
 });
 
-test("cancel stops a running copy, removes the partial copy and keeps the original", async () => {
+test("cancel stops a running copy, removes the partial copy and keeps the original, with no console notification", async () => {
   file("data/Big.exfat");
   truncateSync(at("data/Big.exfat"), 512 * 1024 ** 2);
   const big = await (await move("data/Big.exfat", "mnt/usb0")).json();
@@ -145,6 +145,8 @@ test("cancel stops a running copy, removes the partial copy and keeps the origin
   expect((await finished(queued.id)).state).toBe("canceled");
   expect(existsSync(at("data/Big.exfat")) && existsSync(at("data/Queued/eboot.bin"))).toBe(true);
   expect(readdirSync(at("mnt/usb0")).filter((n) => n.startsWith(".haul-") || n === "Big.exfat" || n === "Queued")).toEqual([]);
+  const notes = existsSync(at("notify.log")) ? readFileSync(at("notify.log"), "utf8") : "";
+  expect(notes).not.toMatch(/Big\.exfat|Queued/);
   rmSync(at("data/Big.exfat"));
 });
 
