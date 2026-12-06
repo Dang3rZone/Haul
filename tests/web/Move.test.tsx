@@ -62,8 +62,9 @@ async function openMove() {
   return screen.getByRole("dialog", { name: "Haul Saros.exfat" });
 }
 
+/** The drive folders, not This device's download. */
 const destinations = (dialog: HTMLElement) =>
-  within(dialog).getAllByRole("button").filter((b) => b.classList.contains("destination")) as HTMLButtonElement[];
+  (within(dialog).getAllByRole("button") as HTMLButtonElement[]).filter((b) => b.classList.contains("destination") && !b.form);
 
 test("offers every drive folder except the current one, with the space left after the move", async () => {
   const dialog = await openMove();
@@ -74,6 +75,36 @@ test("offers every drive folder except the current one, with the space left afte
     "USB 1 › homebrew 512.0 MB free after",
     "USB 1 › etaHEN/games 512.0 MB free after",
   ]);
+});
+
+test("This device downloads the game as one file with a plain GET, a folder as a tar, and is hidden on the PS5", async () => {
+  let dialog = await openMove();
+  const download = within(dialog).getByRole("button", { name: "Download Saros.exfat" }) as HTMLButtonElement;
+  expect(download.textContent).toBe("Saros.exfatDownload, 512.0 MB");
+  expect([download.form!.method, new URL(download.form!.action).pathname]).toEqual(["get", "/api/files/download"]);
+  expect(new FormData(download.form!).get("path")).toBe("/data/Saros.exfat");
+  cleanup();
+
+  games = [{ drive: "internal", kind: "folder", name: "Saros", titleId: "PPSA07632", path: "/data/homebrew/PPSA07632", icon: false, size: null }];
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
+  dialog = screen.getByRole("dialog", { name: "Haul Saros" });
+  const tar = within(dialog).getByRole("button", { name: "Download PPSA07632.tar" }) as HTMLButtonElement;
+  expect(new FormData(tar.form!).get("path")).toBe("/data/homebrew/PPSA07632");
+  cleanup();
+
+  const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
+    dialog = screen.getByRole("dialog", { name: "Haul Saros" });
+    expect(within(dialog).queryByRole("region", { name: "This device" })).toBeNull();
+    expect(within(dialog).getByRole("region", { name: "USB 1" })).toBeTruthy();
+  } finally {
+    if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  }
 });
 
 test("warns when a loader registered the game, and only then", async () => {

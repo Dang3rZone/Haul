@@ -161,6 +161,8 @@ export function moveItem(path: string, dest: string, name?: string) {
 
 export const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 export const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+/** The PS5's own browser, which can't save files or use a release page. */
+export const onPs5 = () => /PlayStation/.test(navigator.userAgent);
 /** A scan root as the UI names it: "root" for a drive's top folder, else its path below the drive's first
  * root ("data", "homebrew", "etaHEN/games"). */
 export const rootName = (drive: Drive, root: string) =>
