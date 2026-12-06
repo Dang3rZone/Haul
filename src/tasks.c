@@ -77,9 +77,11 @@ canceled(task_t *t) {
 static int
 flush(int fd) {
 #ifndef __PROSPERO__
-  /* Lets the Linux tests check that a failed flush keeps the original. */
-  if(getenv("HAUL_FAIL_FLUSH")) {
-    errno = EIO;
+  /* Lets the Linux tests fail every flush with the errno HAUL_FAIL_FLUSH names. */
+  const char *fail = getenv("HAUL_FAIL_FLUSH");
+
+  if(fail) {
+    errno = atoi(fail);
     return -1;
   }
 #endif
@@ -145,6 +147,21 @@ copy_entry(const char *path, const struct stat *st, void *ctx) {
     return symlink(target, dst) ? 1 : 0;
   }
   return 0;
+}
+
+/* What went wrong in words a user can act on. Anything else keeps the system's own text. */
+static const char *
+plain_error(int err) {
+  switch(err) {
+  case ENOSPC: return "the drive is full";
+  case EIO: return "the drive couldn't be read or written, check its connection";
+  case EROFS: return "the drive is read-only";
+  case ENOENT: return "it was moved or deleted meanwhile";
+  case EACCES:
+  case EPERM: return "the console didn't allow it";
+  case ENAMETOOLONG: return "a name or path is too long";
+  default: return strerror(err);
+  }
 }
 
 static void
@@ -222,7 +239,7 @@ run(task_t *t) {
   make_dirs(parent);
   if(!t->copy) {
     if(!rename(t->src, t->dest)) return finish(t, DONE, NULL);
-    if(errno != EXDEV) return finish(t, FAILED, strerror(errno));
+    if(errno != EXDEV) return finish(t, FAILED, plain_error(errno));
     t->copy = 1;
   }
   if(free_space(parent) < t->need) return finish(t, FAILED, "not enough space");
@@ -235,7 +252,7 @@ run(task_t *t) {
   tree_remove(temp);
   c = (copy_t){t, strlen(t->src), temp, buf};
   if(tree_walk(t->src, copy_entry, NULL, &c)) {
-    const char *error = strerror(errno);
+    const char *error = plain_error(errno);
     int was_canceled = canceled(t);
 
     free(buf);
@@ -244,7 +261,7 @@ run(task_t *t) {
   }
   free(buf);
   if(rename(temp, t->dest)) {
-    const char *error = strerror(errno);
+    const char *error = plain_error(errno);
 
     tree_remove(temp);
     return finish(t, FAILED, error);
