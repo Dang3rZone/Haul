@@ -176,12 +176,12 @@ export const renameItem = (path: string, name: string) => post("rename", { path,
 export const deleteItem = (path: string) => post("delete", { path });
 /** Copies, or moves when `cut`. */
 export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });
-/** Uploads `file` into the folder `dir`, resuming the half upload Haul kept for the same folder, name and size.
+/** Uploads `file` into the folder `dir`. Haul checks it first, so a refusal comes before any data is sent.
  * `onStart` runs once Haul accepted it, while the data is sent. */
 export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void) {
   const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}`;
-  const { offset } = await getJson<{ offset: number }>(query);
-  const sent = getJson<{ path: string }>(`${query}&offset=${offset}`, { method: "POST", body: file.slice(offset) });
+  await getJson(query);
+  const sent = getJson<{ path: string }>(query, { method: "POST", body: file });
   onStart?.();
   return sent;
 }

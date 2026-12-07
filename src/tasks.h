@@ -16,12 +16,12 @@ enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *s
                             const char *from_drive, const char *to_drive);
 /* Queues deleting `path` (a file or a whole folder) unless another task is using it. Answers the request. */
 enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path);
-/* GET /api/files/upload: whether an upload may start, and the offset it resumes from. */
+/* GET /api/files/upload: whether an upload may start, checked before any data is sent. */
 enum MHD_Result api_upload_check(struct MHD_Connection *conn, const drives_t *drives);
 /* POST /api/files/upload: streams the body into a hidden temp and renames it into place once complete.
  * Called for every part of the request, with the state it keeps between them. */
 enum MHD_Result tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void **state);
-/* Ends an upload whose connection closed before its last part, keeping what arrived for a resume. */
+/* Ends an upload whose connection closed before its last part, and deletes the half file. */
 void tasks_upload_lost(void **state);
 /* A name a file or folder may get: no "/", not "." or "..", not Haul's hidden ".haul-" prefix. */
 int tasks_valid_name(const char *name);

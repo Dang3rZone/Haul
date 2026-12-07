@@ -12,9 +12,9 @@ const ended = (state: Task["state"] | undefined) => state !== undefined && state
 /** How long a finished move stays in the panel. Failed and canceled ones stay until dismissed. */
 export const DONE_VISIBLE_MS = 3000;
 
-/** Polls the task list every second while a move is queued or running, and calls `onFinished`
- * when a move ends so the lists can refresh. */
-export function useTasks(onFinished: () => void) {
+/** Polls the task list every second while a move is queued or running, or while `uploading` (an upload's task
+ * shows up once its request reaches Haul), and calls `onFinished` when a move ends so the lists can refresh. */
+export function useTasks(onFinished: () => void, uploading = false) {
   const [tasks, setTasks] = useState<Shown[]>([]);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const known = useRef<Map<number, Task["state"]> | null>(null);
@@ -54,10 +54,10 @@ export function useTasks(onFinished: () => void) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!tasks.some(active)) return;
+    if (!tasks.some(active) && !uploading) return;
     const timer = setTimeout(refresh, 1000);
     return () => clearTimeout(timer);
-  }, [tasks, refresh]);
+  }, [tasks, refresh, uploading]);
 
   useEffect(() => {
     const done = tasks.filter((t) => t.state === "done" && !hidden.has(t.id)).map((t) => t.id);

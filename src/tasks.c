@@ -4,10 +4,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #ifdef __PROSPERO__
@@ -628,23 +631,11 @@ typedef struct {
   char dest[PATH_MAX];
   char drive[16];
   unsigned long long size;
-  unsigned long long offset;
   unsigned long long need;
 } upload_args_t;
 
-/* The half upload a dropped connection left. An upload with the same destination, name and size resumes it.
- * A different upload, a cancel or a failure deletes it, and a restart removes it as a leftover. Guarded by
- * the lock. */
-static struct {
-  char dest[PATH_MAX];
-  char temp[PATH_MAX];
-  unsigned long long size;
-} partial;
-
-static const char upload_lost[] = "the connection was lost, upload it again to resume";
-
-/* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change, and
- * finds where it resumes. Called with the lock held. Returns 0, or answers the request and returns -1. */
+/* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. Called
+ * with the lock held. Returns 0, or answers the request and returns -1. */
 static int
 upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t *a, enum MHD_Result *answer) {
   const char *dir = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
@@ -669,15 +660,15 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   if(a->size > FAT32_FILE_MAX && is_fat32(dir)) {
     return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the file is over 4 GB, which a FAT32 drive can't hold"), -1;
   }
+  /* Writing into the running game's folder. A folder that only holds it is fine. */
+  if(running_blocks(a->dest)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first"), -1;
   for(task_t *t = tasks; t; t = t->next) {
     if(is_active(t)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the running task"), -1;
   }
   if(taken(a->dest)) return *answer = answer_exists(conn, dir, name, 1), -1;
-  a->offset = !strcmp(partial.dest, a->dest) && partial.size == a->size && !lstat(partial.temp, &st) &&
-              S_ISREG(st.st_mode) && (unsigned long long)st.st_size <= a->size ? (unsigned long long)st.st_size : 0;
-  /* Rounded up to the drive's cluster size, like a copy, less what the half upload already holds. */
+  /* Rounded up to the drive's cluster size, like a copy. */
   bsize = vfs.f_bsize ? vfs.f_bsize : 4096;
-  a->need = (a->size + bsize - 1) / bsize * bsize - a->offset / bsize * bsize;
+  a->need = (a->size + bsize - 1) / bsize * bsize;
   avail = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
   if(a->need > avail) return *answer = answer_no_space(conn, name, dir, a->need, avail), -1;
   return 0;
@@ -691,7 +682,7 @@ api_upload_check(struct MHD_Connection *conn, const drives_t *drives) {
 
   pthread_mutex_lock(&lock);
   if(!upload_check(conn, drives, &a, &answer)) {
-    strbuf_appendf(&body, "{\"offset\":%llu}", a.offset);
+    strbuf_append(&body, "{}");
     answer = http_send_json(conn, MHD_HTTP_OK, &body);
   }
   pthread_mutex_unlock(&lock);
@@ -714,65 +705,60 @@ upload_write(upload_t *u) {
   return 0;
 }
 
-/* Ends an upload that won't complete. A lost connection keeps what arrived for a resume. A cancel or a
- * failure deletes the half file. */
+/* Ends an upload that won't complete, and deletes the half file: a cancel, a failure or a lost connection. */
 static void
 upload_stop(void **state, state_t how, const char *error) {
   upload_t *u = *state;
-  int keep = error == upload_lost;
 
-  if(keep && u->fd >= 0) upload_write(u);
   if(u->fd >= 0) close(u->fd);
-  if(!keep) {
-    tree_remove(u->temp);
-    pthread_mutex_lock(&lock);
-    if(!strcmp(partial.temp, u->temp)) partial.temp[0] = partial.dest[0] = 0;
-    pthread_mutex_unlock(&lock);
-  }
+  tree_remove(u->temp);
   finish(u->task, how, error);
   free(u->buf);
   free(u);
   *state = NULL;
 }
 
-/* The first call: checks everything before any data is read, adds the task and opens the temp. A different
- * half upload is deleted. */
+/* A cut connection (a cable pulled, Wi-Fi gone) is never closed by the other side, and the upload would hold
+ * the task queue forever. TCP keepalive probes find it within about 40 s and the socket fails. MHD's own
+ * per-connection timeout isn't used: it has no effect with a thread per connection (1.0.0). */
+static void
+keep_alive(struct MHD_Connection *conn) {
+  const union MHD_ConnectionInfo *info = MHD_get_connection_info(conn, MHD_CONNECTION_INFO_CONNECTION_FD);
+  int on = 1, idle = 20, every = 5, count = 4;
+
+  if(!info) return;
+  setsockopt(info->connect_fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPINTVL, &every, sizeof(every));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+}
+
+/* The first call: checks everything before any data is read, adds the task and opens the temp. */
 static enum MHD_Result
 upload_start(struct MHD_Connection *conn, void **state) {
-  const char *offset = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "offset");
   const char *length = MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_CONTENT_LENGTH);
   drives_t *drives = drives_read();
   upload_t *u = calloc(1, sizeof(*u));
   task_t *t = calloc(1, sizeof(*t));
   enum MHD_Result answer = MHD_YES;
   upload_args_t a;
-  strbuf_t body = {0};
 
   pthread_mutex_lock(&lock);
   if(!drives || !u || !t || !(u->buf = malloc(COPY_CHUNK))) {
     answer = http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   } else if(upload_check(conn, drives, &a, &answer)) {
     /* Answered. */
-  } else if(!offset || strtoull(offset, NULL, 10) != a.offset) {
-    strbuf_appendf(&body, "{\"error\":\"resume\",\"offset\":%llu}", a.offset);
-    answer = http_send_json(conn, MHD_HTTP_CONFLICT, &body);
-  } else if(!length || strtoull(length, NULL, 10) != a.size - a.offset) {
+  } else if(!length || strtoull(length, NULL, 10) != a.size) {
     answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the length doesn't match the size");
-  } else if(!a.offset && snprintf(u->temp, sizeof(u->temp), "%s/" TEMP_PREFIX "%u", a.dir, next_id) >= (int)sizeof(u->temp)) {
+  } else if(snprintf(u->temp, sizeof(u->temp), "%s/" TEMP_PREFIX "%u", a.dir, next_id) >= (int)sizeof(u->temp)) {
     answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
   } else {
-    if(a.offset) snprintf(u->temp, sizeof(u->temp), "%s", partial.temp);
-    else if(partial.temp[0]) tree_remove(partial.temp);
-    snprintf(partial.dest, sizeof(partial.dest), "%s", a.dest);
-    snprintf(partial.temp, sizeof(partial.temp), "%s", u->temp);
-    partial.size = a.size;
     snprintf(t->src, sizeof(t->src), "%s", strrchr(a.dest, '/') + 1);
     snprintf(t->dest, sizeof(t->dest), "%s", a.dest);
     snprintf(t->to_drive, sizeof(t->to_drive), "%s", a.drive);
     t->kind = TASK_UPLOAD;
     t->copy = 1;
     t->total = a.size;
-    t->done = a.offset;
     t->need = a.need;
     t->state = RUNNING;
     add(t);
@@ -787,9 +773,10 @@ upload_start(struct MHD_Connection *conn, void **state) {
     free(t);
     return answer;
   }
+  keep_alive(conn);
   note_temp(u->temp);
-  if((u->fd = open(u->temp, O_WRONLY | O_CREAT, 0666)) < 0 || ftruncate(u->fd, (off_t)a.offset) ||
-     lseek(u->fd, (off_t)a.offset, SEEK_SET) < 0) {
+  tree_remove(u->temp);
+  if((u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
     const char *error = plain_error(errno);
 
     upload_stop(state, FAILED, error);
@@ -820,9 +807,6 @@ upload_finish(struct MHD_Connection *conn, void **state) {
   strbuf_append(&body, "{\"path\":");
   strbuf_append_json_string(&body, t->dest);
   strbuf_append(&body, "}");
-  pthread_mutex_lock(&lock);
-  partial.temp[0] = partial.dest[0] = 0;
-  pthread_mutex_unlock(&lock);
   finish(t, DONE, NULL);
   free(u->buf);
   free(u);
@@ -857,7 +841,7 @@ tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void *
 
 void
 tasks_upload_lost(void **state) {
-  if(*state) upload_stop(state, FAILED, upload_lost);
+  if(*state) upload_stop(state, FAILED, "the connection was lost");
 }
 
 int

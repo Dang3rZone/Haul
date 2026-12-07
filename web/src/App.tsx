@@ -146,7 +146,8 @@ export function App() {
     load();
     setFilesRefresh((n) => n + 1);
   }, [load]);
-  const { tasks, refresh, dismiss } = useTasks(onTaskEnd);
+  const [uploading, setUploading] = useState(false);
+  const { tasks, refresh, dismiss } = useTasks(onTaskEnd, uploading);
 
   useEffect(load, [load]);
   // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.
@@ -323,7 +324,7 @@ export function App() {
 
       <main className="main">
         {view === "files" ? (
-          <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} jump={jump} pins={pins} onPins={setPins} />
+          <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} onUploading={setUploading} jump={jump} pins={pins} onPins={setPins} />
         ) : (
           <>
             <header className="toolbar">

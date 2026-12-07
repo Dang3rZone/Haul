@@ -29,6 +29,8 @@ type Props = {
   refresh?: number;
   /** Called after a copy, move or delete is queued, so the moves dock starts following it. */
   onQueued?: () => void;
+  /** Called with true while an upload from this page sends its data, so the dock follows it from its first byte. */
+  onUploading?: (uploading: boolean) => void;
   /** Bumped to open `start` again while Files is open (a sidebar pin), keeping the clipboard. */
   jump?: number;
   /** The pinned folders, kept by App so the sidebar shows them too. */
@@ -38,7 +40,7 @@ type Props = {
 
 type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File };
 
-export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, pins = [], onPins }: Props) {
+export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
@@ -164,13 +166,16 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
       await uploadFile(dest, file, name, () => {
         started = true;
         closeDialog();
-        // The task exists once the request reaches Haul, so ask again a moment later in case the first ask came first.
+        onUploading?.(true);
         onQueued?.();
-        setTimeout(() => onQueued?.(), 1000);
       });
     } catch (e) {
       // Once the data is on its way, the task dock says how the upload ended.
       if (!started || e instanceof ApiError) refused(e, `upload ${name ?? file.name}`, (suggestion) => ({ kind: "uploadas", suggestion, dest, file }), name);
+    }
+    if (started) {
+      onUploading?.(false);
+      onQueued?.();
     }
   }
 
