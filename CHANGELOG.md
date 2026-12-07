@@ -2,6 +2,15 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.2] - 2026-12-07
+
+### Fixed
+- Downloading while an upload ran stopped the upload in some browsers (Edge). Downloads now open without leaving Haul's page, and a download that fails shows why.
+
+### Changed
+- While a page sends an upload, closing or reloading its tab asks first.
+- A game being moved or deleted, anything inside it, the folder holding it and a task's destination can't be downloaded until the task ends, and Files and This device grey them out meanwhile. A copy's source still downloads. Renaming or deleting something inside a folder a task uses is refused too.
+
 ## [0.5.1] - 2026-12-07
 
 ### Added

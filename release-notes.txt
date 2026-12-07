@@ -1,12 +1,9 @@
-Haul 0.5.1 by Dang3rZone
+Haul 0.5.2 by Dang3rZone
 
-You can now upload files to your console from your PC or phone.
+Two fixes for uploads and downloads.
 
-- Open Haul in a browser on your PC or phone, go to Files, open a folder and press Upload. The upload shows in the task panel with its speed, and you can cancel it there
-- If an upload stops before the end (you cancel it, close the tab or lose the connection), nothing is left behind on the console. Start it again and it uploads from the beginning
-- A game folder you backed up as a .tar uploads as the .tar file for now. Unpacking it on the console comes in a later update
-- The sidebar shows which version of Haul you are running
-- Packages show their game name in Files too
-- Known issue: in some browsers, starting a download while an upload runs stops the upload, so wait for the upload to finish first
+- Downloading something while an upload runs no longer stops the upload. If a download fails, Haul tells you why
+- Closing or reloading Haul's tab during an upload now asks first, since the upload would start over
+- A game that's being moved can't be downloaded until the move ends. Every other game and file downloads as usual
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
