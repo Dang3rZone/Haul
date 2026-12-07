@@ -210,19 +210,39 @@ files_on_game_drive(const drives_t *drives, const char *path) {
 enum MHD_Result
 api_files_info(struct MHD_Connection *conn, const drives_t *drives) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
-  tree_size_t size;
+  const char *file, *kind;
+  tree_size_t size = {0};
   strbuf_t body = {0};
   struct stat st;
-  char title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX];
+  char title_id[16], name[META_NAME_MAX], version[META_VERSION_MAX], content_id[META_CONTENT_ID_MAX];
+  int measured = 1, found;
 
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
-  if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
-  /* A tree that couldn't be fully read has no known size or count, rather than a partial one. */
-  if(tree_measure(path, 1, &size)) strbuf_append(&body, "{\"size\":null,\"files\":null,\"game\":");
-  else strbuf_appendf(&body, "{\"size\":%llu,\"files\":%llu,\"game\":", size.bytes, size.files);
+  file = strrchr(path, '/') + 1;
   version[0] = 0;
-  if(!S_ISDIR(st.st_mode) || find_game(path, strrchr(path, '/') + 1, title_id, name, version)) strbuf_append(&body, "null}");
+  if(S_ISDIR(st.st_mode)) {
+    if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+    /* A tree that couldn't be fully read has no known size or count, rather than a partial one. */
+    measured = !tree_measure(path, 1, &size);
+    found = !find_game(path, file, title_id, name, version);
+  } else {
+    int dlc, update, icon;
+
+    /* A game file names itself as in Games: a package in its header, an image by its file name. */
+    kind = S_ISREG(st.st_mode) ? games_file_kind(file) : NULL;
+    if(!kind || !strcmp(kind, "payload")) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "Info is for folders and game files");
+    size.bytes = (unsigned long long)st.st_size;
+    size.files = 1;
+    title_id[0] = name[0] = 0;
+    if(!strcmp(kind, "package") && !meta_package(path, content_id, &dlc, &update, name, version, &icon)) games_title_id(content_id, title_id);
+    if(!title_id[0]) games_title_id(file, title_id);
+    if(!name[0]) snprintf(name, sizeof(name), "%s", file);
+    found = !!title_id[0];
+  }
+  if(measured) strbuf_appendf(&body, "{\"size\":%llu,\"files\":%llu,\"game\":", size.bytes, size.files);
+  else strbuf_append(&body, "{\"size\":null,\"files\":null,\"game\":");
+  if(!found) strbuf_append(&body, "null}");
   else {
     strbuf_append(&body, "{\"titleId\":");
     strbuf_append_json_string(&body, title_id);

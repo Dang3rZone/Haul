@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
-import { fetchFolderInfo, onPs5, type FileEntry, type FolderInfo, type Pin } from "./api";
+import { fetchFolderInfo, gameFile, onPs5, type FileEntry, type FolderInfo, type Pin } from "./api";
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
@@ -42,8 +42,8 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
         <Eye aria-hidden="true" />
         View
       </button>
-      {/* Folders are measured only on game drives, the same rule as folder downloads. */}
-      <button onClick={onInfo} disabled={!(selected?.entry.folder && selected.entry.downloadable)}>
+      {/* Folders are measured only on game drives, the same rule as folder downloads. Game files anywhere. */}
+      <button onClick={onInfo} disabled={!(isFile ? gameFile(selected!.entry.name) : selected?.entry.folder && selected.entry.downloadable)}>
         <Info aria-hidden="true" />
         Info
       </button>
@@ -183,7 +183,8 @@ export function DownloadFrame() {
   );
 }
 
-/** A folder's size, file count and game, measured when opened. Only reads, so it works in /user/app too. */
+/** A folder's size, file count and game, measured when opened, or a game file's size and game. Only reads, so
+ * it works in /user/app too. */
 export function InfoDialog({ target, onClose }: { target: Selected; onClose: () => void }) {
   const [info, setInfo] = useState<FolderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,8 +217,12 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
           )}
           <dt>Size</dt>
           <dd>{info.size === null ? "unknown" : formatBytes(info.size)}</dd>
-          <dt>Files</dt>
-          <dd>{info.files === null ? "unknown" : info.files}</dd>
+          {target.entry.folder && (
+            <>
+              <dt>Files</dt>
+              <dd>{info.files === null ? "unknown" : info.files}</dd>
+            </>
+          )}
         </dl>
       )}
       <div className="modal-buttons">

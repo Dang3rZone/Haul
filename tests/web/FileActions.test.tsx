@@ -63,7 +63,11 @@ beforeEach(() => {
     if (url === "/api/tasks") return reply({ tasks });
     if (url.startsWith("/api/loader")) return reply({ registered: registered.includes(path) });
     if (url.startsWith("/api/files/info"))
-      return reply({ size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null });
+      return reply(
+        path === "/data/Saros.exfat"
+          ? { size: GB, files: 1, game: { titleId: "PPSA07632", name: "Saros.exfat", version: null } }
+          : { size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null },
+      );
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -404,6 +408,26 @@ test("Info measures a folder and names its game, with a busy state while it runs
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Info reads a package or disk image as one game file, without a file count, and stays off for other files", async () => {
+  const before = listings["/data"];
+  listings["/data"] = { ...before, entries: [...before.entries, entry("Saros.exfat", false, true, GB), entry("Sol.PKG", false, true, 10), entry("tool.elf", false, true, 10)] };
+  try {
+    const data = await openData();
+    fireEvent.click(within(data).getByRole("button", { name: /tool\.elf/ }));
+    expect(action("Info").disabled).toBe(true);
+    fireEvent.click(within(data).getByRole("button", { name: /Sol\.PKG/ }));
+    expect(action("Info").disabled).toBe(false);
+    fireEvent.click(within(data).getByRole("button", { name: /Saros\.exfat/ }));
+    fireEvent.click(action("Info"));
+    const dialog = screen.getByRole("dialog", { name: "Info: Saros.exfat" });
+    await within(dialog).findByText("PPSA07632");
+    const rows = Array.from(dialog.querySelectorAll("dt"), (dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`);
+    expect(rows).toEqual(["Game: Saros.exfat", "Title ID: PPSA07632", "Size: 1.0 GB"]);
+  } finally {
+    listings["/data"] = before;
+  }
 });
 
 test("Info is greyed out for folders off a game drive", async () => {
