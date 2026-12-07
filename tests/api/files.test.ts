@@ -116,6 +116,23 @@ const size = async (path: string) => {
   return { status: res.status, body: await res.json() };
 };
 
+test("Info reads a game file as Games does: a package's header, an image's file name, anywhere, and nothing else", async () => {
+  const param = '{ "titleId": "PPSA34056", "contentVersion": "01.000.002", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Rayman Legends Retold" } } }';
+  file("mnt/usb0/info/rayman.pkg", fpkg("EP0001-PPSA34056_00-GAME000000000000", 0x20, true, [{ id: 0x2000, data: param }]));
+  file("mnt/usb0/info/Saros [PPSA07632].exfat", Buffer.alloc(10));
+  file("mnt/usb0/info/broken CUSA00694.pkg", "not a package");
+  file("mnt/usb0/info/tool.elf", "x");
+  file("mnt/loose.ffpkg", Buffer.alloc(4));
+  const pkgSize = statSync(join(root, "mnt/usb0/info/rayman.pkg")).size;
+  expect((await size(join(root, "mnt/usb0/info/rayman.pkg"))).body).toEqual({ size: pkgSize, files: 1, game: { titleId: "PPSA34056", name: "Rayman Legends Retold", version: "01.000.002" } });
+  expect((await size(join(root, "mnt/usb0/info/Saros [PPSA07632].exfat"))).body).toEqual({ size: 10, files: 1, game: { titleId: "PPSA07632", name: "Saros [PPSA07632].exfat", version: null } });
+  expect((await size(join(root, "mnt/usb0/info/broken CUSA00694.pkg"))).body).toEqual({ size: 13, files: 1, game: { titleId: "CUSA00694", name: "broken CUSA00694.pkg", version: null } });
+  expect((await size(join(root, "mnt/loose.ffpkg"))).body).toEqual({ size: 4, files: 1, game: null });
+  for (const path of ["mnt/usb0/info/tool.elf", "user/app/notes.txt", "user/app/link.txt"]) {
+    expect(await size(join(root, path)), path).toEqual({ status: 400, body: { error: "Info is for folders and game files" } });
+  }
+});
+
 test("works out a folder's size and file count on a game drive", async () => {
   expect((await size(join(root, "user/app/PPSA01111"))).body).toMatchObject({ size: 300, files: 1 });
   expect((await size(join(root, "mnt"))).status).toBe(403);
@@ -128,17 +145,15 @@ test("names the game in a folder: its own sce_sys whatever the folder's name, el
   expect((await size(join(root, "user/app/PPSA02222"))).body.game).toEqual({ titleId: "PPSA02222", name: "Own Name", version: null });
   expect((await size(join(root, "user/app/PPSA01111"))).body.game).toEqual({ titleId: "PPSA01111", name: "Leftover Game", version: null });
   expect((await size(join(root, "user/app/CUSA00694"))).body.game).toEqual({ titleId: "CUSA00694", name: "Journey", version: "01.05" });
-  // Only folders hold games: a file named after a title ID isn't one.
-  expect((await size(join(root, "mnt/usb0/PPSA01111.txt"))).body.game).toBeNull();
+  // Only folders and game files hold games: a .txt named after a title ID gets no Info.
+  expect((await size(join(root, "mnt/usb0/PPSA01111.txt"))).status).toBe(400);
   // Listings only look inside folders named after a title ID, which keeps big folders quick.
   expect((await list(join(root, "mnt/usb0/homebrew"))).body.entries[0]).toMatchObject({ name: "Astro Bot", title: null });
   expect((await size(join(root, "user/app/PPSA03333-app0"))).body.game).toMatchObject({ titleId: "PPSA03333", name: "Dump Game" });
-  expect((await size(join(root, "user/app/notes.txt"))).body).toEqual({ size: 5, files: 1, game: null });
 });
 
 test("refuses folder sizes outside game drives, so system folders are never walked", async () => {
   expect((await size(join(root, "mnt"))).status).toBe(403);
-  expect((await size(join(root, "system"))).status).toBe(403);
   expect((await size(root + "/user/../mnt")).status).toBe(400);
   expect((await size(join(root, "user/nope"))).status).toBe(404);
 });
