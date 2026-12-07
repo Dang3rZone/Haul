@@ -53,6 +53,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/files/info", api_files_info, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/read", api_files_read, 0},
   {MHD_HTTP_METHOD_GET, "/api/files/download", api_files_download, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files/upload", api_upload_check, 1},
   {MHD_HTTP_METHOD_POST, "/api/files/mkdir", api_files_mkdir, 1},
   {MHD_HTTP_METHOD_POST, "/api/files/rename", api_files_rename, 1},
   {MHD_HTTP_METHOD_POST, "/api/files/delete", api_files_delete, 1},
@@ -206,9 +207,6 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
 
   (void)cls;
   (void)version;
-  (void)upload_data;
-  (void)upload_data_size;
-  (void)con_cls;
   if(!host_allowed(MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_HOST))) {
     return http_send_error(conn, MHD_HTTP_FORBIDDEN, "open Haul by the console's IP address");
   }
@@ -216,6 +214,10 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
    * answers, so every change has to come from Haul's own page. */
   if(!strcmp(method, MHD_HTTP_METHOD_POST) && !MHD_lookup_connection_value(conn, MHD_HEADER_KIND, "X-Haul")) {
     return http_send_error(conn, MHD_HTTP_FORBIDDEN, "missing X-Haul header");
+  }
+  /* The only request with a body, read as it arrives. */
+  if(!strcmp(url, "/api/files/upload") && !strcmp(method, MHD_HTTP_METHOD_POST)) {
+    return tasks_upload(conn, upload_data, upload_data_size, con_cls);
   }
   for(size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); i++) {
     if(strcmp(url, routes[i].url)) continue;
@@ -235,6 +237,15 @@ on_request(void *cls, struct MHD_Connection *conn, const char *url, const char *
   return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
 }
 
+/* Called when a request ends. Only an unfinished upload still holds state then. */
+static void
+on_completed(void *cls, struct MHD_Connection *conn, void **con_cls, enum MHD_RequestTerminationCode toe) {
+  (void)cls;
+  (void)conn;
+  (void)toe;
+  tasks_upload_lost(con_cls);
+}
+
 int
 http_start(unsigned short port, unsigned short *bound_port) {
   struct MHD_Daemon *daemon;
@@ -242,6 +253,7 @@ http_start(unsigned short port, unsigned short *bound_port) {
 
   daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_THREAD_PER_CONNECTION,
                             port, NULL, NULL, &on_request, NULL,
+                            MHD_OPTION_NOTIFY_COMPLETED, &on_completed, NULL,
 #ifndef __PROSPERO__
                             /* Same small thread stack as on the console, so Linux tests catch a request
                              * that puts too much on the stack instead of crashing only on the PS5. */

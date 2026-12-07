@@ -19,6 +19,10 @@ let postHeaders: unknown[];
 let tasks: unknown[];
 let requested: string[];
 let registered: string[];
+let uploads: { url: string; body: string }[];
+/** While set, the upload's POST waits for it, like a big file still being sent. */
+let sending: Promise<void> | null;
+let aborted: number;
 
 beforeEach(() => {
   posts = [];
@@ -26,9 +30,28 @@ beforeEach(() => {
   requested = [];
   registered = [];
   tasks = [];
-  stubFetch((url, init) => {
+  uploads = [];
+  sending = null;
+  aborted = 0;
+  stubFetch(async (url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
+    if (url.startsWith("/api/files/upload?")) {
+      if (init?.method === "POST") {
+        uploads.push({ url, body: await (init.body as Blob).text() });
+        await new Promise((done, fail) => {
+          (sending ?? Promise.resolve()).then(done);
+          init.signal?.addEventListener("abort", () => {
+            aborted++;
+            fail(new DOMException("aborted", "AbortError"));
+          });
+        });
+        return reply({ path: `${path}/${params.get("name")}` }, 201);
+      }
+      if (params.get("name") === "notes.txt") return reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
+      if (params.get("name") === "busy.bin") return reply({ error: "wait for the running task" }, 409);
+      return reply({});
+    }
     if (init?.method === "POST") {
       posts.push(url);
       postHeaders.push(init.headers);
@@ -169,6 +192,77 @@ test("cut then paste moves it, with a new name when one is taken, and the cut is
   fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
   await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
   expect(posts).toEqual(["/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
+});
+
+test("upload sends a picked file into the open folder, shows it in the dock, says why when refused and asks for a new name when taken", async () => {
+  await openData();
+  const picker = screen.getByLabelText("File to upload") as HTMLInputElement;
+  tasks = [{ id: 1, kind: "upload", from: "game.bin", to: "/data/game.bin", state: "running", done: 3, total: 6, error: null }];
+  fireEvent.change(picker, { target: { files: [new File(["abcdef"], "game.bin")] } });
+  await vi.waitFor(() => expect(uploads).toEqual([{ url: "/api/files/upload?path=%2Fdata&name=game.bin&size=6", body: "abcdef" }]));
+  const dock = await screen.findByRole("region", { name: "Moves" });
+  expect(dock.querySelector(".task-title")!.textContent).toBe("Upload game.bin → /data");
+
+  fireEvent.change(picker, { target: { files: [new File(["z"], "busy.bin")] } });
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not upload busy.bin: wait for the running task");
+  expect(uploads).toHaveLength(1);
+
+  fireEvent.change(picker, { target: { files: [new File(["xy"], "notes.txt")] } });
+  const dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  expect((within(dialog).getByRole("textbox", { name: "Upload as" }) as HTMLInputElement).value).toBe("notes (2).txt");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+  await vi.waitFor(() => expect(uploads[1]).toEqual({ url: "/api/files/upload?path=%2Fdata&name=notes%20(2).txt&size=2", body: "xy" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("the dock follows an upload even when its task reaches Haul after the first look, and refreshes when it ends", async () => {
+  await openData();
+  let sent = () => {};
+  sending = new Promise((done) => (sent = done));
+  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [new File(["abc"], "slow.bin")] } });
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(screen.queryByRole("region", { name: "Moves" })).toBeNull();
+  tasks = [{ id: 7, kind: "upload", from: "slow.bin", to: "/data/slow.bin", state: "running", done: 1, total: 3, error: null }];
+  const dock = await screen.findByRole("region", { name: "Moves" }, { timeout: 2000 });
+  expect(dock.querySelector(".task-title")!.textContent).toBe("Upload slow.bin → /data");
+  const reads = requested.filter((p) => p === "/data").length;
+  tasks = [{ ...(tasks[0] as object), state: "done", done: 3 }];
+  sent();
+  await vi.waitFor(() => expect(requested.filter((p) => p === "/data").length).toBeGreaterThan(reads), { timeout: 3000 });
+}, 10000);
+
+test("an upload stops sending once its task ends (cancelled in the dock), quietly, and an older task for the same file doesn't count", async () => {
+  await openData();
+  const old = { id: 4, kind: "upload", from: "stop.bin", to: "/data/stop.bin", state: "canceled", done: 1, total: 3, error: null };
+  tasks = [old];
+  sending = new Promise(() => {});
+  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [new File(["abc"], "stop.bin")] } });
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(aborted).toBe(0);
+  tasks = [old, { ...old, id: 5 }];
+  await vi.waitFor(() => expect(aborted).toBe(1), { timeout: 3000 });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByRole("alert")).toBeNull();
+}, 10000);
+
+test("upload is off where nothing can be added, and hidden in the PS5's browser", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  await column("/");
+  expect(action("Upload").disabled).toBe(true);
+  cleanup();
+  const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
+  try {
+    await openData();
+    expect(within(bar()).queryByRole("button", { name: "Upload" })).toBeNull();
+    expect(screen.queryByLabelText("File to upload")).toBeNull();
+  } finally {
+    if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  }
 });
 
 test("after queueing, the dock says what a copy or delete is doing", async () => {

@@ -4,10 +4,13 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #ifdef __PROSPERO__
@@ -18,6 +21,7 @@
 #include <unistd.h>
 
 #include "drives.h"
+#include "files.h"
 #include "games.h"
 #include "http.h"
 #include "log.h"
@@ -35,14 +39,14 @@
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
 static const char *state_names[] = {"queued", "running", "done", "failed", "canceled"};
-static const char *kind_names[] = {"move", "copy", "delete"};
+static const char *kind_names[] = {"move", "copy", "delete", "upload"};
 
 typedef struct task {
   unsigned id;
   char src[PATH_MAX];
   char dest[PATH_MAX];
   char to_drive[16];
-  int kind;  /* TASK_MOVE, TASK_COPY or TASK_DELETE */
+  int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE or TASK_UPLOAD (src is then the file name) */
   int copy;  /* bytes are copied (a copy, or a move between drives) */
   unsigned long long total;
   unsigned long long need;
@@ -168,12 +172,13 @@ plain_error(int err) {
 static void
 finish(task_t *t, state_t state, const char *error) {
   static const char *states[] = {"queued", "running", "done", "failed", "canceled"};
-  static const char *done_words[] = {"moved", "copied", "deleted"};
+  static const char *done_words[] = {"moved", "copied", "deleted", "uploaded"};
   const char *name = strrchr(t->src, '/') ? strrchr(t->src, '/') + 1 : t->src;
 
   pthread_mutex_lock(&lock);
   t->state = state;
   if(error) snprintf(t->error, sizeof(t->error), "%s", error);
+  pthread_cond_signal(&wake); /* Queued tasks wait while an upload runs. */
   pthread_mutex_unlock(&lock);
   log_line("%s %s%s%s: %s%s%s", kind_names[t->kind], t->src, t->dest[0] ? " -> " : "", t->dest, states[state],
            error ? ", " : "", error ? error : "");
@@ -283,8 +288,12 @@ worker(void *arg) {
 
     pthread_mutex_lock(&lock);
     for(;;) {
+      int uploading = 0;
+
+      /* An upload runs on its request's thread, and it counts as the one running task. */
+      for(t = tasks; t; t = t->next) uploading |= t->kind == TASK_UPLOAD && t->state == RUNNING;
       for(t = tasks; t && t->state != QUEUED; t = t->next) {}
-      if(t) break;
+      if(t && !uploading) break;
       pthread_cond_wait(&wake, &lock);
     }
     t->state = RUNNING;
@@ -344,6 +353,29 @@ suggest(const char *root, const char *name, int is_file, char *out, size_t size)
   }
 }
 
+/* 409 with a free name to use instead. Called with the lock held. */
+static enum MHD_Result
+answer_exists(struct MHD_Connection *conn, const char *root, const char *name, int is_file) {
+  char suggestion[NAME_MAX + 16] = "";
+  strbuf_t body = {0};
+
+  suggest(root, name, is_file, suggestion, sizeof(suggestion));
+  strbuf_append(&body, "{\"error\":\"exists\",\"suggestion\":");
+  strbuf_append_json_string(&body, suggestion);
+  strbuf_append(&body, "}");
+  return http_send_json(conn, MHD_HTTP_CONFLICT, &body);
+}
+
+static enum MHD_Result
+answer_no_space(struct MHD_Connection *conn, const char *what, const char *root, unsigned long long need,
+                unsigned long long avail) {
+  strbuf_t body = {0};
+
+  log_line("refused %s -> %s: not enough space, need %llu bytes, %llu free", what, root, need, avail);
+  strbuf_appendf(&body, "{\"error\":\"not enough space\",\"need\":%llu,\"free\":%llu}", need, avail);
+  return http_send_json(conn, 507, &body);
+}
+
 /* statvfs of a destination root, or of its nearest existing parent while the root does not exist yet
  * (a drive's homebrew or etaHEN/games folder before the first move into it). That folder's path goes
  * into `path` (PATH_MAX bytes). */
@@ -379,15 +411,22 @@ api_move(struct MHD_Connection *conn, const drives_t *drives) {
   return tasks_queue(conn, TASK_MOVE, src, root, name, from_drive, to_drive);
 }
 
+/* Gives the task the next id and adds it to the list. Called with the lock held. */
+static void
+add(task_t *t) {
+  task_t **tail = &tasks;
+
+  t->id = next_id++;
+  prune();
+  while(*tail) tail = &(*tail)->next;
+  *tail = t;
+}
+
 /* Starts the worker thread if needed and wakes it. Called with the lock held. */
 static void
 enqueue(task_t *t) {
-  t->id = next_id++;
   t->state = QUEUED;
-  prune();
-  task_t **tail = &tasks;
-  while(*tail) tail = &(*tail)->next;
-  *tail = t;
+  add(t);
   if(!worker_running) {
     pthread_t thread;
     pthread_attr_t attr;
@@ -486,15 +525,11 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   }
   if(taken(t->dest)) {
-    char suggestion[NAME_MAX + 16] = "";
+    enum MHD_Result answer = answer_exists(conn, root, name, !lstat(src, &st) && S_ISREG(st.st_mode));
 
-    suggest(root, name, !lstat(src, &st) && S_ISREG(st.st_mode), suggestion, sizeof(suggestion));
     pthread_mutex_unlock(&lock);
     free(t);
-    strbuf_append(&body, "{\"error\":\"exists\",\"suggestion\":");
-    strbuf_append_json_string(&body, suggestion);
-    strbuf_append(&body, "}");
-    return http_send_json(conn, MHD_HTTP_CONFLICT, &body);
+    return answer;
   }
   if(t->copy) {
     unsigned long long avail = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
@@ -505,11 +540,11 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
       avail -= avail < o->need - o->done ? avail : o->need - o->done;
     }
     if(need > avail) {
+      enum MHD_Result answer = answer_no_space(conn, src, root, need, avail);
+
       pthread_mutex_unlock(&lock);
       free(t);
-      log_line("refused %s -> %s: not enough space, need %llu bytes, %llu free", src, root, need, avail);
-      strbuf_appendf(&body, "{\"error\":\"not enough space\",\"need\":%llu,\"free\":%llu}", need, avail);
-      return http_send_json(conn, 507, &body);
+      return answer;
     }
   }
   enqueue(t);
@@ -580,6 +615,244 @@ api_task_cancel(struct MHD_Connection *conn, const drives_t *drives) {
   if(!found) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "no such active task");
   strbuf_append(&body, "{}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+/* An upload streams on its request's thread, between the request's calls. */
+typedef struct {
+  task_t *task;      /* NULL once stopped */
+  const char *error; /* why it stopped, answered when the body ends */
+  int fd;
+  char *buf;
+  size_t used;
+  char temp[PATH_MAX];
+} upload_t;
+
+typedef struct {
+  char dir[PATH_MAX];
+  char dest[PATH_MAX];
+  char drive[16];
+  unsigned long long size;
+  unsigned long long need;
+} upload_args_t;
+
+/* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. Called
+ * with the lock held. Returns 0, or answers the request and returns -1. */
+static int
+upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t *a, enum MHD_Result *answer) {
+  const char *dir = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
+  const char *size = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "size");
+  unsigned long long bsize, avail;
+  struct statvfs vfs;
+  struct stat st;
+  char *end;
+
+  if(!dir || !size || !files_valid_path(dir) || !tasks_valid_name(name) ||
+     snprintf(a->dest, sizeof(a->dest), "%s/%s", dir, name) >= (int)sizeof(a->dest)) {
+    return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name"), -1;
+  }
+  snprintf(a->dir, sizeof(a->dir), "%s", dir);
+  a->size = strtoull(size, &end, 10);
+  if(*end || !size[0]) return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad size"), -1;
+  if(!files_writable(drives, dir, 1, a->drive)) return *answer = http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive"), -1;
+  if(lstat(dir, &st) || !S_ISDIR(st.st_mode) || statvfs(dir, &vfs)) {
+    return *answer = http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found"), -1;
+  }
+  if(a->size > FAT32_FILE_MAX && is_fat32(dir)) {
+    return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the file is over 4 GB, which a FAT32 drive can't hold"), -1;
+  }
+  /* Writing into the running game's folder. A folder that only holds it is fine. */
+  if(running_blocks(a->dest)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first"), -1;
+  for(task_t *t = tasks; t; t = t->next) {
+    if(is_active(t)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the running task"), -1;
+  }
+  if(taken(a->dest)) return *answer = answer_exists(conn, dir, name, 1), -1;
+  /* Rounded up to the drive's cluster size, like a copy. */
+  bsize = vfs.f_bsize ? vfs.f_bsize : 4096;
+  a->need = (a->size + bsize - 1) / bsize * bsize;
+  avail = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
+  if(a->need > avail) return *answer = answer_no_space(conn, name, dir, a->need, avail), -1;
+  return 0;
+}
+
+enum MHD_Result
+api_upload_check(struct MHD_Connection *conn, const drives_t *drives) {
+  upload_args_t a;
+  enum MHD_Result answer;
+  strbuf_t body = {0};
+
+  pthread_mutex_lock(&lock);
+  if(!upload_check(conn, drives, &a, &answer)) {
+    strbuf_append(&body, "{}");
+    answer = http_send_json(conn, MHD_HTTP_OK, &body);
+  }
+  pthread_mutex_unlock(&lock);
+  return answer;
+}
+
+/* Writes what's buffered and counts it as done. */
+static int
+upload_write(upload_t *u) {
+  for(size_t off = 0; off < u->used;) {
+    ssize_t w = write(u->fd, u->buf + off, u->used - off);
+
+    if(w <= 0) return -1;
+    off += (size_t)w;
+  }
+  pthread_mutex_lock(&lock);
+  u->task->done += u->used;
+  pthread_mutex_unlock(&lock);
+  u->used = 0;
+  return 0;
+}
+
+/* Ends an upload that won't complete and deletes the half file: a cancel, a failure or a lost connection. The
+ * request stays open and the rest of the body is dropped (see tasks_upload). */
+static void
+upload_stop(upload_t *u, state_t how, const char *error) {
+  if(u->fd >= 0) close(u->fd);
+  u->fd = -1;
+  tree_remove(u->temp);
+  finish(u->task, how, error);
+  u->task = NULL;
+  u->error = error ? error : "canceled";
+  free(u->buf);
+  u->buf = NULL;
+}
+
+/* A cut connection (a cable pulled, Wi-Fi gone) is never closed by the other side, and the upload would hold
+ * the task queue forever. TCP keepalive probes find it within about 40 s and the socket fails. MHD's own
+ * per-connection timeout isn't used: it has no effect with a thread per connection (1.0.0). */
+static void
+keep_alive(struct MHD_Connection *conn) {
+  const union MHD_ConnectionInfo *info = MHD_get_connection_info(conn, MHD_CONNECTION_INFO_CONNECTION_FD);
+  int on = 1, idle = 20, every = 5, count = 4;
+
+  if(!info) return;
+  setsockopt(info->connect_fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof(idle));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPINTVL, &every, sizeof(every));
+  setsockopt(info->connect_fd, IPPROTO_TCP, TCP_KEEPCNT, &count, sizeof(count));
+}
+
+/* The first call: checks everything before any data is read, adds the task and opens the temp. */
+static enum MHD_Result
+upload_start(struct MHD_Connection *conn, void **state) {
+  const char *length = MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_CONTENT_LENGTH);
+  drives_t *drives = drives_read();
+  upload_t *u = calloc(1, sizeof(*u));
+  task_t *t = calloc(1, sizeof(*t));
+  enum MHD_Result answer = MHD_YES;
+  upload_args_t a;
+
+  pthread_mutex_lock(&lock);
+  if(!drives || !u || !t || !(u->buf = malloc(COPY_CHUNK))) {
+    answer = http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  } else if(upload_check(conn, drives, &a, &answer)) {
+    /* Answered. */
+  } else if(!length || strtoull(length, NULL, 10) != a.size) {
+    answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the length doesn't match the size");
+  } else if(snprintf(u->temp, sizeof(u->temp), "%s/" TEMP_PREFIX "%u", a.dir, next_id) >= (int)sizeof(u->temp)) {
+    answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
+  } else {
+    snprintf(t->src, sizeof(t->src), "%s", strrchr(a.dest, '/') + 1);
+    snprintf(t->dest, sizeof(t->dest), "%s", a.dest);
+    snprintf(t->to_drive, sizeof(t->to_drive), "%s", a.drive);
+    t->kind = TASK_UPLOAD;
+    t->copy = 1;
+    t->total = a.size;
+    t->need = a.need;
+    t->state = RUNNING;
+    add(t);
+    u->task = t;
+    *state = u;
+  }
+  pthread_mutex_unlock(&lock);
+  free(drives);
+  if(!*state) {
+    if(u) free(u->buf);
+    free(u);
+    free(t);
+    return answer;
+  }
+  keep_alive(conn);
+  note_temp(u->temp);
+  tree_remove(u->temp);
+  if((u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) upload_stop(u, FAILED, plain_error(errno));
+  return MHD_YES;
+}
+
+/* The last call: everything arrived. Flushes the file and renames it into place, and answers. */
+static enum MHD_Result
+upload_finish(struct MHD_Connection *conn, void **state) {
+  upload_t *u = *state;
+  task_t *t = u->task;
+  const char *error = u->error;
+  struct stat st;
+  strbuf_t body = {0};
+
+  if(!t) {
+    free(u);
+    *state = NULL;
+    return http_send_error(conn, strcmp(error, "canceled") ? MHD_HTTP_INTERNAL_SERVER_ERROR : MHD_HTTP_CONFLICT, error);
+  }
+  if(upload_write(u) || flush(u->fd)) error = plain_error(errno);
+  if(close(u->fd) && !error) error = plain_error(errno);
+  u->fd = -1;
+  /* rename() would replace a file that took the name meanwhile. */
+  if(!error && !lstat(t->dest, &st)) error = "something else took the name meanwhile";
+  if(!error && rename(u->temp, t->dest)) error = plain_error(errno);
+  if(error) {
+    upload_stop(u, FAILED, error);
+    return upload_finish(conn, state);
+  }
+  strbuf_append(&body, "{\"path\":");
+  strbuf_append_json_string(&body, t->dest);
+  strbuf_append(&body, "}");
+  finish(t, DONE, NULL);
+  free(u->buf);
+  free(u);
+  *state = NULL;
+  return http_send_json(conn, MHD_HTTP_CREATED, &body);
+}
+
+enum MHD_Result
+tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void **state) {
+  upload_t *u = *state;
+
+  if(!u) return upload_start(conn, state);
+  if(!*size) return upload_finish(conn, state);
+  /* Stopped: the rest is read and dropped, and the answer comes at the end. Closing the connection instead
+   * looked like a network error, which a browser may answer by sending the whole upload again. The page
+   * stops sending once it sees the task end. */
+  if(!u->task) {
+    *size = 0;
+    return MHD_YES;
+  }
+  while(*size) {
+    size_t n = *size < COPY_CHUNK - u->used ? *size : COPY_CHUNK - u->used;
+
+    memcpy(u->buf + u->used, data, n);
+    u->used += n;
+    data += n;
+    *size -= n;
+    if(u->used == COPY_CHUNK && upload_write(u)) {
+      upload_stop(u, FAILED, plain_error(errno));
+      return MHD_YES;
+    }
+  }
+  if(canceled(u->task)) upload_stop(u, CANCELED, NULL);
+  return MHD_YES;
+}
+
+void
+tasks_upload_lost(void **state) {
+  upload_t *u = *state;
+
+  if(!u) return;
+  if(u->task) upload_stop(u, FAILED, "the connection was lost");
+  free(u);
+  *state = NULL;
 }
 
 int

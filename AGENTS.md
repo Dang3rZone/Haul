@@ -20,7 +20,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/log.c | Haul's log in /data/haul and the diagnostics report |
 | src/loader.c | asks the console's game loader which games it registered |
 | src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
-| src/tasks.c | the task queue (move, copy, delete) and its worker |
+| src/tasks.c | the task queue (move, copy, delete, upload) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
 | web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |
