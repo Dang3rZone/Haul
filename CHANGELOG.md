@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.3] - 2026-12-07
+
+### Added
+- Restore in the Games toolbar brings a backup back from the PC or phone the browser runs on, into a drive folder picked with the space left after. A folder backed up as a tar comes back as that folder, unpacked on the console as it arrives, and a name clash or a full drive is refused before any data is sent. A restore that doesn't finish deletes its half folder. Images and packages upload as themselves. Hidden in the PS5's browser.
+
 ## [0.5.2] - 2026-12-07
 
 ### Fixed

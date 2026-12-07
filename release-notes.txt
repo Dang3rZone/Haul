@@ -1,9 +1,10 @@
-Haul 0.5.2 by Dang3rZone
+Haul 0.5.3 by Dang3rZone
 
-Two fixes for uploads and downloads.
+Restore brings a backup back from your PC or phone.
 
-- Downloading something while an upload runs no longer stops the upload. If a download fails, Haul tells you why
-- Closing or reloading Haul's tab during an upload now asks first, since the upload would start over
-- A game that's being moved can't be downloaded until the move ends. Every other game and file downloads as usual
+- Restore in the Games tab uploads a backup into the drive folder you pick, and shows the space left after
+- A folder game backed up as a .tar comes back as its folder, unpacked on the console as it arrives. Nothing to unpack on the PC
+- Haul checks the name and the space before anything is sent, and a restore that doesn't finish leaves nothing behind
+- Hidden in the PS5's browser, which has nothing to restore from
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
