@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- This device in the Haul to panel backs a game up to the PC or phone the browser runs on. Images, packages and payloads download as the file itself, folders as one tar. The browser can pause and resume it. Hidden in the PS5's browser, which can't save files.
+
 ## [0.4.1] - 2026-12-06
 
 ### Changed
