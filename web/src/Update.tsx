@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fetchVersion, startUpdate, type Update } from "./api";
+import { fetchVersion, onPs5, startUpdate, type Update } from "./api";
 
 /** How long to wait for the new Haul to answer before saying it didn't start. */
 const POLL_MS = 2000;
@@ -34,7 +34,7 @@ export function UpdateNotice({ update, current, onStarted }: { update: Update; c
   return (
     <>
       {/* On the PS5 a release page is no use, so the notice is plain text there. */}
-      {/PlayStation/.test(navigator.userAgent) ? (
+      {onPs5() ? (
         <p className="credit update">Haul {update.version} is out.</p>
       ) : (
         <a className="credit update" href={update.url} target="_blank" rel="noopener noreferrer">

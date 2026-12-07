@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
-import { ApiError, baseName, moveItem, parentOf, rootName, type Drive, type Game } from "./api";
+import { ApiError, baseName, moveItem, onPs5, parentOf, rootName, type Drive, type Game } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
@@ -65,6 +65,7 @@ export function MoveDialog({ game, size, drives, onMeasure, onMoved, onClose }: 
   const [error, setError] = useState<string | null>(null);
   const here = parentOf(game.path);
   const current = drives.find((d) => d.id === game.drive);
+  const file = game.kind === "folder" ? `${baseName(game.path)}.tar` : baseName(game.path);
 
   useClose(onClose);
   useEffect(() => {
@@ -138,6 +139,19 @@ export function MoveDialog({ game, size, drives, onMeasure, onMoved, onClose }: 
               Haul as this name <ArrowRight aria-hidden="true" />
             </button>
           </form>
+        )}
+        {/* A plain GET the browser downloads itself, so it can pause and resume it. A folder comes as one tar. */}
+        {name === null && !onPs5() && (
+          <section className="dest-drive" aria-label="This device">
+            <h3>This device</h3>
+            <form method="get" action="/api/files/download">
+              <input type="hidden" name="path" value={game.path} />
+              <button type="submit" className="destination" aria-label={`Download ${file}`}>
+                <span className="folder">{file}</span>
+                <span className="detail">{size === undefined ? "Download" : `Download, ${formatBytes(size)}`}</span>
+              </button>
+            </form>
+          </section>
         )}
         {measuring && <p role="status">Measuring…</p>}
         {error && <p role="alert">{error}</p>}
