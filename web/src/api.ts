@@ -177,9 +177,10 @@ export const deleteItem = (path: string) => post("delete", { path });
 /** Copies, or moves when `cut`. */
 export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });
 /** Uploads `file` into the folder `dir`. Haul checks it first, so a refusal comes before any data is sent.
- * `onStart` runs once Haul accepted it, while the data is sent. */
-export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void) {
-  const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}`;
+ * `onStart` runs once Haul accepted it, while the data is sent. With `tar`, the file is a tar of the folder
+ * `name` (see tarFolder), unpacked as it arrives. */
+export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void, tar = false) {
+  const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}${tar ? "&tar=1" : ""}`;
   await getJson(query);
   // Haul answers a cancelled or failed upload only once the body ends, so stop sending when its task ends.
   const before = Math.max(0, ...(await fetchTasks()).map((t) => t.id));
@@ -191,4 +192,24 @@ export async function uploadFile(dir: string, file: File, name = file.name, onSt
   }, 1000);
   onStart?.();
   return sent.finally(() => clearInterval(watch));
+}
+
+/** The folder a tar holds, from its first entry (after a pax header's path record, which Haul's downloads
+ * write for long names), so Haul can check the name before any data is sent. null when it isn't a ustar tar. */
+export async function tarFolder(file: File): Promise<string | null> {
+  const head = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
+  const text = (from: number, length: number) => new TextDecoder().decode(head.subarray(from, from + length)).split("\0")[0];
+  const ustar = (at: number) => text(at + 257, 5) === "ustar";
+  let at = 0;
+  let path = "";
+
+  if (!ustar(0)) return null;
+  if (head[156] === 0x78) {
+    const size = parseInt(text(124, 12), 8);
+    path = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(text(512, size))?.[1] ?? "";
+    at = 512 + Math.ceil(size / 512) * 512;
+    if (!ustar(at)) return null;
+  }
+  if (!path) path = [text(at + 345, 155), text(at, 100)].filter(Boolean).join("/");
+  return path.split("/")[0] || null;
 }
