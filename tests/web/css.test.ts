@@ -46,3 +46,11 @@ test("sidebar sections keep their height and a gap above Report a bug, so a long
   // Report a bug's auto top margin is 0 when the sidebar is full, so the folders above it keep their own gap.
   expect(getComputedStyle(document.querySelector(".folders")!).marginBottom).toBe("26px");
 });
+
+// A package's game name line came before its size in the row, so the size dropped to a third line.
+test("a Files row keeps its size beside the name when a game name line follows", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  document.body.innerHTML = `<button class="row"><svg></svg><span class="entry-name">a.pkg</span><span class="entry-title">Game</span><span class="entry-size">1 GB</span></button>`;
+  const size = getComputedStyle(document.querySelector(".entry-size")!);
+  expect([size.gridRowStart, size.gridColumnStart]).toEqual(["1", "3"]);
+});

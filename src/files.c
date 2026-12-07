@@ -140,12 +140,17 @@ api_files(struct MHD_Connection *conn, const drives_t *drives) {
     entry->regular = S_ISREG(st.st_mode);
     entry->size = S_ISREG(st.st_mode) ? (unsigned long long)st.st_size : 0;
     entry->mtime = (long long)st.st_mtime;
-    /* Listings only look inside folders named after a title ID, which keeps big folders quick. */
+    /* Listings only look inside folders named after a title ID, which keeps big folders quick. A package
+     * names itself in its header, as in Games. */
     entry->title[0] = 0;
     if(entry->folder) {
       char id[16];
       games_title_id(e->d_name, id);
       if(id[0]) find_game(path, e->d_name, id, entry->title, NULL);
+    } else if(entry->regular && games_file_kind(e->d_name) && !strcmp(games_file_kind(e->d_name), "package")) {
+      char content_id[META_CONTENT_ID_MAX], version[META_VERSION_MAX];
+      int dlc, update, icon;
+      meta_package(path, content_id, &dlc, &update, entry->title, version, &icon);
     }
   }
   closedir(dir);
