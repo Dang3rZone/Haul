@@ -1,8 +1,12 @@
-Haul 0.5.0 by Dang3rZone
+Haul 0.5.1 by Dang3rZone
 
-You can now back up your games to your PC or phone.
+You can now upload files to your console from your PC or phone.
 
-- Open Haul in a browser on your PC or phone, press Haul on a game and pick This device. Images and packages download as they are, and a folder game downloads as one tar file. A stopped download picks up where it was
-- Restoring a backup to the console comes in a later update
+- Open Haul in a browser on your PC or phone, go to Files, open a folder and press Upload. The upload shows in the task panel with its speed, and you can cancel it there
+- If an upload stops before the end (you cancel it, close the tab or lose the connection), nothing is left behind on the console. Start it again and it uploads from the beginning
+- A game folder you backed up as a .tar uploads as the .tar file for now. Unpacking it on the console comes in a later update
+- The sidebar shows which version of Haul you are running
+- Packages show their game name in Files too
+- Known issue: in some browsers, starting a download while an upload runs stops the upload, so wait for the upload to finish first
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

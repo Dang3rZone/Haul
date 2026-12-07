@@ -2,6 +2,16 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.1] - 2026-12-07
+
+### Added
+- Upload in Files sends a file from the PC or phone the browser runs on into the open folder. It runs as a task in the dock, with speed, time left and Cancel. A cancel, a failure or a lost connection deletes the half file, and the next try starts over. Hidden in the PS5's browser.
+- The sidebar shows which version of Haul runs, test builds included.
+- Packages show their game name in Files, as in Games.
+
+### Known issues
+- In some browsers, starting a download while an upload runs stops the upload.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
