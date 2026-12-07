@@ -106,7 +106,7 @@ api_update(struct MHD_Connection *conn, const drives_t *drives) {
 
   (void)drives;
   /* Every path starts with "", so this is true while any task is queued or running. */
-  if(tasks_busy("")) return http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the tasks to finish, then update");
+  if(tasks_busy("", 0)) return http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the tasks to finish, then update");
   if(!(body = manager("GET", "info", &reply, why, sizeof(why)))) goto refuse;
   /* Levels only grow, each adding to the one before, so any level from 1 has what Haul uses. */
   if(!(api = strstr(body, "\"api\":")) || atoi(api + 6) < 1) {

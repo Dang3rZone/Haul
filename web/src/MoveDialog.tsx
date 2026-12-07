@@ -9,6 +9,8 @@ type Props = {
   game: Game;
   size: number | undefined;
   drives: Drive[];
+  /** A queued or running task will change or delete the game, so it can't be downloaded now. */
+  inUse?: boolean;
   /** Given while the game's size isn't known yet: measures it ahead of the size queue. */
   onMeasure?: () => Promise<void>;
   onMoved: () => void;
@@ -57,7 +59,7 @@ function Destination({ drive, root, game, size, busy, onPick }: { drive: Drive; 
 }
 
 /** The "Haul to" panel. Closes on Esc, on a click outside it, or with the close button. */
-export function MoveDialog({ game, size, drives, onMeasure, onMoved, onClose }: Props) {
+export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMoved, onClose }: Props) {
   // No destination can be picked before Haul knows whether the game fits.
   const [measuring, setMeasuring] = useState(!!onMeasure);
   const [dest, setDest] = useState<string | null>(null);
@@ -146,9 +148,9 @@ export function MoveDialog({ game, size, drives, onMeasure, onMoved, onClose }: 
             <h3>This device</h3>
             <form method="get" action="/api/files/download">
               <input type="hidden" name="path" value={game.path} />
-              <button type="submit" className="destination" aria-label={`Download ${file}`}>
+              <button type="submit" className="destination" disabled={inUse} aria-label={`Download ${file}`}>
                 <span className="folder">{file}</span>
-                <span className="detail">{size === undefined ? "Download" : `Download, ${formatBytes(size)}`}</span>
+                <span className="detail">{inUse ? "In use by a task" : size === undefined ? "Download" : `Download, ${formatBytes(size)}`}</span>
               </button>
             </form>
           </section>

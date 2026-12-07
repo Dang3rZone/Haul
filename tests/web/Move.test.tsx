@@ -107,6 +107,18 @@ test("This device downloads the game as one file with a plain GET, a folder as a
   }
 });
 
+test("This device is off while a task will change or delete the game, but not while a copy only reads it", async () => {
+  tasks = [{ id: 3, kind: "copy", from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "running", done: 1, total: 2, error: null }];
+  let dialog = await openMove();
+  await within(dialog).findByText("Download, 512.0 MB");
+  expect((within(dialog).getByRole("button", { name: "Download Saros.exfat" }) as HTMLButtonElement).disabled).toBe(false);
+  cleanup();
+  tasks = [{ id: 4, kind: "move", from: "/data/Saros.exfat", to: "/mnt/usb0/Saros.exfat", state: "running", done: 1, total: 2, error: null }];
+  dialog = await openMove();
+  await vi.waitFor(() => expect((within(dialog).getByRole("button", { name: "Download Saros.exfat" }) as HTMLButtonElement).disabled).toBe(true));
+  expect(within(dialog).getByText("In use by a task")).toBeTruthy();
+});
+
 test("warns when a loader registered the game, and only then", async () => {
   const text = "A loader registered this game. Its tile may stop working until the loader registers it again.";
   registered = true;

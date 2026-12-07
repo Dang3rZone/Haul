@@ -100,3 +100,77 @@ test("folders download only from game drives, and listings say so", async () => 
   expect((await download("system/thing.bin")).body.toString()).toBe("x");
   expect((await download("data/missing")).status).toBe(404);
 });
+
+// Every way a download can end leaves no task and writes nothing on the console.
+
+/** Every path under the console root with its size, to show nothing was written. */
+const tree = (): string[] =>
+  execFileSync("find", [root, "-printf", "%P %s\n"], { encoding: "utf8" }).split("\n").filter((l) => l && !l.startsWith("data/haul")).sort();
+const noTasks = async () => expect((await (await fetch(server.base + "/api/tasks")).json()).tasks).toEqual([]);
+
+test("a cancelled download: the server stops sending, writes nothing and keeps answering", async () => {
+  const before = tree();
+  const controller = new AbortController();
+  const res = await fetch(`${server.base}/api/files/download?${new URLSearchParams({ path: at("data/Big/huge.bin") })}`, { signal: controller.signal });
+  const reader = res.body!.getReader();
+  await reader.read();
+  controller.abort();
+  await expect(reader.read()).rejects.toThrow();
+  expect((await download("data/notes ñ.txt")).body.toString()).toBe("0123456789");
+  expect(tree()).toEqual(before);
+  await noTasks();
+});
+
+test("a folder tar paused and resumed picks up where it stopped, and starts over if the folder changed", async () => {
+  const whole = await download("data/Game");
+  const etag = whole.headers.get("etag")!;
+  const rest = await download("data/Game", { Range: "bytes=1500-", "If-Range": etag });
+  expect([rest.status, rest.body.equals(whole.body.subarray(1500))]).toEqual([206, true]);
+  file("data/Game/new.txt", "new");
+  const changed = await download("data/Game", { Range: "bytes=1500-", "If-Range": etag });
+  expect([changed.status, changed.headers.get("etag") === etag]).toEqual([200, false]);
+  rmSync(at("data/Game/new.txt"));
+  await noTasks();
+});
+
+test("a game being moved can't be downloaded, nor anything inside it or the folder holding it, until the move ends", async () => {
+  file("data/homebrew/Moving/sce_sys/param.json", '{"titleId":"PPSA00003"}');
+  file("data/homebrew/Moving/eboot.bin", "e");
+  file("data/homebrew/Moving/big.bin");
+  truncateSync(at("data/homebrew/Moving/big.bin"), 512 * 1024 ** 2);
+  mkdirSync(at("mnt/usb0"), { recursive: true });
+  mkdirSync(at("user"), { recursive: true });
+  const move = new URLSearchParams({ path: at("data/homebrew/Moving"), dest: at("mnt/usb0") });
+  const { id } = await (await fetch(`${server.base}/api/move?${move}`, { method: "POST", headers: { "X-Haul": "1" } })).json();
+  for (const path of ["data/homebrew/Moving", "data/homebrew/Moving/eboot.bin", "data/homebrew", "mnt/usb0"]) {
+    const res = await download(path);
+    expect([path, res.status, JSON.parse(res.body.toString())]).toEqual([path, 409, { error: "in use by another task" }]);
+  }
+  const listing = await (await fetch(`${server.base}/api/files?${new URLSearchParams({ path: at("data/homebrew") })}`)).json();
+  expect(listing.entries.find((e: { name: string }) => e.name === "Moving").downloadable).toBe(false);
+  expect((await download("data/notes ñ.txt")).status).toBe(200);
+  // A copy only reads its source, so that stays downloadable. Its destination doesn't.
+  const copy = new URLSearchParams({ path: at("data/notes ñ.txt"), dest: at("mnt/usb0") });
+  expect((await fetch(`${server.base}/api/files/copy?${copy}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(202);
+  expect((await download("data/notes ñ.txt")).status).toBe(200);
+  const notes = await (await fetch(`${server.base}/api/files?${new URLSearchParams({ path: at("data") })}`)).json();
+  expect(notes.entries.find((e: { name: string }) => e.name === "notes ñ.txt").downloadable).toBe(true);
+  expect((await fetch(`${server.base}/api/tasks/cancel?id=${id}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(200);
+  for (let i = 0; i < 200 && (await download("data/homebrew/Moving/eboot.bin")).status !== 200; i++) await new Promise((r) => setTimeout(r, 25));
+  expect((await download("data/homebrew/Moving/eboot.bin")).body.toString()).toBe("e");
+  rmSync(at("data/homebrew"), { recursive: true });
+});
+
+test("the running game downloads like any other, since a download only reads", async () => {
+  file("data/homebrew/Playing/sce_sys/param.json", '{"titleId":"PPSA00004"}');
+  file("data/homebrew/Playing/eboot.bin", "p");
+  const playing = await startServer(root, { HAUL_RUNNING: "PPSA00004" });
+  try {
+    expect((await (await fetch(playing.base + "/api/running")).json()).titleId).toBe("PPSA00004");
+    const res = await fetch(`${playing.base}/api/files/download?${new URLSearchParams({ path: at("data/homebrew/Playing/eboot.bin") })}`);
+    expect([res.status, await res.text()]).toEqual([200, "p"]);
+  } finally {
+    await playing.stop();
+    rmSync(at("data/homebrew"), { recursive: true });
+  }
+});
