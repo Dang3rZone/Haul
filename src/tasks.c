@@ -28,6 +28,7 @@
 #include "notify.h"
 #include "running.h"
 #include "tree.h"
+#include "untar.h"
 
 #define COPY_CHUNK (1024 * 1024)
 #define HISTORY_MAX 20
@@ -628,6 +629,7 @@ typedef struct {
   task_t *task;      /* NULL once stopped */
   const char *error; /* why it stopped, answered when the body ends */
   int fd;
+  untar_t *untar; /* a restore's tar, unpacked as it comes in, else NULL */
   char *buf;
   size_t used;
   char temp[PATH_MAX];
@@ -639,20 +641,31 @@ typedef struct {
   char drive[16];
   unsigned long long size;
   unsigned long long need;
+  int tar;
 } upload_args_t;
 
-/* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. Called
- * with the lock held. Returns 0, or answers the request and returns -1. */
+/* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. With
+ * `tar=1`, `name` ends in .tar and is unpacked into a folder named without it. Called with the lock held.
+ * Returns 0, or answers the request and returns -1. */
 static int
 upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t *a, enum MHD_Result *answer) {
   const char *dir = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
   const char *size = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "size");
+  const char *tar = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "tar");
+  char folder[NAME_MAX + 1];
   unsigned long long bsize, avail;
   struct statvfs vfs;
   struct stat st;
   char *end;
+  size_t len = name ? strlen(name) : 0;
 
+  a->tar = tar && !strcmp(tar, "1");
+  if(a->tar) {
+    if(len <= 4 || len > NAME_MAX || strcmp(name + len - 4, ".tar")) return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a .tar"), -1;
+    snprintf(folder, sizeof(folder), "%.*s", (int)(len - 4), name);
+    name = folder;
+  }
   if(!dir || !size || !files_valid_path(dir) || !tasks_valid_name(name) ||
      snprintf(a->dest, sizeof(a->dest), "%s/%s", dir, name) >= (int)sizeof(a->dest)) {
     return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name"), -1;
@@ -664,7 +677,7 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   if(lstat(dir, &st) || !S_ISDIR(st.st_mode) || statvfs(dir, &vfs)) {
     return *answer = http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found"), -1;
   }
-  if(a->size > FAT32_FILE_MAX && is_fat32(dir)) {
+  if(!a->tar && a->size > FAT32_FILE_MAX && is_fat32(dir)) {
     return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the file is over 4 GB, which a FAT32 drive can't hold"), -1;
   }
   /* Writing into the running game's folder. A folder that only holds it is fine. */
@@ -672,7 +685,7 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   for(task_t *t = tasks; t; t = t->next) {
     if(is_active(t)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the running task"), -1;
   }
-  if(taken(a->dest)) return *answer = answer_exists(conn, dir, name, 1), -1;
+  if(taken(a->dest)) return *answer = answer_exists(conn, dir, name, !a->tar), -1;
   /* Rounded up to the drive's cluster size, like a copy. */
   bsize = vfs.f_bsize ? vfs.f_bsize : 4096;
   a->need = (a->size + bsize - 1) / bsize * bsize;
@@ -699,7 +712,8 @@ api_upload_check(struct MHD_Connection *conn, const drives_t *drives) {
 /* Writes what's buffered and counts it as done. */
 static int
 upload_write(upload_t *u) {
-  for(size_t off = 0; off < u->used;) {
+  if(u->untar && untar_feed(u->untar, u->buf, u->used)) return -1;
+  for(size_t off = 0; !u->untar && off < u->used;) {
     ssize_t w = write(u->fd, u->buf + off, u->used - off);
 
     if(w <= 0) return -1;
@@ -712,12 +726,22 @@ upload_write(upload_t *u) {
   return 0;
 }
 
+/* Why writing failed: the tar's own words, or the system's. */
+static const char *
+upload_error(const upload_t *u) {
+  const char *error = u->untar ? untar_error(u->untar) : NULL;
+
+  return error ? error : plain_error(errno);
+}
+
 /* Ends an upload that won't complete and deletes the half file: a cancel, a failure or a lost connection. The
  * request stays open and the rest of the body is dropped (see tasks_upload). */
 static void
 upload_stop(upload_t *u, state_t how, const char *error) {
   if(u->fd >= 0) close(u->fd);
   u->fd = -1;
+  untar_free(u->untar);
+  u->untar = NULL;
   tree_remove(u->temp);
   finish(u->task, how, error);
   u->task = NULL;
@@ -750,6 +774,7 @@ upload_start(struct MHD_Connection *conn, void **state) {
   task_t *t = calloc(1, sizeof(*t));
   enum MHD_Result answer = MHD_YES;
   upload_args_t a;
+  int fat32 = 0;
 
   pthread_mutex_lock(&lock);
   if(!drives || !u || !t || !(u->buf = malloc(COPY_CHUNK))) {
@@ -771,6 +796,8 @@ upload_start(struct MHD_Connection *conn, void **state) {
     t->state = RUNNING;
     add(t);
     u->task = t;
+    u->fd = -1;
+    fat32 = a.tar && is_fat32(a.dir);
     *state = u;
   }
   pthread_mutex_unlock(&lock);
@@ -784,7 +811,10 @@ upload_start(struct MHD_Connection *conn, void **state) {
   keep_alive(conn);
   note_temp(u->temp);
   tree_remove(u->temp);
-  if((u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) upload_stop(u, FAILED, plain_error(errno));
+  if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, fat32 ? FAT32_FILE_MAX : 0, flush))
+           : (u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
+    upload_stop(u, FAILED, plain_error(errno));
+  }
   return MHD_YES;
 }
 
@@ -802,8 +832,8 @@ upload_finish(struct MHD_Connection *conn, void **state) {
     *state = NULL;
     return http_send_error(conn, strcmp(error, "canceled") ? MHD_HTTP_INTERNAL_SERVER_ERROR : MHD_HTTP_CONFLICT, error);
   }
-  if(upload_write(u) || flush(u->fd)) error = plain_error(errno);
-  if(close(u->fd) && !error) error = plain_error(errno);
+  if(upload_write(u) || (u->untar ? untar_end(u->untar) : flush(u->fd))) error = upload_error(u);
+  if(u->fd >= 0 && close(u->fd) && !error) error = plain_error(errno);
   u->fd = -1;
   /* rename() would replace a file that took the name meanwhile. */
   if(!error && !lstat(t->dest, &st)) error = "something else took the name meanwhile";
@@ -816,6 +846,7 @@ upload_finish(struct MHD_Connection *conn, void **state) {
   strbuf_append_json_string(&body, t->dest);
   strbuf_append(&body, "}");
   finish(t, DONE, NULL);
+  untar_free(u->untar);
   free(u->buf);
   free(u);
   *state = NULL;
@@ -843,7 +874,7 @@ tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void *
     data += n;
     *size -= n;
     if(u->used == COPY_CHUNK && upload_write(u)) {
-      upload_stop(u, FAILED, plain_error(errno));
+      upload_stop(u, FAILED, upload_error(u));
       return MHD_YES;
     }
   }
