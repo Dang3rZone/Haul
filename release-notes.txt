@@ -1,10 +1,9 @@
-Haul 0.5.3 by Dang3rZone
+Haul 0.5.4 by Dang3rZone
 
-Restore brings a backup back from your PC or phone.
+Info now works on game files in Files.
 
-- Restore in the Games tab uploads a backup into the drive folder you pick, and shows the space left after
-- A folder game backed up as a .tar comes back as its folder, unpacked on the console as it arrives. Nothing to unpack on the PC
-- Haul checks the name and the space before anything is sent, and a restore that doesn't finish leaves nothing behind
-- Hidden in the PS5's browser, which has nothing to restore from
+- Select a .pkg in Files and press Info to see its game name, title ID, version and size, read from the package itself
+- Disk images show their size and the title ID in their file name
+- Works wherever the file is, not just on game drives
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

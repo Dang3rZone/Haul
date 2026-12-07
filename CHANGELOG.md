@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.5.4] - 2026-12-07
+
+### Added
+- Info in Files works on packages and disk images, wherever they are. A package shows its game name, title ID and version from its header, an image the title ID in its file name, and both their size.
+
 ## [0.5.3] - 2026-12-07
 
 ### Added
