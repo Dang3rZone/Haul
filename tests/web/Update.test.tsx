@@ -31,6 +31,13 @@ test("a newer release shows a link to it in place of What's new", async () => {
   const link = await screen.findByRole("link", { name: "Haul 0.10.0 is out" });
   expect(link.getAttribute("href")).toBe("https://github.com/Dang3rZone/Haul/releases/tag/v0.10.0");
   expect(screen.queryByRole("button", { name: "What's new" })).toBeNull();
+  expect(document.querySelector(".version")!.textContent).toBe("v0.9.0");
+});
+
+test("the sidebar always says which version runs, a test build included", async () => {
+  serve("0.0.0-3a74c2d", undefined);
+  await screen.findByRole("button", { name: "What's new" });
+  expect(document.querySelector(".version")!.textContent).toBe("v0.0.0-3a74c2d · What's new");
 });
 
 test.each([

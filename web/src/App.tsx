@@ -310,11 +310,20 @@ export function App() {
         <button className="report-bug" onClick={() => setReporting(true)}>
           Report a bug
         </button>
-        {/* With a newer release out, the running version's notes would only confuse. */}
-        {version && !update && (
-          <button className="credit link" onClick={() => setShowNew(true)}>
-            What's new
-          </button>
+        {/* The running version, so a test build is told apart at a glance. With a newer release out, its notes
+         * would only confuse. */}
+        {version && (
+          <span className="credit version">
+            v{version}
+            {!update && (
+              <>
+                {" · "}
+                <button className="credit link" onClick={() => setShowNew(true)}>
+                  What's new
+                </button>
+              </>
+            )}
+          </span>
         )}
         {update && version && <UpdateNotice update={update} current={version} onStarted={() => location.reload()} />}
         <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
