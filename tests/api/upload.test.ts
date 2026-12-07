@@ -19,8 +19,8 @@ const query = (dir: string, name: string, size: number) => new URLSearchParams({
 
 const check = (dir: string, name: string, size: number, s = server) => fetch(`${s.base}/api/files/upload?${query(dir, name, size)}`);
 
-const upload = (dir: string, name: string, data: Buffer, s = server) =>
-  fetch(`${s.base}/api/files/upload?${query(dir, name, data.length)}`, { method: "POST", headers: { "X-Haul": "1" }, body: new Uint8Array(data) });
+const upload = (dir: string, name: string, data: Buffer, s = server, extra = "") =>
+  fetch(`${s.base}/api/files/upload?${query(dir, name, data.length)}${extra}`, { method: "POST", headers: { "X-Haul": "1" }, body: new Uint8Array(data) });
 
 /** Starts an upload of `size` bytes, sends `data` and leaves the request open, like a browser mid-upload.
  * `answer` resolves with Haul's status and body, or "reset" when the connection closed without one. */
@@ -218,4 +218,111 @@ test("into the running game's folder is refused, into a folder that only holds i
   other = await startServer(root, { ...env(), HAUL_RUNNING: "PPSA07777" });
   expect(await (await check("mnt/ext1/homebrew/Running", "extra.bin", 1, other)).json()).toEqual({ error: "close the game first" });
   expect(await (await check("mnt/ext1/homebrew", "Beside.pkg", 1, other)).json()).toEqual({});
+});
+
+// Restore: a .tar unpacked on the way in (tar=1).
+
+const restore = (dir: string, name: string, data: Buffer) => upload(dir, name, data, server, "&tar=1");
+const checkRestore = (dir: string, name: string, size: number) => fetch(`${server.base}/api/files/upload?${query(dir, name, size)}&tar=1`);
+
+/** A tar entry: a ustar header (type 0 file, 5 folder, x pax, 2 link), then the data padded to 512 bytes.
+ * A path over 100 bytes goes in the ustar prefix. `size` overrides the header's size field. */
+function entry(path: string, data: Buffer | string = "", type = "0", size?: number) {
+  const body = Buffer.from(data);
+  const h = Buffer.alloc(512);
+  const cut = path.length > 100 ? path.lastIndexOf("/") : -1;
+  h.write(path.slice(cut + 1), 0);
+  if (cut >= 0) h.write(path.slice(0, cut), 345);
+  h.write(`${(size ?? body.length).toString(8).padStart(11, "0")}\0`, 124);
+  h.write(" ".repeat(8), 148);
+  h.write(type, 156);
+  h.write("ustar\u000000", 257);
+  h.write(`${h.reduce((a, b) => a + b, 0).toString(8).padStart(6, "0")}\0`, 148);
+  return Buffer.concat([body.length ? Buffer.concat([h, body, Buffer.alloc((512 - (body.length % 512)) % 512)]) : h]);
+}
+/** A pax header with `len key=value\n` records, where len counts the whole record. */
+function pax(records: Record<string, string>) {
+  const lines = Object.entries(records).map(([k, v]) => {
+    const rest = ` ${k}=${v}\n`;
+    let n = rest.length + 1;
+    while (String(n).length + rest.length !== n) n++;
+    return n + rest;
+  });
+  return entry("PaxHeader", lines.join(""), "x");
+}
+const tar = (...entries: Buffer[]) => Buffer.concat([...entries, Buffer.alloc(1024)]);
+/** Every path under `dir` with its content (null for a folder). */
+function tree(dir: string, base = dir): Record<string, string | null> {
+  return Object.fromEntries(
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const path = join(dir, e.name);
+      const key = path.slice(base.length + 1);
+      return e.isDirectory() ? [[key, null], ...Object.entries(tree(path, base))] : [[key, readFileSync(path, "latin1")]];
+    }),
+  );
+}
+
+test("restore: a folder downloaded from Haul comes back under the tar's name, long names, empty files and folders included", async () => {
+  const long = "a".repeat(150);
+  mkdirSync(at(`data/Backup/sce_sys/${long}/empty`), { recursive: true });
+  writeFileSync(at("data/Backup/sce_sys/param.json"), '{"titleId":"PPSA00003"}');
+  writeFileSync(at(`data/Backup/sce_sys/${long}/${long}.bin`), Buffer.from(Array.from({ length: 3 * MB + 7 }, (_, i) => i % 253)));
+  writeFileSync(at("data/Backup/empty.txt"), "");
+  const data = Buffer.from(await (await fetch(`${server.base}/api/files/download?path=${encodeURIComponent(at("data/Backup"))}`)).arrayBuffer());
+  expect(await (await checkRestore("mnt/ext1/homebrew", "Restored.tar", data.length)).json()).toEqual({});
+  const response = await restore("mnt/ext1/homebrew", "Restored.tar", data);
+  expect([response.status, await response.json()]).toEqual([201, { path: at("mnt/ext1/homebrew/Restored") }]);
+  expect(tree(at("mnt/ext1/homebrew/Restored"))).toEqual(tree(at("data/Backup")));
+  expect(temps("mnt/ext1/homebrew")).toEqual([]);
+  expect(await taskFor(at("mnt/ext1/homebrew/Restored"))).toMatchObject({ kind: "upload", from: "Restored", state: "done", done: data.length });
+});
+
+test("restore: pax size records and ustar prefixes are read", async () => {
+  const deep = `Game/${"b".repeat(90)}/${"c".repeat(40)}`;
+  const data = tar(entry("Game/", "", "5"), pax({ size: "5", mtime: "1.5" }), entry("Game/a.txt", "hello", "0", 0), entry(`Game/${"b".repeat(90)}`, "", "5"), entry(deep, "", "5"), entry(`${deep}/d.txt`, "deep"));
+  expect(await (await restore("data", "Pax.tar", data)).json()).toEqual({ path: at("data/Pax") });
+  expect(tree(at("data/Pax"))).toEqual({ "a.txt": "hello", [deep.slice(5).split("/")[0]]: null, [deep.slice(5)]: null, [`${deep.slice(5)}/d.txt`]: "deep" });
+});
+
+test("restore is refused before any data: a name that isn't a .tar, or a folder of that name already there", async () => {
+  mkdirSync(at("data/TakenGame"));
+  expect(await (await checkRestore("data", "TakenGame.tar", 1024)).json()).toEqual({ error: "exists", suggestion: "TakenGame (2)" });
+  expect(await (await checkRestore("data", "Game.zip", 1024)).json()).toEqual({ error: "not a .tar" });
+  expect((await checkRestore("data", ".tar", 1024)).status).toBe(400);
+  expect((await checkRestore("data", ".haul-9.tar", 1024)).status).toBe(400);
+});
+
+test.each([
+  ["not a tar", Buffer.alloc(2048, 1), "not a tar"],
+  ["a bad checksum", tar(entry("A/x", "1")).map((b, i) => (i ? b : b ^ 1)), "not a tar"],
+  ["two folders", tar(entry("A/x", "1"), entry("B/y", "2")), "the tar must hold exactly one folder"],
+  ["a file at the top", tar(entry("file.txt", "1")), "the tar must hold exactly one folder"],
+  ["a path up and out", tar(entry("A/../../evil", "1")), "the tar holds a path that leaves its folder"],
+  ["an absolute path", tar(pax({ path: "/tmp/evil" }), entry("A/x", "1")), "the tar holds a path that leaves its folder"],
+  ["a link", tar(entry("A/", "", "5"), entry("A/link", "", "2")), "the tar holds something other than files and folders"],
+  ["no end", entry("A/x", "1"), "the tar is cut short"],
+  ["a file cut short", entry("A/x", Buffer.alloc(2000, 1)).subarray(0, 1500), "the tar is cut short"],
+  ["nothing in it", tar(), "the tar is empty"],
+])("restore fails cleanly on %s: plain words, nothing left behind", async (_, data, error) => {
+  const response = await restore("data", "Bad.tar", data);
+  expect([response.status, await response.json()]).toEqual([500, { error }]);
+  expect((await tasks()).filter((t) => t.to === at("data/Bad")).pop()).toMatchObject({ state: "failed", error });
+  expect(temps("data")).toEqual([]);
+  expect(existsSync(at("data/Bad"))).toBe(false);
+  expect(existsSync(at("evil"))).toBe(false);
+});
+
+test("restore onto FAT32 takes a big tar of small files, but fails at the header of a file over 4 GB", async () => {
+  expect(await (await checkRestore("mnt/usb0", "Many.tar", 5 * 1024 ** 3)).json()).toEqual({});
+  const response = await restore("mnt/usb0", "Big.tar", tar(pax({ size: String(4 * 1024 ** 3) }), entry("Big/big.bin")));
+  expect([response.status, await response.json()]).toEqual([500, { error: "a file in the tar is over 4 GB, which a FAT32 drive can't hold" }]);
+  expect(temps("mnt/usb0")).toEqual([]);
+});
+
+test("restore: the drive filling up midway fails in plain words and deletes the half folder", async () => {
+  other = await startServer(root, { ...env(), HAUL_FAIL_FLUSH: "28" });
+  const response = await upload("data", "Full.tar", tar(entry("Full/x", "1")), other, "&tar=1");
+  expect([response.status, await response.json()]).toEqual([500, { error: "the drive is full" }]);
+  expect(temps("data")).toEqual([]);
+  expect(existsSync(at("data/Full"))).toBe(false);
 });
