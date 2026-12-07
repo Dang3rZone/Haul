@@ -247,6 +247,36 @@ test("an upload stops sending once its task ends (cancelled in the dock), quietl
   expect(screen.queryByRole("alert")).toBeNull();
 }, 10000);
 
+test("a download's error answer, which lands in the hidden frame, is shown; a file leaves nothing to show", async () => {
+  await openData();
+  const frame = screen.getByTitle("Downloads") as HTMLIFrameElement;
+  expect(frame.name).toBe("haul-download");
+  fireEvent.load(frame);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  frame.contentDocument!.body.textContent = '{"error":"in use by another task"}';
+  fireEvent.load(frame);
+  const dialog = await screen.findByRole("dialog", { name: "Could not download" });
+  expect(within(dialog).getByRole("alert").textContent).toBe("in use by another task");
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("closing or reloading the tab asks first only while this page sends an upload", async () => {
+  await openData();
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(leave()).toBe(false);
+  let sent = () => {};
+  sending = new Promise((done) => (sent = done));
+  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [new File(["abc"], "leave.bin")] } });
+  await vi.waitFor(() => expect(leave()).toBe(true));
+  sent();
+  await vi.waitFor(() => expect(leave()).toBe(false));
+});
+
 test("upload is off where nothing can be added, and hidden in the PS5's browser", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Files" }));
@@ -337,6 +367,8 @@ test("download sends the selected file or folder to the browser as a plain GET, 
   expect(download.disabled).toBe(false);
   expect([download.form!.method, new URL(download.form!.action).pathname]).toEqual(["get", "/api/files/download"]);
   expect(new FormData(download.form!).get("path")).toBe("/data/Game");
+  // Into the hidden frame, so Haul's page never navigates (which stopped a running upload in Edge).
+  expect(download.form!.target).toBe("haul-download");
   fireEvent.click(within(await column("/")).getByRole("button", { name: "system" }));
   expect(download.disabled).toBe(true);
 });

@@ -83,6 +83,7 @@ test("This device downloads the game as one file with a plain GET, a folder as a
   expect(download.textContent).toBe("Saros.exfatDownload, 512.0 MB");
   expect([download.form!.method, new URL(download.form!.action).pathname]).toEqual(["get", "/api/files/download"]);
   expect(new FormData(download.form!).get("path")).toBe("/data/Saros.exfat");
+  expect(download.form!.target).toBe("haul-download");
   cleanup();
 
   games = [{ drive: "internal", kind: "folder", name: "Saros", titleId: "PPSA07632", path: "/data/homebrew/PPSA07632", icon: false, size: null }];

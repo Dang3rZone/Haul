@@ -48,7 +48,7 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
         Info
       </button>
       {/* A plain GET the browser downloads itself, so it can pause and resume it. */}
-      <form method="get" action="/api/files/download">
+      <form method="get" action="/api/files/download" target={DOWNLOAD_FRAME}>
         <input type="hidden" name="path" value={selected?.path ?? ""} />
         <button type="submit" disabled={!selected?.entry.downloadable}>
           <Download aria-hidden="true" />
@@ -147,6 +147,39 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
         {children}
       </div>
     </div>
+  );
+}
+
+/** Where downloads open, so Haul's page never navigates: a navigation stopped a running upload in Edge. A file
+ * arrives as an attachment and leaves the frame as it was. An error answer loads into it as JSON (same origin,
+ * so it can be read) and is shown here. */
+export const DOWNLOAD_FRAME = "haul-download";
+
+export function DownloadFrame() {
+  const [error, setError] = useState<string | null>(null);
+  const read = (frame: HTMLIFrameElement) => {
+    try {
+      const body = JSON.parse(frame.contentDocument?.body?.textContent ?? "");
+      if (body.error) setError(body.error);
+    } catch {
+      // The empty frame, or a page that isn't an error answer.
+    }
+  };
+  return (
+    <>
+      <iframe name={DOWNLOAD_FRAME} title="Downloads" hidden onLoad={(e) => read(e.currentTarget)} />
+      {error && (
+        <Modal label="Could not download" onClose={() => setError(null)}>
+          <h2>Could not download</h2>
+          <p role="alert">{error}</p>
+          <div className="modal-buttons">
+            <button className="primary" autoFocus onClick={() => setError(null)}>
+              OK
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
