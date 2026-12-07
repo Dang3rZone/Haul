@@ -9,6 +9,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "tasks.h"
+
 #define BLOCK 512
 #define NOT_TAR "not a tar"
 #define ONE_FOLDER "the tar must hold exactly one folder"
@@ -25,9 +27,10 @@ struct untar {
   int pax;                 /* the current entry is a pax header */
   int fd;                  /* the file being written, or -1 */
   int ended;               /* the end marker arrived, anything after it is dropped */
+  int seen;                /* an entry arrived */
   const char *error;
   char head[BLOCK];
-  char top[NAME_MAX + 1];  /* the one folder's name, once seen */
+  char top[NAME_MAX + 1];  /* the one folder's name */
   char root[PATH_MAX];
   char path[PATH_MAX];     /* the next entry's path, from a pax header or its own header */
   char out[PATH_MAX];
@@ -61,14 +64,19 @@ valid(const char *h) {
   return !memcmp(h + 257, "ustar", 5) && !octal(h + 148, 8, &want) && want == sum;
 }
 
-/* Any part empty, `.` or `..`, which also refuses absolute paths. */
+/* Any part a name Files wouldn't take. An empty first part also refuses absolute paths. */
 static int
 unsafe(const char *p) {
+  char part[NAME_MAX + 1];
+
   for(;;) {
     const char *slash = strchr(p, '/');
     size_t n = slash ? (size_t)(slash - p) : strlen(p);
 
-    if(!n || (n == 1 && p[0] == '.') || (n == 2 && !memcmp(p, "..", 2))) return 1;
+    if(n > NAME_MAX) return 1;
+    memcpy(part, p, n);
+    part[n] = 0;
+    if(!tasks_valid_name(part)) return 1;
     if(!slash) return 0;
     p = slash + 1;
   }
@@ -156,12 +164,13 @@ header(untar_t *x) {
   x->has_size = 0;
   len = strlen(x->path);
   while(len && x->path[len - 1] == '/') x->path[--len] = 0;
-  if(unsafe(x->path)) return fail(x, "the tar holds a path that leaves its folder");
+  if(unsafe(x->path)) return fail(x, "the tar holds a path Haul won't restore");
   slash = strchr(x->path, '/');
   first = slash ? (size_t)(slash - x->path) : len;
-  if(first > NAME_MAX) return errno = ENAMETOOLONG, -1;
-  if(!x->top[0]) memcpy(x->top, x->path, first);
-  if(strlen(x->top) != first || memcmp(x->top, x->path, first)) return fail(x, ONE_FOLDER);
+  if(strlen(x->top) != first || memcmp(x->top, x->path, first)) {
+    return fail(x, x->seen ? ONE_FOLDER : "the tar's folder has another name");
+  }
+  x->seen = 1;
   rest = slash ? slash + 1 : "";
   if(!*rest && type != '5') return fail(x, ONE_FOLDER);
   if(snprintf(x->out, sizeof(x->out), "%s/%s", x->root, rest) >= (int)sizeof(x->out)) return errno = ENAMETOOLONG, -1;
@@ -177,11 +186,12 @@ header(untar_t *x) {
 }
 
 untar_t *
-untar_open(const char *root, unsigned long long max_file, int (*flush)(int fd)) {
+untar_open(const char *root, const char *top, unsigned long long max_file, int (*flush)(int fd)) {
   untar_t *x = calloc(1, sizeof(*x));
 
   if(!x) return NULL;
   snprintf(x->root, sizeof(x->root), "%s", root);
+  snprintf(x->top, sizeof(x->top), "%s", top);
   x->max_file = max_file;
   x->flush = flush;
   x->fd = -1;
@@ -231,7 +241,7 @@ int
 untar_end(untar_t *x) {
   x->error = NULL;
   if(!x->ended) return fail(x, "the tar is cut short");
-  return x->top[0] ? 0 : fail(x, "the tar is empty");
+  return x->seen ? 0 : fail(x, "the tar is empty");
 }
 
 const char *
