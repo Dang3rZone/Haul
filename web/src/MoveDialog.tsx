@@ -4,6 +4,7 @@ import { ApiError, baseName, moveItem, onPs5, parentOf, rootName, type Drive, ty
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
+import { DOWNLOAD_FRAME } from "./FileActions";
 
 type Props = {
   game: Game;
@@ -146,7 +147,7 @@ export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMov
         {name === null && !onPs5() && (
           <section className="dest-drive" aria-label="This device">
             <h3>This device</h3>
-            <form method="get" action="/api/files/download">
+            <form method="get" action="/api/files/download" target={DOWNLOAD_FRAME}>
               <input type="hidden" name="path" value={game.path} />
               <button type="submit" className="destination" disabled={inUse} aria-label={`Download ${file}`}>
                 <span className="folder">{file}</span>

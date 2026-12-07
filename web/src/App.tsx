@@ -7,6 +7,7 @@ import { useBackButton } from "./close";
 import { Files } from "./Files";
 import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
+import { DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
 import { Report } from "./Report";
 import { UpdateNotice } from "./Update";
@@ -148,6 +149,16 @@ export function App() {
   }, [load]);
   const [uploading, setUploading] = useState(false);
   const { tasks, refresh, dismiss } = useTasks(onTaskEnd, uploading);
+  // There's no resume, so closing or reloading the tab asks first while this page sends an upload.
+  useEffect(() => {
+    if (!uploading) return;
+    const ask = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [uploading]);
 
   useEffect(load, [load]);
   // Pins are an extra: if they can't be read, pasting works as before. A finished task can make one go missing.
@@ -396,6 +407,7 @@ export function App() {
       </main>
 
       <Tasks tasks={tasks} onCancel={refresh} onDismiss={dismiss} />
+      <DownloadFrame />
       {moving && (
         <MoveDialog
           game={moving}
