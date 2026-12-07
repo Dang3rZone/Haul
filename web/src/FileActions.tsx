@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, X } from "lucide-react";
-import { fetchFolderInfo, type FileEntry, type FolderInfo, type Pin } from "./api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
+import { fetchFolderInfo, onPs5, type FileEntry, type FolderInfo, type Pin } from "./api";
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
@@ -15,6 +15,8 @@ type BarProps = {
   canAdd: boolean;
   clipboard: Clip | null;
   onNewFolder: () => void;
+  /** A file picked from this device, to upload into the open folder. */
+  onUpload: (file: File) => void;
   onRename: () => void;
   onCopy: () => void;
   onCut: () => void;
@@ -30,9 +32,10 @@ type BarProps = {
 
 /** Actions for the selected item and the open folder. Only game drives can be changed, and the
  * buttons say so by being disabled elsewhere. */
-export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, onCopy, onCut, onCancelCopy, onView, onInfo, onPaste, pinned, onPin, onDelete }: BarProps) {
+export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, onRename, onCopy, onCut, onCancelCopy, onView, onInfo, onPaste, pinned, onPin, onDelete }: BarProps) {
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
+  const picker = useRef<HTMLInputElement>(null);
   return (
     <div className="actions" role="toolbar" aria-label="File actions">
       <button onClick={onView} disabled={!isFile}>
@@ -56,6 +59,27 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onRename, 
         <FolderPlus aria-hidden="true" />
         New folder
       </button>
+      {/* The PS5's browser has nothing to upload from. */}
+      {!onPs5() && (
+        <>
+          <button onClick={() => picker.current?.click()} disabled={!canAdd}>
+            <Upload aria-hidden="true" />
+            Upload
+          </button>
+          <input
+            ref={picker}
+            type="file"
+            hidden
+            aria-label="File to upload"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              // Cleared, so picking the same file again (to resume it) fires again.
+              e.target.value = "";
+              if (file) onUpload(file);
+            }}
+          />
+        </>
+      )}
       {/* Pins the open folder, where New folder and Paste go, as a paste destination. */}
       <button onClick={onPin} disabled={!canAdd && !pinned}>
         {pinned ? <PinOff aria-hidden="true" /> : <PinIcon aria-hidden="true" />}

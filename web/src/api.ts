@@ -44,7 +44,8 @@ export type Task = {
   from: string;
   /** Null for a delete. */
   to: string | null;
-  kind?: "move" | "copy" | "delete";
+  /** For an upload, from is the file name. */
+  kind?: "move" | "copy" | "delete" | "upload";
   state: "queued" | "running" | "done" | "failed" | "canceled";
   done: number;
   total: number;
@@ -175,3 +176,12 @@ export const renameItem = (path: string, name: string) => post("rename", { path,
 export const deleteItem = (path: string) => post("delete", { path });
 /** Copies, or moves when `cut`. */
 export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });
+/** Uploads `file` into the folder `dir`, resuming the half upload Haul kept for the same folder, name and size.
+ * `onStart` runs once Haul accepted it, while the data is sent. */
+export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void) {
+  const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}`;
+  const { offset } = await getJson<{ offset: number }>(query);
+  const sent = getJson<{ path: string }>(`${query}&offset=${offset}`, { method: "POST", body: file.slice(offset) });
+  onStart?.();
+  return sent;
+}

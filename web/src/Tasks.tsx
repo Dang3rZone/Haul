@@ -71,11 +71,11 @@ export function useTasks(onFinished: () => void) {
 
 type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => void };
 
-/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0" or "Delete Game". */
+/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data" or "Delete Game". */
 const title = (task: Task) =>
   task.kind === "delete" || !task.to
     ? `Delete ${baseName(task.from)}`
-    : `${task.kind === "copy" ? "Copy " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
+    : `${task.kind === "copy" ? "Copy " : task.kind === "upload" ? "Upload " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
 
 /** "85.0 MB/s · 3 min left" for a running copy whose speed is known. */
 function speed(task: Shown) {

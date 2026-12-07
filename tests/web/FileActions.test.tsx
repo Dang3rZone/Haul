@@ -19,6 +19,7 @@ let postHeaders: unknown[];
 let tasks: unknown[];
 let requested: string[];
 let registered: string[];
+let uploads: { url: string; body: string }[];
 
 beforeEach(() => {
   posts = [];
@@ -26,9 +27,18 @@ beforeEach(() => {
   requested = [];
   registered = [];
   tasks = [];
-  stubFetch((url, init) => {
+  uploads = [];
+  stubFetch(async (url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
+    if (url.startsWith("/api/files/upload?")) {
+      if (init?.method === "POST") {
+        uploads.push({ url, body: await (init.body as Blob).text() });
+        return reply({ path: `${path}/${params.get("name")}` }, 201);
+      }
+      if (params.get("name") === "notes.txt") return reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
+      return reply({ offset: params.get("name") === "half.bin" ? 3 : 0 });
+    }
     if (init?.method === "POST") {
       posts.push(url);
       postHeaders.push(init.headers);
@@ -169,6 +179,41 @@ test("cut then paste moves it, with a new name when one is taken, and the cut is
   fireEvent.click(within(dialog).getByRole("button", { name: "Paste" }));
   await vi.waitFor(() => expect(action("Paste").disabled).toBe(true));
   expect(posts).toEqual(["/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
+});
+
+test("upload sends a picked file into the open folder, resumes a kept half and asks for a new name when taken", async () => {
+  await openData();
+  const picker = screen.getByLabelText("File to upload") as HTMLInputElement;
+  tasks = [{ id: 1, kind: "upload", from: "half.bin", to: "/data/half.bin", state: "running", done: 3, total: 6, error: null }];
+  fireEvent.change(picker, { target: { files: [new File(["abcdef"], "half.bin")] } });
+  await vi.waitFor(() => expect(uploads).toEqual([{ url: "/api/files/upload?path=%2Fdata&name=half.bin&size=6&offset=3", body: "def" }]));
+  const dock = await screen.findByRole("region", { name: "Moves" });
+  expect(dock.querySelector(".task-title")!.textContent).toBe("Upload half.bin → /data");
+
+  fireEvent.change(picker, { target: { files: [new File(["xy"], "notes.txt")] } });
+  const dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  expect((within(dialog).getByRole("textbox", { name: "Upload as" }) as HTMLInputElement).value).toBe("notes (2).txt");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+  await vi.waitFor(() => expect(uploads[1]).toEqual({ url: "/api/files/upload?path=%2Fdata&name=notes%20(2).txt&size=2&offset=0", body: "xy" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("upload is off where nothing can be added, and hidden in the PS5's browser", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+  await column("/");
+  expect(action("Upload").disabled).toBe(true);
+  cleanup();
+  const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
+  try {
+    await openData();
+    expect(within(bar()).queryByRole("button", { name: "Upload" })).toBeNull();
+    expect(screen.queryByLabelText("File to upload")).toBeNull();
+  } finally {
+    if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  }
 });
 
 test("after queueing, the dock says what a copy or delete is doing", async () => {

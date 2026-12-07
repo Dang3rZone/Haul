@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2, Search } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, pasteItem, renameItem, setPinned, type FileEntry, type Listing, type Pin } from "./api";
+import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, pasteItem, renameItem, setPinned, uploadFile, type FileEntry, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
@@ -36,7 +36,7 @@ type Props = {
   onPins?: (pins: Pin[]) => void;
 };
 
-type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string };
+type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
@@ -132,6 +132,20 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
   const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
 
+  /** A refused paste or upload: a name clash asks for another name, anything else is shown. */
+  function refused(e: unknown, action: string, clash: (suggestion: string) => Dialog, name?: string) {
+    if (e instanceof ApiError && e.body.error === "exists") {
+      setDialogError(name ? `${name} is taken there too.` : null);
+      return setDialog(clash(e.body.suggestion ?? ""));
+    }
+    closeDialog();
+    setError(
+      e instanceof ApiError && e.body.error === "not enough space"
+        ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`
+        : `Could not ${action}: ${(e as Error).message}`,
+    );
+  }
+
   async function paste(dest: string, name?: string) {
     if (!clipboard) return;
     try {
@@ -140,16 +154,23 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
       closeDialog();
       onQueued?.();
     } catch (e) {
-      if (e instanceof ApiError && e.body.error === "exists") {
-        setDialogError(name ? `${name} is taken there too.` : null);
-        setDialog({ kind: "copyas", suggestion: e.body.suggestion ?? "", dest });
-      } else if (e instanceof ApiError && e.body.error === "not enough space") {
+      refused(e, `${clipboard.cut ? "move" : "copy"} ${clipboard.entry.name}`, (suggestion) => ({ kind: "copyas", suggestion, dest }), name);
+    }
+  }
+
+  async function upload(dest: string, file: File, name?: string) {
+    let started = false;
+    try {
+      await uploadFile(dest, file, name, () => {
+        started = true;
         closeDialog();
-        setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
-      } else {
-        closeDialog();
-        setError(`Could not ${clipboard.cut ? "move" : "copy"} ${clipboard.entry.name}: ${(e as Error).message}`);
-      }
+        // The task exists once the request reaches Haul, so ask again a moment later in case the first ask came first.
+        onQueued?.();
+        setTimeout(() => onQueued?.(), 1000);
+      });
+    } catch (e) {
+      // Once the data is on its way, the task dock says how the upload ended.
+      if (!started || e instanceof ApiError) refused(e, `upload ${name ?? file.name}`, (suggestion) => ({ kind: "uploadas", suggestion, dest, file }), name);
     }
   }
 
@@ -197,6 +218,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
         canAdd={!!last?.writable}
         clipboard={clipboard}
         onNewFolder={() => setDialog({ kind: "mkdir" })}
+        onUpload={(file) => last && upload(last.path, file)}
         onRename={() => selected && setDialog({ kind: "rename", target: selected })}
         onInfo={() => selected && setDialog({ kind: "info", target: selected })}
         onCopy={() => setClipboard(selected && { ...selected, cut: false })}
@@ -321,6 +343,17 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, jump = 0, p
           error={dialogError}
           onClose={closeDialog}
           onSubmit={(name) => paste(dialog.dest, name)}
+        />
+      )}
+      {dialog?.kind === "uploadas" && (
+        <NamePrompt
+          title={`${dialog.file.name} is already there`}
+          label="Upload as"
+          initial={dialog.suggestion}
+          action="Upload"
+          error={dialogError}
+          onClose={closeDialog}
+          onSubmit={(name) => upload(dialog.dest, dialog.file, name)}
         />
       )}
       {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} />}
