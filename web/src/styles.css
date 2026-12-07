@@ -430,6 +430,28 @@ p.update {
   color: var(--muted);
 }
 
+/* Restore and the layout toggle. On a narrow phone they stack rather than push past the edge. */
+.toolbar-end {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.toolbar-end .layout-toggle {
+  margin-left: 12px;
+}
+
+.restore {
+  display: flex;
+  align-items: center;
+}
+
+.restore svg {
+  margin-right: 8px;
+  color: var(--copper-hi);
+}
+
 .layout-toggle {
   display: grid;
   grid-template-columns: 44px 44px;
@@ -1262,6 +1284,15 @@ button.danger.solid svg {
   .modal {
     left: 4vw;
     margin-left: 0;
+  }
+
+  /* An icon only, so the drive's name keeps its room on a phone. */
+  .restore .label {
+    display: none;
+  }
+
+  .restore svg {
+    margin-right: 0;
   }
 }
 

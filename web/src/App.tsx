@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck } from "lucide-react";
+import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
+import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
@@ -9,6 +9,7 @@ import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
 import { DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
+import { RestoreDialog } from "./RestoreDialog";
 import { Report } from "./Report";
 import { UpdateNotice } from "./Update";
 import { unseen, WhatsNew } from "./WhatsNew";
@@ -123,6 +124,7 @@ export function App() {
   const [jump, setJump] = useState(0);
   const [pins, setPins] = useState<Pin[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [moving, setMoving] = useState<Game | null>(null);
   const [reporting, setReporting] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
@@ -362,13 +364,22 @@ export function App() {
                   onChange={(e) => setFilter(e.target.value)}
                 />
               </label>
-              <div className="layout-toggle">
-                <button aria-pressed={layout === "grid"} aria-label="Grid view" onClick={() => setLayout("grid")}>
-                  <LayoutGrid aria-hidden="true" />
-                </button>
-                <button aria-pressed={layout === "list"} aria-label="List view" onClick={() => setLayout("list")}>
-                  <List aria-hidden="true" />
-                </button>
+              <div className="toolbar-end">
+                {/* The PS5's browser has nothing to restore from. */}
+                {!onPs5() && (
+                  <button className="restore" onClick={() => setRestoring(true)} aria-label="Restore">
+                    <Upload aria-hidden="true" />
+                    <span className="label">Restore</span>
+                  </button>
+                )}
+                <div className="layout-toggle">
+                  <button aria-pressed={layout === "grid"} aria-label="Grid view" onClick={() => setLayout("grid")}>
+                    <LayoutGrid aria-hidden="true" />
+                  </button>
+                  <button aria-pressed={layout === "list"} aria-label="List view" onClick={() => setLayout("list")}>
+                    <List aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </header>
             {/* Empty kinds are hidden, except the selected one, so switching drives never hides the active filter. */}
@@ -418,6 +429,21 @@ export function App() {
           onClose={() => setMoving(null)}
           onMoved={() => {
             setMoving(null);
+            refresh();
+          }}
+        />
+      )}
+      {restoring && (
+        <RestoreDialog
+          drives={drives}
+          onClose={() => setRestoring(false)}
+          onStart={() => {
+            setRestoring(false);
+            setUploading(true);
+            refresh();
+          }}
+          onEnd={() => {
+            setUploading(false);
             refresh();
           }}
         />

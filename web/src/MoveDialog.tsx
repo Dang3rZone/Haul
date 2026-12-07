@@ -23,9 +23,9 @@ export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${
 
 const percent = (used: number, total: number) => (total ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
 
-/** One destination: what happens to the drive's space if the game goes there. */
-function Destination({ drive, root, game, size, busy, onPick }: { drive: Drive; root: string; game: Game; size: number | undefined; busy: boolean; onPick: () => void }) {
-  const sameDrive = drive.id === game.drive;
+/** One destination: what happens to the drive's space if `size` bytes go there from the drive `fromDrive`. */
+export function Destination({ drive, root, fromDrive, size, busy = false, onPick }: { drive: Drive; root: string; fromDrive?: string; size: number | undefined; busy?: boolean; onPick: () => void }) {
+  const sameDrive = drive.id === fromDrive;
   const incoming = sameDrive || size === undefined ? 0 : size;
   const tooBig = incoming > drive.free;
   const used = drive.total - drive.free;
@@ -122,7 +122,7 @@ export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMov
                 </h3>
                 <ul className="places">
                   {roots.map((root) => (
-                    <Destination key={root} drive={drive} root={root} game={game} size={size} busy={measuring} onPick={() => send(root)} />
+                    <Destination key={root} drive={drive} root={root} fromDrive={game.drive} size={size} busy={measuring} onPick={() => send(root)} />
                   ))}
                 </ul>
               </section>
