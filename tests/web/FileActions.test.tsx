@@ -22,6 +22,7 @@ let registered: string[];
 let uploads: { url: string; body: string }[];
 /** While set, the upload's POST waits for it, like a big file still being sent. */
 let sending: Promise<void> | null;
+let aborted: number;
 
 beforeEach(() => {
   posts = [];
@@ -31,13 +32,20 @@ beforeEach(() => {
   tasks = [];
   uploads = [];
   sending = null;
+  aborted = 0;
   stubFetch(async (url, init) => {
     const params = new URL(url, "http://x").searchParams;
     const path = params.get("path") ?? "/";
     if (url.startsWith("/api/files/upload?")) {
       if (init?.method === "POST") {
         uploads.push({ url, body: await (init.body as Blob).text() });
-        await sending;
+        await new Promise((done, fail) => {
+          (sending ?? Promise.resolve()).then(done);
+          init.signal?.addEventListener("abort", () => {
+            aborted++;
+            fail(new DOMException("aborted", "AbortError"));
+          });
+        });
         return reply({ path: `${path}/${params.get("name")}` }, 201);
       }
       if (params.get("name") === "notes.txt") return reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
@@ -222,6 +230,21 @@ test("the dock follows an upload even when its task reaches Haul after the first
   tasks = [{ ...(tasks[0] as object), state: "done", done: 3 }];
   sent();
   await vi.waitFor(() => expect(requested.filter((p) => p === "/data").length).toBeGreaterThan(reads), { timeout: 3000 });
+}, 10000);
+
+test("an upload stops sending once its task ends (cancelled in the dock), quietly, and an older task for the same file doesn't count", async () => {
+  await openData();
+  const old = { id: 4, kind: "upload", from: "stop.bin", to: "/data/stop.bin", state: "canceled", done: 1, total: 3, error: null };
+  tasks = [old];
+  sending = new Promise(() => {});
+  fireEvent.change(screen.getByLabelText("File to upload"), { target: { files: [new File(["abc"], "stop.bin")] } });
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  await new Promise((r) => setTimeout(r, 1500));
+  expect(aborted).toBe(0);
+  tasks = [old, { ...old, id: 5 }];
+  await vi.waitFor(() => expect(aborted).toBe(1), { timeout: 3000 });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByRole("alert")).toBeNull();
 }, 10000);
 
 test("upload is off where nothing can be added, and hidden in the PS5's browser", async () => {

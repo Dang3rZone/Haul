@@ -619,7 +619,8 @@ api_task_cancel(struct MHD_Connection *conn, const drives_t *drives) {
 
 /* An upload streams on its request's thread, between the request's calls. */
 typedef struct {
-  task_t *task;
+  task_t *task;      /* NULL once stopped */
+  const char *error; /* why it stopped, answered when the body ends */
   int fd;
   char *buf;
   size_t used;
@@ -705,17 +706,18 @@ upload_write(upload_t *u) {
   return 0;
 }
 
-/* Ends an upload that won't complete, and deletes the half file: a cancel, a failure or a lost connection. */
+/* Ends an upload that won't complete and deletes the half file: a cancel, a failure or a lost connection. The
+ * request stays open and the rest of the body is dropped (see tasks_upload). */
 static void
-upload_stop(void **state, state_t how, const char *error) {
-  upload_t *u = *state;
-
+upload_stop(upload_t *u, state_t how, const char *error) {
   if(u->fd >= 0) close(u->fd);
+  u->fd = -1;
   tree_remove(u->temp);
   finish(u->task, how, error);
+  u->task = NULL;
+  u->error = error ? error : "canceled";
   free(u->buf);
-  free(u);
-  *state = NULL;
+  u->buf = NULL;
 }
 
 /* A cut connection (a cable pulled, Wi-Fi gone) is never closed by the other side, and the upload would hold
@@ -776,24 +778,24 @@ upload_start(struct MHD_Connection *conn, void **state) {
   keep_alive(conn);
   note_temp(u->temp);
   tree_remove(u->temp);
-  if((u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
-    const char *error = plain_error(errno);
-
-    upload_stop(state, FAILED, error);
-    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, error);
-  }
+  if((u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) upload_stop(u, FAILED, plain_error(errno));
   return MHD_YES;
 }
 
-/* The last call: everything arrived. Flushes the file and renames it into place. */
+/* The last call: everything arrived. Flushes the file and renames it into place, and answers. */
 static enum MHD_Result
 upload_finish(struct MHD_Connection *conn, void **state) {
   upload_t *u = *state;
   task_t *t = u->task;
-  const char *error = NULL;
+  const char *error = u->error;
   struct stat st;
   strbuf_t body = {0};
 
+  if(!t) {
+    free(u);
+    *state = NULL;
+    return http_send_error(conn, strcmp(error, "canceled") ? MHD_HTTP_INTERNAL_SERVER_ERROR : MHD_HTTP_CONFLICT, error);
+  }
   if(upload_write(u) || flush(u->fd)) error = plain_error(errno);
   if(close(u->fd) && !error) error = plain_error(errno);
   u->fd = -1;
@@ -801,8 +803,8 @@ upload_finish(struct MHD_Connection *conn, void **state) {
   if(!error && !lstat(t->dest, &st)) error = "something else took the name meanwhile";
   if(!error && rename(u->temp, t->dest)) error = plain_error(errno);
   if(error) {
-    upload_stop(state, FAILED, error);
-    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, error);
+    upload_stop(u, FAILED, error);
+    return upload_finish(conn, state);
   }
   strbuf_append(&body, "{\"path\":");
   strbuf_append_json_string(&body, t->dest);
@@ -820,6 +822,13 @@ tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void *
 
   if(!u) return upload_start(conn, state);
   if(!*size) return upload_finish(conn, state);
+  /* Stopped: the rest is read and dropped, and the answer comes at the end. Closing the connection instead
+   * looked like a network error, which a browser may answer by sending the whole upload again. The page
+   * stops sending once it sees the task end. */
+  if(!u->task) {
+    *size = 0;
+    return MHD_YES;
+  }
   while(*size) {
     size_t n = *size < COPY_CHUNK - u->used ? *size : COPY_CHUNK - u->used;
 
@@ -828,20 +837,22 @@ tasks_upload(struct MHD_Connection *conn, const char *data, size_t *size, void *
     data += n;
     *size -= n;
     if(u->used == COPY_CHUNK && upload_write(u)) {
-      upload_stop(state, FAILED, plain_error(errno));
-      return MHD_NO;
+      upload_stop(u, FAILED, plain_error(errno));
+      return MHD_YES;
     }
   }
-  if(canceled(u->task)) {
-    upload_stop(state, CANCELED, NULL);
-    return MHD_NO;
-  }
+  if(canceled(u->task)) upload_stop(u, CANCELED, NULL);
   return MHD_YES;
 }
 
 void
 tasks_upload_lost(void **state) {
-  if(*state) upload_stop(state, FAILED, "the connection was lost");
+  upload_t *u = *state;
+
+  if(!u) return;
+  if(u->task) upload_stop(u, FAILED, "the connection was lost");
+  free(u);
+  *state = NULL;
 }
 
 int

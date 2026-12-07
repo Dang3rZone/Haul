@@ -181,7 +181,14 @@ export const pasteItem = (cut: boolean, path: string, dest: string, name?: strin
 export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void) {
   const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}`;
   await getJson(query);
-  const sent = getJson<{ path: string }>(query, { method: "POST", body: file });
+  // Haul answers a cancelled or failed upload only once the body ends, so stop sending when its task ends.
+  const before = Math.max(0, ...(await fetchTasks()).map((t) => t.id));
+  const abort = new AbortController();
+  const sent = getJson<{ path: string }>(query, { method: "POST", body: file, signal: abort.signal });
+  const watch = setInterval(async () => {
+    const task = (await fetchTasks().catch(() => [])).find((t) => t.id > before && t.kind === "upload" && t.to === `${dir}/${name}`);
+    if (task && task.state !== "running") abort.abort();
+  }, 1000);
   onStart?.();
-  return sent;
+  return sent.finally(() => clearInterval(watch));
 }

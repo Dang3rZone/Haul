@@ -22,12 +22,20 @@ const check = (dir: string, name: string, size: number, s = server) => fetch(`${
 const upload = (dir: string, name: string, data: Buffer, s = server) =>
   fetch(`${s.base}/api/files/upload?${query(dir, name, data.length)}`, { method: "POST", headers: { "X-Haul": "1" }, body: new Uint8Array(data) });
 
-/** Starts an upload of `size` bytes, sends `data` and leaves the request open, like a browser mid-upload. */
+/** Starts an upload of `size` bytes, sends `data` and leaves the request open, like a browser mid-upload.
+ * `answer` resolves with Haul's status and body, or "reset" when the connection closed without one. */
 function openUpload(dir: string, name: string, size: number, data: Buffer, s = server) {
   const req = request(`${s.base}/api/files/upload?${query(dir, name, size)}`, { method: "POST", headers: { "X-Haul": "1", "Content-Length": size } });
-  req.on("error", () => {});
+  const answer = new Promise<[number, unknown] | "reset">((done) => {
+    req.on("error", () => done("reset"));
+    req.on("response", (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () => done([res.statusCode!, JSON.parse(body)]));
+    });
+  });
   req.write(data);
-  return req;
+  return Object.assign(req, { answer });
 }
 
 async function tasks(s = server): Promise<Task[]> {
@@ -102,15 +110,18 @@ test("refused before any data: a taken name (with a free one), places Files can'
   expect((await tasks()).filter((t) => t.state === "failed")).toEqual([]);
 });
 
-test("cancel in the dock: the half file is deleted, the dock says canceled, the console isn't told", async () => {
+test("cancel in the dock: the half file is deleted, the dock says canceled, the console isn't told, and the sender gets an answer instead of a reset", async () => {
   const req = openUpload("data", "Cancel.pkg", 5 * MB, Buffer.alloc(2 * MB, 3));
   const task = await wrote(at("data/Cancel.pkg"), MB);
   expect(temps("data")).toHaveLength(1);
   expect((await fetch(`${server.base}/api/tasks/cancel?id=${task.id}`, { method: "POST", headers: { "X-Haul": "1" } })).status).toBe(200);
   req.write(Buffer.alloc(1024, 3));
   expect(await taskFor(at("data/Cancel.pkg"), true)).toMatchObject({ state: "canceled", error: null });
-  req.destroy();
   expect(temps("data")).toEqual([]);
+  // A reset can make a browser send the whole upload again, so the rest is read and dropped, then answered.
+  req.end(Buffer.alloc(3 * MB - 1024, 3));
+  expect(await req.answer).toEqual([409, { error: "canceled" }]);
+  expect((await tasks()).filter((t) => t.to === at("data/Cancel.pkg")).map((t) => t.state)).toEqual(["canceled"]);
   expect(existsSync(at("data/Cancel.pkg"))).toBe(false);
   expect(lastNotification()).not.toMatch(/Cancel\.pkg/);
 });
