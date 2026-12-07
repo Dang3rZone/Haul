@@ -294,7 +294,7 @@ test("restore is refused before any data: a name that isn't a .tar, or a folder 
 
 test.each([
   ["not a tar", Buffer.alloc(2048, 1), "not a tar"],
-  ["a bad checksum", tar(entry("A/x", "1")).map((b, i) => (i ? b : b ^ 1)), "not a tar"],
+  ["a bad checksum", Buffer.concat([Buffer.from("@"), tar(entry("A/x", "1")).subarray(1)]), "not a tar"],
   ["two folders", tar(entry("A/x", "1"), entry("B/y", "2")), "the tar must hold exactly one folder"],
   ["a file at the top", tar(entry("file.txt", "1")), "the tar must hold exactly one folder"],
   ["a path up and out", tar(entry("A/../../evil", "1")), "the tar holds a path that leaves its folder"],
