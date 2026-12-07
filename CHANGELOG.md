@@ -2,6 +2,14 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.0] - 2026-12-07
+
+### Added
+- Disk images a loader registered show their game's name, version and icon in Games. PS4 images keep their file name.
+
+### Fixed
+- A game installed on the console was hidden whenever a folder or image of the same game was listed. It now shows as a second copy, with Also on.
+
 ## [0.5.4] - 2026-12-07
 
 ### Added
