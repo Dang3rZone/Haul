@@ -265,20 +265,19 @@ export function NamePrompt({ title, label, initial, action, error, onSubmit, onC
   );
 }
 
-type ConfirmProps = { target: Selected; size: string | null; error: string | null; onConfirm: () => void; onClose: () => void };
+type ConfirmProps = { name: string; path: string; folder: boolean; size: string | null; error: string | null; onConfirm: () => void; onClose: () => void };
 
 /** Names exactly what goes before anything is deleted. */
-export function ConfirmDelete({ target, size, error, onConfirm, onClose }: ConfirmProps) {
-  const folder = target.entry.folder;
+export function ConfirmDelete({ name, path, folder, size, error, onConfirm, onClose }: ConfirmProps) {
   return (
-    <Modal label={`Delete ${target.entry.name}`} onClose={onClose}>
-      <h2>Delete {target.entry.name}?</h2>
+    <Modal label={`Delete ${name}`} onClose={onClose}>
+      <h2>Delete {name}?</h2>
       <p className="warning-text">
         {folder ? "This folder and everything inside it" : "This file"}
         {size ? ` (${size})` : ""} will be deleted for good. There's no bin to restore it from.
       </p>
-      <p className="now">{target.path}</p>
-      <LoaderWarning path={target.path} />
+      <p className="now">{path}</p>
+      <LoaderWarning path={path} />
       {error && <p role="alert">{error}</p>}
       <div className="modal-buttons">
         <button onClick={onClose} autoFocus>

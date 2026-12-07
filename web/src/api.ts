@@ -74,6 +74,7 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeURIComponent(path)}`;
 
+export const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives);
 export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r) => r.games);
 /** The game the console runs: the copy when it's pinned down, else every copy with the title ID. */

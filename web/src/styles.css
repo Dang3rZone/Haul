@@ -198,20 +198,23 @@ p.update {
 
 .views {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   grid-gap: 8px;
   margin-bottom: 26px;
 }
 
+/* Icon above the label, so three views fit the sidebar. */
 .views button {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 8px 4px;
   font-weight: 600;
 }
 
 .views svg {
-  margin-right: 8px;
+  margin-bottom: 4px;
 }
 
 .views button[aria-pressed="true"],
@@ -732,6 +735,42 @@ p.update {
 
 .list .haul {
   position: static;
+}
+
+/* Reclaim: each drive's use, then the biggest games with Haul and Delete. */
+.usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-gap: 10px;
+  list-style: none;
+  margin: 0 0 26px;
+  padding: 0;
+}
+
+.games.reclaim .game {
+  grid-template-columns: 56px minmax(0, 1fr) 120px 120px;
+}
+
+.haul.delete,
+.game:hover .haul.delete {
+  border-color: rgba(239, 107, 107, 0.45);
+  color: var(--danger);
+  background: rgba(239, 107, 107, 0.08);
+}
+
+.game .haul.delete:hover {
+  border-color: var(--danger);
+  color: #1a0f05;
+  background: var(--danger);
+}
+
+.fixed {
+  grid-column: 3 / 5;
+  text-align: center;
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .empty {

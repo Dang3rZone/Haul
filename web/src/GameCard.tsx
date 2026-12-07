@@ -32,10 +32,10 @@ const initials = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join("");
 
-/** alsoOn: where the other copies of this title ID are, with their versions. */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void };
+/** alsoOn: where the other copies of this title ID are, with their versions. onDelete: Reclaim's Delete. */
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void; onDelete?: () => void };
 
-export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove, onDelete }: Props) {
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -74,11 +74,21 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           )}
         </dl>
       </div>
-      {/* Installed games are tracked by the console's own database, so their files are never moved. */}
-      {game.kind !== "installed" && (
-        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
-          Haul
-        </button>
+      {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
+       * Reclaim, where the other rows have Delete, says so. */}
+      {game.kind === "installed" ? (
+        onDelete && <span className="fixed">Installed</span>
+      ) : (
+        <>
+          <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
+            Haul
+          </button>
+          {onDelete && (
+            <button className="haul delete" onClick={onDelete} aria-label={`Delete ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
+              Delete
+            </button>
+          )}
+        </>
       )}
     </li>
   );

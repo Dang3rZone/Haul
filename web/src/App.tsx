@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck, Upload } from "lucide-react";
+import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
+import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, usedPercent, type Drive, type Game, type Pin, type Running, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
-import { readPlace, writePlace } from "./place";
+import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
 import { DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
+import { Reclaim } from "./Reclaim";
 import { RestoreDialog } from "./RestoreDialog";
 import { Report } from "./Report";
 import { UpdateNotice } from "./Update";
 import { unseen, WhatsNew } from "./WhatsNew";
 import { Tasks, useTasks } from "./Tasks";
 
-const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 /** Where (the sidebar's folders: one of the drive's roots, or null for everything) and What (the kind chips) combine. */
 const inFolder = (game: Game, folder: string) => game.kind !== "installed" && parentOf(game.path) === folder;
 const KINDS: [Game["kind"] | null, string][] = [
@@ -129,7 +129,7 @@ export function App() {
   const [reporting, setReporting] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
-  const [view, setView] = useState<"games" | "files">(start.view);
+  const [view, setView] = useState<Place["view"]>(start.view);
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
   const running = useRunning();
@@ -177,7 +177,7 @@ export function App() {
 
   const place = { view, drive: driveId, folder, q: filter, kind, path: filesPath };
   useEffect(() => writePlace(place), [view, driveId, folder, filter, kind, filesPath]);
-  useBackButton(() => view === "files" && (setView("games"), true), () => writePlace(place));
+  useBackButton(() => view !== "games" && (setView("games"), true), () => writePlace(place));
 
   // L1 and R1 switch drives in Games. The controller sends them as F5 and F6 with no key code, so a
   // keyboard's F5 still reloads. Taking the key stops L1's default, the browser's Back. One listener from
@@ -259,6 +259,13 @@ export function App() {
           }}>
             <FolderTree aria-hidden="true" />
             Files
+          </button>
+          <button aria-pressed={view === "reclaim"} onClick={() => {
+            setView("reclaim");
+            setMoving(null);
+          }}>
+            <Recycle aria-hidden="true" />
+            Reclaim
           </button>
         </nav>
         {pins.length > 0 && (
@@ -347,6 +354,8 @@ export function App() {
       <main className="main">
         {view === "files" ? (
           <Files start={filesPath} onPath={setFilesPath} refresh={filesRefresh} onQueued={refresh} onUploading={setUploading} jump={jump} pins={pins} onPins={setPins} />
+        ) : view === "reclaim" ? (
+          <Reclaim drives={drives} games={games} sizes={sizes} placeOf={placeOf} running={running} onMove={setMoving} onQueued={refresh} />
         ) : (
           <>
             <header className="toolbar">
