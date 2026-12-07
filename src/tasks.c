@@ -645,7 +645,7 @@ typedef struct {
 } upload_args_t;
 
 /* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. With
- * `tar=1`, `name` ends in .tar and is unpacked into a folder named without it. Called with the lock held.
+ * `tar=1` the body is a tar of the folder `name`, unpacked as it comes in. Called with the lock held.
  * Returns 0, or answers the request and returns -1. */
 static int
 upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t *a, enum MHD_Result *answer) {
@@ -653,19 +653,12 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
   const char *size = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "size");
   const char *tar = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "tar");
-  char folder[NAME_MAX + 1];
   unsigned long long bsize, avail;
   struct statvfs vfs;
   struct stat st;
   char *end;
-  size_t len = name ? strlen(name) : 0;
 
   a->tar = tar && !strcmp(tar, "1");
-  if(a->tar) {
-    if(len <= 4 || len > NAME_MAX || strcmp(name + len - 4, ".tar")) return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a .tar"), -1;
-    snprintf(folder, sizeof(folder), "%.*s", (int)(len - 4), name);
-    name = folder;
-  }
   if(!dir || !size || !files_valid_path(dir) || !tasks_valid_name(name) ||
      snprintf(a->dest, sizeof(a->dest), "%s/%s", dir, name) >= (int)sizeof(a->dest)) {
     return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name"), -1;
@@ -811,7 +804,7 @@ upload_start(struct MHD_Connection *conn, void **state) {
   keep_alive(conn);
   note_temp(u->temp);
   tree_remove(u->temp);
-  if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, fat32 ? FAT32_FILE_MAX : 0, flush))
+  if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, t->src, fat32 ? FAT32_FILE_MAX : 0, flush))
            : (u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
     upload_stop(u, FAILED, plain_error(errno));
   }
