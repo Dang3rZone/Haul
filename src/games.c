@@ -26,8 +26,8 @@ has_ext(const char *name, const char *ext) {
 }
 
 /* "payload", "package" or "image" for a file Haul lists, else NULL. */
-static const char *
-file_kind(const char *name) {
+const char *
+games_file_kind(const char *name) {
   if(has_ext(name, ".elf")) return "payload";
   if(has_ext(name, ".pkg")) return "package";
   for(size_t i = 0; i < sizeof(image_exts) / sizeof(image_exts[0]); i++) {
@@ -116,7 +116,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
                   path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, folder_packing(path));
       if(title_id[0]) strbuf_appendf(seen, "%s|", title_id);
     } else if(S_ISREG(st.st_mode)) {
-      const char *kind = file_kind(e->d_name);
+      const char *kind = games_file_kind(e->d_name);
       int package = kind && !strcmp(kind, "package"), dlc = 0, update = 0, icon = 0;
       char content_id[META_CONTENT_ID_MAX];
 
@@ -199,7 +199,7 @@ games_is_movable(const char *path) {
   struct stat st;
 
   if(lstat(path, &st)) return 0;
-  if(S_ISREG(st.st_mode)) return file_kind(path) != NULL;
+  if(S_ISREG(st.st_mode)) return games_file_kind(path) != NULL;
   if(!S_ISDIR(st.st_mode)) return 0;
   if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) >= (int)sizeof(param)) return 0;
   if(!stat(param, &st) && S_ISREG(st.st_mode)) return 1;
@@ -271,7 +271,7 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
   int fd;
 
   if(!arg) return error;
-  if(file_kind(arg) && !strcmp(file_kind(arg), "package")) {
+  if(games_file_kind(arg) && !strcmp(games_file_kind(arg), "package")) {
     if(!(data = (char *)meta_package_icon(arg, &len))) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
     goto send;
   }

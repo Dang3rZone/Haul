@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
-import { pkg, sfo } from "./sfo";
+import { fpkg, pkg, sfo } from "./sfo";
 
 let server: Server;
 let root: string;
@@ -75,6 +75,22 @@ test("lists folders first, then files, with sizes, dates and game names on title
     { name: "link.txt", folder: false, link: true, size: null, writable: false, downloadable: false, mtime: expect.any(Number), title: null },
     { name: "notes.txt", folder: false, link: false, size: 5, writable: false, downloadable: true, mtime: Math.floor(statSync(join(root, "user/app/notes.txt")).mtimeMs / 1000), title: null },
   ]);
+});
+
+test("packages are named from their own metadata, like in Games; other files and unreadable packages get none", async () => {
+  const param = '{ "titleId": "PPSA34056", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Rayman Legends Retold" } } }';
+  file("data/pkgs/EP0001-PPSA34056_00-GAME000000000000.pkg", fpkg("EP0001-PPSA34056_00-GAME000000000000", 0x20, true, [{ id: 0x2000, data: param }]));
+  file("data/pkgs/journey.PKG", fpkg("UP9000-CUSA00694_00-JOURNEY000000000", 0x1a, false, [{ id: 0x1000, data: sfo({ TITLE: "Journey", TITLE_ID: "CUSA00694" }) }]));
+  file("data/pkgs/broken.pkg", "not a package");
+  file("data/pkgs/PPSA01111.exfat", "x");
+  const { body } = await list(join(root, "data/pkgs"));
+  expect(body.entries.map((e: { name: string; title: string | null }) => [e.name, e.title])).toEqual([
+    ["EP0001-PPSA34056_00-GAME000000000000.pkg", "Rayman Legends Retold"],
+    ["PPSA01111.exfat", null],
+    ["broken.pkg", null],
+    ["journey.PKG", "Journey"],
+  ]);
+  rmSync(join(root, "data/pkgs"), { recursive: true });
 });
 
 test("lists links without following them, and opens a link to a folder when asked", async () => {

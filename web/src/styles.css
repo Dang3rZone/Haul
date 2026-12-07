@@ -1400,7 +1400,10 @@ button.row.file svg {
   text-overflow: ellipsis;
 }
 
+/* Beside the name even when a game name line follows it (a package). */
 .entry-size {
+  grid-row: 1;
+  grid-column: 3;
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
