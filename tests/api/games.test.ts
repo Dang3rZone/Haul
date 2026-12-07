@@ -1,4 +1,6 @@
 import { mkdirSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type Server as HttpServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -12,6 +14,11 @@ const journeyUpdate = sfo({ APP_VER: "01.01", CATEGORY: "gp", TITLE: "Journey", 
 
 let server: Server;
 let root: string;
+// A stand-in for the console's game loader, which counts how often it's asked.
+let loaderGames: { path: string; title_id?: string }[] = [];
+let loaderCalls = 0;
+let loader: HttpServer;
+let withLoader: Server;
 
 function file(path: string, content: string | Buffer = "") {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -81,10 +88,19 @@ beforeAll(async () => {
   file("mnt/ext1/user/appmeta/PPSA30000/param.json", '{ "titleId": "PPSA30000", "contentVersion": "02.000.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "On The M.2" } } }');
   symlinkSync(join(root, "outside"), join(root, "data/PPSA01234/link"));
   server = await startServer(root);
+  loader = createServer((_, res) => {
+    loaderCalls++;
+    const games = loaderGames.map((g) => ({ ...g, runtime_path: "/mnt/sandbox/x", backport_path: "", installed: true, mounted: false }));
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ status: 0, count: games.length, games }));
+  });
+  await new Promise<void>((listening) => loader.listen(0, "127.0.0.1", listening));
+  withLoader = await startServer(root, { HAUL_LOADER_PORT: String((loader.address() as AddressInfo).port) });
 });
 
 afterAll(async () => {
   await server?.stop();
+  await withLoader?.stop();
+  loader?.close();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -200,4 +216,56 @@ test.each([
 test("size and icon need a path", async () => {
   expect((await get("/api/size")).status).toBe(400);
   expect((await get("/api/icon")).status).toBe(400);
+});
+
+const listed = async (path: string) =>
+  (await (await fetch(`${withLoader.base}/api/games`)).json()).games.find((g: { path: string }) => g.path === path);
+
+test("an image a loader registered takes its title ID from the loader, and its name, version and icon from appmeta", async () => {
+  const path = join(root, "mnt/usb0/homebrew/Saros.exfat");
+  file("mnt/usb0/homebrew/Saros.exfat", "x");
+  file("user/appmeta/PPSA11111/param.json", '{ "titleId": "PPSA11111", "contentVersion": "01.002.000", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Saros" } } }');
+  file("user/appmeta/PPSA11111/icon0.png", PNG);
+  loaderGames = [{ path: join(root, "mnt/usb0/homebrew/Other.exfat"), title_id: "PPSA22222" }, { path, title_id: "PPSA11111" }];
+  const calls = loaderCalls;
+  expect(await listed(path)).toEqual({ drive: "usb0", kind: "image", name: "Saros", titleId: "PPSA11111", path, icon: true, size: 1, version: "01.002.000" });
+  // One call for the whole list, though it has several images.
+  expect(loaderCalls - calls).toBe(1);
+});
+
+test.each([
+  ["a PS4 title, with an icon but no param.sfo in appmeta", "CUSA03173", "CUSA03173", true],
+  ["a media app", "HAUL00001", "HAUL00001", false],
+  ["something that isn't a title ID", "../CUSA03173", null, false],
+])("an image registered as %s keeps its file name", async (_, titleIdFromLoader, titleId, icon) => {
+  const path = join(root, "mnt/usb0/homebrew/Keep.exfat");
+  file("mnt/usb0/homebrew/Keep.exfat", "x");
+  file("user/appmeta/CUSA03173/icon0.png", PNG);
+  loaderGames = [{ path, title_id: titleIdFromLoader }];
+  expect(await listed(path)).toMatchObject({ name: "Keep.exfat", titleId, icon, version: null });
+});
+
+test("an image the loader lists without a title ID doesn't take the next game's", async () => {
+  const path = join(root, "mnt/usb0/homebrew/Keep.exfat");
+  file("mnt/usb0/homebrew/Keep.exfat", "x");
+  loaderGames = [{ path }, { path: join(root, "mnt/usb0/homebrew/Other.exfat"), title_id: "PPSA11111" }];
+  expect(await listed(path)).toMatchObject({ name: "Keep.exfat", titleId: null });
+});
+
+test("a real install is listed next to a folder or an image of the same game", async () => {
+  for (const id of ["PPSA01234", "PPSA05555"]) {
+    file(`user/app/${id}/app.pkg`, "");
+    file(`user/appmeta/${id}/param.json`, param(id, { "en-US": "Installed" }));
+  }
+  const { games } = await (await get("/api/games")).json();
+  const kinds = (id: string) => games.filter((g: { titleId: string }) => g.titleId === id).map((g: { kind: string }) => g.kind).sort();
+  expect(kinds("PPSA01234")).toEqual(["folder", "installed"]);
+  expect(kinds("PPSA05555")).toEqual(["image", "installed"]);
+});
+
+test("an image's icon comes from appmeta by the title ID its listing gave, and only by a title ID", async () => {
+  const icon = (id: string) => get(`/api/icon?path=${encodeURIComponent(join(root, "mnt/usb0/homebrew/PPSA06666.ffpfs"))}${id}`);
+  expect(Buffer.from(await (await icon("&id=PPSA24913")).arrayBuffer())).toEqual(PNG);
+  expect((await icon("")).status).toBe(404);
+  expect((await icon("&id=..%2Fappmeta%2FPPSA24913")).status).toBe(404);
 });

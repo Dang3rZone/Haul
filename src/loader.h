@@ -3,6 +3,7 @@
 #include <microhttpd.h>
 
 #include "drives.h"
+#include "json.h"
 
 /* GET /api/loader?path=: {registered} is true when the game loader on the console lists a game at
  * `path` or inside it. */
@@ -10,4 +11,9 @@
 int loader_answers(void);
 /* Copies the path of the game the loader lists as mounted with `title_id` into `path`. -1 when none. */
 int loader_mounted(const char *title_id, char *path, size_t size);
+/* The loader's game list, asked once for many loader_title_id lookups. NULL when no loader answers.
+ * Free `reply` when done. */
+const char *loader_games(strbuf_t *reply);
+/* Copies the title ID the loader lists for the game at `path` into `title_id` (16 bytes). -1 when none. */
+int loader_title_id(const char *list, const char *path, char *title_id);
 enum MHD_Result api_loader(struct MHD_Connection *conn, const drives_t *drives);

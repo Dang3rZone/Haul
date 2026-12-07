@@ -89,7 +89,8 @@ export function isRunning(game: Game, running: Running | null) {
 
 /** null when the size couldn't be worked out (something in the tree couldn't be read). */
 export const fetchSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/size", path)).then((r) => r.size);
-export const iconUrl = (path: string) => withPath("/api/icon", path);
+/** An image's icon is in the console's appmeta, found by the title ID its listing gave. */
+export const iconUrl = (game: Game) => withPath("/api/icon", game.path) + (game.kind === "image" && game.titleId ? `&id=${game.titleId}` : "");
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
 export const fileUrl = (path: string) => withPath("/api/files/read", path);
 

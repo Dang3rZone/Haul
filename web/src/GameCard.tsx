@@ -43,7 +43,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
     <li className={game.kind === "installed" ? "game installed" : "game"} style={style}>
       <div className="cover">
         {game.icon ? (
-          <img src={iconUrl(game.path)} alt="" loading="lazy" />
+          <img src={iconUrl(game)} alt="" loading="lazy" />
         ) : (
           <span className="monogram" aria-hidden="true">
             {initials(game.name) || "?"}

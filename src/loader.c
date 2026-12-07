@@ -23,8 +23,8 @@ covers(const char *path, const char *game) {
 }
 
 /* The loader's game list: its reply from the "games" key on, or NULL. */
-static const char *
-games(strbuf_t *reply) {
+const char *
+loader_games(strbuf_t *reply) {
   static const char request[] = "POST /api/v1/games HTTP/1.0\r\nHost: 127.0.0.1\r\n"
                                 "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
   const char *body = http_local(LOADER_PORT, "HAUL_LOADER_PORT", request, 2, reply);
@@ -36,7 +36,7 @@ games(strbuf_t *reply) {
 int
 loader_answers(void) {
   strbuf_t reply = {0};
-  int answers = games(&reply) != NULL;
+  int answers = loader_games(&reply) != NULL;
 
   strbuf_free(&reply);
   return answers;
@@ -45,7 +45,7 @@ loader_answers(void) {
 int
 loader_mounted(const char *title_id, char *path, size_t size) {
   strbuf_t reply = {0};
-  const char *p = games(&reply);
+  const char *p = loader_games(&reply);
   char key[32] = "\"title_id\":\"";
   int found = 0;
 
@@ -61,10 +61,23 @@ loader_mounted(const char *title_id, char *path, size_t size) {
   return found ? 0 : -1;
 }
 
+int
+loader_title_id(const char *list, const char *path, char *title_id) {
+  char game[PATH_MAX];
+
+  /* Each game's fields run from its "path" to the next one's. */
+  while(list && (list = json_string(list, "path", game, sizeof(game)))) {
+    const char *next = strstr(list, "\"path\":"), *id = strstr(list, "\"title_id\"");
+
+    if(covers(path, game)) return id && (!next || id < next) && json_string(id, "title_id", title_id, 16) ? 0 : -1;
+  }
+  return -1;
+}
+
 static int
 registered(const char *path) {
   strbuf_t reply = {0};
-  const char *p = games(&reply);
+  const char *p = loader_games(&reply);
   char game[PATH_MAX];
   int found = 0;
 

@@ -55,3 +55,11 @@ test("a game that isn't running has no Playing label and can be hauled", () => {
   expect(container.querySelector(".playing")).toBeNull();
   expect((getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement).disabled).toBe(false);
 });
+
+test.each([
+  ["an image asks for its icon by its title ID", { ...game, kind: "image" as const, path: "/mnt/usb0/Saros.exfat", icon: true }, "/api/icon?path=%2Fmnt%2Fusb0%2FSaros.exfat&id=PPSA01111"],
+  ["a package asks by its path only", { ...game, icon: true }, "/api/icon?path=%2Fmnt%2Fusb0%2FAstro.pkg"],
+])("%s", (_, g, src) => {
+  const { container } = render(<GameCard game={g} size={1} place="USB 1" index={0} onMove={() => {}} />);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe(src);
+});
