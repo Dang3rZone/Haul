@@ -16,6 +16,7 @@
 #include "games.h"
 #include "meta.h"
 #include "http.h"
+#include "tasks.h"
 #include "tree.h"
 
 typedef struct {
@@ -173,11 +174,11 @@ api_files(struct MHD_Connection *conn, const drives_t *drives) {
     else strbuf_appendf(&body, "%llu", entry->size);
     {
       /* Folders download only on game drives (the whole tree is walked); a drive's root can be listed from
-       * a folder that isn't one. */
+       * a folder that isn't one. Nothing downloads while a task uses it. */
       char child[PATH_MAX];
       int fits = snprintf(child, sizeof(child), "%s/%s", base, entry->name) < (int)sizeof(child);
       strbuf_appendf(&body, ",\"writable\":%s,\"downloadable\":%s", fits && files_writable(drives, child, 0, NULL) ? "true" : "false",
-                     fits && (entry->regular || (entry->folder && (game || files_on_game_drive(drives, child)))) ? "true" : "false");
+                     fits && (entry->regular || (entry->folder && (game || files_on_game_drive(drives, child)))) && !tasks_busy(child, 1) ? "true" : "false");
     }
     strbuf_appendf(&body, ",\"mtime\":%lld,\"title\":", entry->mtime);
     if(entry->title[0]) strbuf_append_json_string(&body, entry->title);
@@ -246,6 +247,8 @@ api_files_download(struct MHD_Connection *conn, const drives_t *drives) {
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   if(!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a file or folder");
   if(S_ISDIR(st.st_mode) && !files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
+  /* A move or delete would pull it away mid-download. */
+  if(tasks_busy(path, 1)) return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   return download_send(conn, path, &st);
 }
 

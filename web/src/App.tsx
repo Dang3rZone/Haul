@@ -402,6 +402,7 @@ export function App() {
           size={moving.size ?? sizes[moving.path] ?? undefined}
           onMeasure={moving.size === null && !(moving.path in sizes) ? () => measure(moving.path) : undefined}
           drives={drives}
+          inUse={tasks.some((t) => (t.state === "queued" || t.state === "running") && ((t.kind !== "copy" && t.from === moving.path) || t.to === moving.path))}
           onClose={() => setMoving(null)}
           onMoved={() => {
             setMoving(null);

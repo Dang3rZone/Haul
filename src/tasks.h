@@ -25,8 +25,9 @@ enum MHD_Result tasks_upload(struct MHD_Connection *conn, const char *data, size
 void tasks_upload_lost(void **state);
 /* A name a file or folder may get: no "/", not "." or "..", not Haul's hidden ".haul-" prefix. */
 int tasks_valid_name(const char *name);
-/* True while a queued or running task reads or writes `path` or something inside it. */
-int tasks_busy(const char *path);
+/* True while a queued or running task reads or writes `path`, something inside it or a folder that holds it.
+ * With `changes`, only what a task will change or delete: a copy only reads its source. */
+int tasks_busy(const char *path, int changes);
 /* Removes the hidden .haul-<task id> copies an interrupted move or copy left behind (Haul relaunched
  * mid-move, a crash, rest mode, a pulled drive): any in the scan roots, and the one listed in
  * /data/haul/temp. Call at start, before any task can run. Returns how many. */

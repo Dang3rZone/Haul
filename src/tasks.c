@@ -441,15 +441,21 @@ enqueue(task_t *t) {
   pthread_cond_signal(&wake);
 }
 
-/* True if an active task reads or writes under `path`. Called with the lock held. */
+/* True when one path is the other or inside it. */
 static int
-busy(const char *path) {
-  size_t len = strlen(path);
+overlap(const char *a, const char *b) {
+  size_t la = strlen(a), lb = strlen(b);
 
+  return !strncmp(a, b, la < lb ? la : lb) && (la == lb || (la < lb ? b[la] : a[lb]) == '/');
+}
+
+/* True if an active task reads or writes `path`, something inside it or a folder that holds it. With `changes`,
+ * only what a task will change or delete: a copy only reads its source. Called with the lock held. */
+static int
+busy(const char *path, int changes) {
   for(task_t *o = tasks; o; o = o->next) {
     if(!is_active(o)) continue;
-    if((!strncmp(o->src, path, len) && (!o->src[len] || o->src[len] == '/')) ||
-       (o->dest[0] && !strncmp(o->dest, path, len) && (!o->dest[len] || o->dest[len] == '/'))) return 1;
+    if((!(changes && o->kind == TASK_COPY) && overlap(o->src, path)) || (o->dest[0] && overlap(o->dest, path))) return 1;
   }
   return 0;
 }
@@ -519,7 +525,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
       return http_send_error(conn, MHD_HTTP_CONFLICT, "already queued");
     }
   }
-  if(kind == TASK_MOVE && busy(src)) {
+  if(kind == TASK_MOVE && busy(src, 0)) {
     pthread_mutex_unlock(&lock);
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
@@ -563,7 +569,7 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
   snprintf(t->src, sizeof(t->src), "%s", path);
   t->kind = TASK_DELETE;
   pthread_mutex_lock(&lock);
-  if(busy(path)) {
+  if(busy(path, 0)) {
     pthread_mutex_unlock(&lock);
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
@@ -856,11 +862,11 @@ tasks_upload_lost(void **state) {
 }
 
 int
-tasks_busy(const char *path) {
+tasks_busy(const char *path, int changes) {
   int ret;
 
   pthread_mutex_lock(&lock);
-  ret = busy(path);
+  ret = busy(path, changes);
   pthread_mutex_unlock(&lock);
   return ret;
 }
