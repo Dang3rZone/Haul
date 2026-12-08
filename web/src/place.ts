@@ -6,6 +6,8 @@ export type Place = {
   q: string;
   /** The What filter: a game kind, or null for all. */
   kind: string | null;
+  /** Games order: by name, or "size" for biggest first. */
+  sort: "size" | null;
   path: string | null;
 };
 
@@ -17,6 +19,7 @@ export function readPlace(): Place {
     folder: params.get("folder"),
     q: params.get("q") ?? "",
     kind: params.get("kind"),
+    sort: params.get("sort") === "size" ? "size" : null,
     path: params.get("path"),
   };
 }
@@ -32,6 +35,7 @@ export function writePlace(place: Place) {
     if (place.folder) params.set("folder", place.folder);
     if (place.q) params.set("q", place.q);
     if (place.kind) params.set("kind", place.kind);
+    if (place.sort) params.set("sort", place.sort);
   }
   const hash = params.toString();
   if (window.location.hash.replace(/^#/, "") !== hash) {

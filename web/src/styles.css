@@ -454,7 +454,8 @@ p.update {
 
 .layout-toggle {
   display: grid;
-  grid-template-columns: 44px 44px;
+  grid-auto-flow: column;
+  grid-auto-columns: 44px;
   grid-gap: 4px;
   padding: 4px;
   border-radius: 12px;
@@ -673,7 +674,7 @@ p.update {
 
 .games.list .game {
   display: grid;
-  grid-template-columns: 56px 1fr 120px;
+  grid-template-columns: 56px minmax(0, 1fr) 100px 100px;
   grid-gap: 16px;
   align-items: center;
   margin-bottom: 8px;
@@ -732,6 +733,29 @@ p.update {
 
 .list .haul {
   position: static;
+}
+
+/* Delete shares the card's bottom row with Haul. */
+.grid .haul {
+  right: calc(50% + 4px);
+}
+
+.grid .haul.delete {
+  right: 12px;
+  left: calc(50% + 4px);
+}
+
+.haul.delete,
+.game:hover .haul.delete {
+  border-color: rgba(239, 107, 107, 0.45);
+  color: var(--danger);
+  background: rgba(239, 107, 107, 0.08);
+}
+
+.game .haul.delete:hover {
+  border-color: var(--danger);
+  color: #1a0f05;
+  background: var(--danger);
 }
 
 .empty {

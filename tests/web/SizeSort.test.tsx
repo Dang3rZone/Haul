@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { App } from "../../web/src/App";
+import type { Drive, Game } from "../../web/src/api";
+import { reply, stubFetch } from "./stub";
+
+const GB = 1024 ** 3;
+const drives: Drive[] = [{ id: "internal", label: "Internal", path: "/user", roots: ["/data", "/data/homebrew"], total: 800 * GB, free: 200 * GB }];
+const game = (kind: Game["kind"], name: string, path: string, size: number | null): Game => ({ drive: "internal", kind, name, titleId: null, path, icon: false, size });
+const games: Game[] = [
+  game("folder", "Astro Bot", "/data/homebrew/PPSA01111", null),
+  game("package", "Nine Sols", "/data/homebrew/nine.pkg", 12 * GB),
+  game("installed", "ACE COMBAT 8", "/user/app/PPSA24913", null),
+  game("folder", "Unreadable", "/data/homebrew/PPSA02222", null),
+  game("payload", "haul.elf", "/data/haul.elf", 1024),
+];
+// The unreadable folder measures as null (unknown), so it goes last with anything still measuring.
+const sizes: Record<string, number | null> = { "/data/homebrew/PPSA01111": 40 * GB, "/user/app/PPSA24913": 90 * GB, "/data/homebrew/PPSA02222": null };
+let posts: string[];
+
+beforeEach(() => {
+  posts = [];
+  stubFetch((url, init) => {
+    if (init?.method === "POST") {
+      posts.push(url);
+      return reply({ id: 1 }, 202);
+    }
+    if (url === "/api/drives") return reply({ drives });
+    if (url === "/api/games") return reply({ games });
+    if (url === "/api/tasks") return reply({ tasks: [] });
+    if (url.startsWith("/api/size")) return reply({ size: sizes[new URL(url, "http://x").searchParams.get("path")!] });
+    if (url.startsWith("/api/loader")) return reply({ registered: false });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
+
+const names = () => Array.from(document.querySelectorAll(".games .name")).map((n) => n.textContent);
+
+test("Sort by size puts the biggest first, unknown sizes last, and is kept in the hash", async () => {
+  render(<App />);
+  await screen.findByText("90.0 GB");
+  await screen.findByText("40.0 GB");
+  expect(names()).toEqual(["ACE COMBAT 8", "Astro Bot", "haul.elf", "Nine Sols", "Unreadable"]);
+  fireEvent.click(screen.getByRole("button", { name: "Sort by size" }));
+  expect(names()).toEqual(["ACE COMBAT 8", "Astro Bot", "Nine Sols", "haul.elf", "Unreadable"]);
+  expect(window.location.hash).toBe("#drive=internal&sort=size");
+});
+
+test("a saved sort comes back from the hash", async () => {
+  window.history.replaceState(null, "", "/#drive=internal&sort=size");
+  render(<App />);
+  await screen.findByText("90.0 GB");
+  expect(screen.getByRole("button", { name: "Sort by size" }).getAttribute("aria-pressed")).toBe("true");
+  expect(names()[0]).toBe("ACE COMBAT 8");
+});
+
+test("Delete on a game asks first, then queues the delete", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Nine Sols" }));
+  const dialog = await screen.findByRole("dialog", { name: "Delete Nine Sols" });
+  expect(within(dialog).getByText(/This file \(12\.0 GB\) will be deleted/)).toBeTruthy();
+  expect(posts).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  await screen.findByRole("button", { name: "Delete Astro Bot" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(posts).toEqual([`/api/files/delete?path=${encodeURIComponent("/data/homebrew/nine.pkg")}`]);
+});
