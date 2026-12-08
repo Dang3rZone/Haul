@@ -121,11 +121,28 @@ export const gameFile = (name: string) => /\.(pkg|exfat|ffpkg|ffpfs|ffpfsc)$/i.t
  * A game file is one file, named by its package header or its file name. */
 export type FolderInfo = { size: number | null; files: number | null; game: { titleId: string; name: string; version: string | null } | null };
 export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/api/files/info", path));
-/** The diagnostics report: plain text to paste into a bug report. */
-export async function fetchDiagnostics() {
-  const response = await fetch("/api/diagnostics");
-  if (!response.ok) throw new Error(`/api/diagnostics: ${response.status}`);
+async function fetchPlain(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
   return response.text();
+}
+
+/** The diagnostics report: plain text to paste into a bug report. */
+export const fetchDiagnostics = () => fetchPlain("/api/diagnostics");
+
+/** Haul's log and the console log merged by time, oldest first, each line tagged with where it came from. Console
+ * lines are stamped when Haul first saw them, so on a tie they go first. */
+export async function fetchTimeline() {
+  const [haul, konsole] = (await Promise.all([fetchPlain("/api/log"), fetchPlain("/api/klog")])).map((text) => text.split("\n").filter(Boolean));
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < haul.length || j < konsole.length) {
+    const fromConsole = i === haul.length || (j < konsole.length && konsole[j].slice(0, 19) <= haul[i].slice(0, 19));
+    const line = fromConsole ? konsole[j++] : haul[i++];
+    out.push(`${line.slice(0, 19)} ${fromConsole ? "console" : "haul   "} ${line.slice(20)}`);
+  }
+  return out;
 }
 
 /** The running Haul's version. Dev builds are `0.0.0-<sha>`. */

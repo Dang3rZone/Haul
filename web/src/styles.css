@@ -1311,6 +1311,10 @@ button.danger.solid svg {
   background: var(--bg);
 }
 
+.modal input + .report {
+  margin-top: 8px;
+}
+
 .modal [role="alert"] {
   margin: 8px 0 0;
   color: var(--danger);

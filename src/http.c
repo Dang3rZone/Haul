@@ -14,6 +14,7 @@
 #include "drives.h"
 #include "files.h"
 #include "games.h"
+#include "klog.h"
 #include "launcher.h"
 #include "loader.h"
 #include "log.h"
@@ -62,6 +63,8 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/move", api_move, 1},
   {MHD_HTTP_METHOD_GET, "/api/loader", api_loader, 0},
   {MHD_HTTP_METHOD_GET, "/api/diagnostics", api_diagnostics, 1},
+  {MHD_HTTP_METHOD_GET, "/api/log", api_log, 0},
+  {MHD_HTTP_METHOD_GET, "/api/klog", api_klog, 0},
   {MHD_HTTP_METHOD_GET, "/api/pins", api_pins, 0},
   {MHD_HTTP_METHOD_POST, "/api/pins/add", api_pins_add, 1},
   {MHD_HTTP_METHOD_POST, "/api/pins/remove", api_pins_remove, 0},
@@ -103,8 +106,8 @@ http_local(unsigned short port, const char *port_env, const char *request, int t
   return body + 4;
 }
 
-enum MHD_Result
-http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body) {
+static enum MHD_Result
+send_body(struct MHD_Connection *conn, unsigned int status, strbuf_t *body, const char *type) {
   struct MHD_Response *resp;
   enum MHD_Result ret;
 
@@ -117,11 +120,21 @@ http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body)
     strbuf_free(body);
     return MHD_NO;
   }
-  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "application/json");
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, type);
   MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "no-store");
   ret = MHD_queue_response(conn, status, resp);
   MHD_destroy_response(resp);
   return ret;
+}
+
+enum MHD_Result
+http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body) {
+  return send_body(conn, status, body, "application/json");
+}
+
+enum MHD_Result
+http_send_text(struct MHD_Connection *conn, strbuf_t *body) {
+  return send_body(conn, MHD_HTTP_OK, body, "text/plain; charset=utf-8");
 }
 
 enum MHD_Result

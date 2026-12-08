@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include "http.h"
+#include "klog.h"
 #include "launcher.h"
 #include "log.h"
 #include "notify.h"
@@ -69,6 +70,7 @@ main(void) {
     return 1;
   }
   launcher_install();
+  klog_start();
   log_line("Haul %s started on port %u", HAUL_VERSION, bound);
   printf("Haul %s listening on port %u\n", HAUL_VERSION, bound);
   fflush(stdout);
