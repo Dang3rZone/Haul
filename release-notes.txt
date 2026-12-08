@@ -1,9 +1,10 @@
-Haul 0.6.1 by Dang3rZone
+Haul 0.6.2 by Dang3rZone
 
-Free up space right from Games.
+Reclaim is here, a new view that finds space you can free.
 
-- Sort by size puts your biggest games first. Pick a drive in the sidebar to see where its space went
-- Every game you can move now has Delete next to Haul. It asks first and runs in the task dock
-- Installed games have no Delete, and the game you're playing can't be deleted until you close it
+- It lists games you have in more than one place, like a .pkg you kept after installing it, and lets you delete the copies that can go
+- Installed copies, the game you're playing and copies your loader is using always stay
+- When every copy could go, the newest one is kept, so you never lose the game
+- Chips on top show how much you can free on each drive. L1 and R1 switch between them
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.2] - 2026-12-08
+
+### Added
+- The Reclaim view lists games kept in more than one place and lets you delete the copies that can go. Installed, running and loader mounted copies stay, and when every copy could go, the newest one is kept. Drive chips show how much can go on each drive, and L1 and R1 switch them.
+- /api/games marks the copy a loader mounted with `mounted: true`.
+
 ## [0.6.1] - 2026-12-08
 
 ### Added
