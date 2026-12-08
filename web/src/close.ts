@@ -54,3 +54,7 @@ export function useBackButton(fallback: Layer, rewrite: () => void) {
     };
   }, []);
 }
+
+/** L1 and R1 step through drives: -1, 1, or 0 for any other key. The controller sends them as F5 and F6 with
+ * no key code, so a keyboard's F5 still reloads. */
+export const shoulder = (e: KeyboardEvent) => (e.code !== "Unidentified" ? 0 : e.key === "F5" ? -1 : e.key === "F6" ? 1 : 0);

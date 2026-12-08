@@ -79,7 +79,8 @@ folder_packing(const char *dir) {
 
 static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
-            const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update, const char *packing) {
+            const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update, const char *packing,
+            int mounted) {
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
   strbuf_append(body, ",\"titleId\":");
@@ -96,6 +97,7 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   if(dlc) strbuf_append(body, ",\"dlc\":true");
   if(update) strbuf_append(body, ",\"update\":true");
   if(packing) strbuf_appendf(body, ",\"packing\":\"%s\"", packing);
+  if(mounted) strbuf_append(body, ",\"mounted\":true");
   strbuf_append(body, "}");
   *sep = ",";
 }
@@ -166,7 +168,8 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(meta_folder(path, title_id, name, version)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
-                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, folder_packing(path));
+                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, folder_packing(path),
+                  loader_mounted_at(loader, path));
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = games_file_kind(e->d_name);
       int package = kind && !strcmp(kind, "package"), dlc = 0, update = 0, icon = 0;
@@ -177,7 +180,8 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(package && !meta_package(path, content_id, &dlc, &update, name, version, &icon)) games_title_id(content_id, title_id);
       else if(!strcmp(kind, "image")) icon = image_meta(loader, appmeta, path, title_id, name, version);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
-      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update, NULL);
+      append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update, NULL,
+                  loader_mounted_at(loader, path));
     }
   }
   closedir(dir);
@@ -215,7 +219,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path, pkg_icon || appmeta_icon(meta),
-                NULL, version, 0, 0, NULL);
+                NULL, version, 0, 0, NULL, 0);
   }
   closedir(dir);
 }

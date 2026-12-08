@@ -23,6 +23,8 @@ export type Game = {
   update?: boolean;
   /** Folders only: how the game's files are packed. */
   packing?: "plain" | "lz4" | "zstd";
+  /** True when a loader mounted this copy: the one its tile uses. */
+  mounted?: boolean;
 };
 
 export type FileEntry = {
@@ -132,7 +134,7 @@ export const fetchVersion = () => getJson<{ version: string }>("/api/version").t
 export type Update = { version: string; url: string };
 
 /** "0.10.0" is newer than "0.9.0". */
-function isNewer(a: string, b: string) {
+export function isNewer(a: string, b: string) {
   const [x, y] = [a, b].map((v) => v.split(".").map(Number));
   const i = x.findIndex((n, j) => n !== y[j]);
   return i >= 0 && x[i] > y[i];

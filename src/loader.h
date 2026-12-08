@@ -16,4 +16,6 @@ int loader_mounted(const char *title_id, char *path, size_t size);
 const char *loader_games(strbuf_t *reply);
 /* Copies the title ID the loader lists for the game at `path` into `title_id` (16 bytes). -1 when none. */
 int loader_title_id(const char *list, const char *path, char *title_id);
+/* True when the loader lists the game at `path` as mounted: the copy its tile uses. */
+int loader_mounted_at(const char *list, const char *path);
 enum MHD_Result api_loader(struct MHD_Connection *conn, const drives_t *drives);

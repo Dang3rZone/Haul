@@ -1,6 +1,6 @@
 /** Where the user is, kept in the URL hash so a refresh (or a bookmark) lands in the same place. */
 export type Place = {
-  view: "games" | "files";
+  view: "games" | "files" | "reclaim";
   drive: string | null;
   folder: string | null;
   q: string;
@@ -13,8 +13,9 @@ export type Place = {
 
 export function readPlace(): Place {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const view = params.get("view");
   return {
-    view: params.get("view") === "files" ? "files" : "games",
+    view: view === "files" || view === "reclaim" ? view : "games",
     drive: params.get("drive"),
     folder: params.get("folder"),
     q: params.get("q") ?? "",
@@ -30,6 +31,8 @@ export function writePlace(place: Place) {
   if (place.view === "files") {
     params.set("view", "files");
     if (place.path) params.set("path", place.path);
+  } else if (place.view === "reclaim") {
+    params.set("view", "reclaim");
   } else {
     if (place.drive) params.set("drive", place.drive);
     if (place.folder) params.set("folder", place.folder);

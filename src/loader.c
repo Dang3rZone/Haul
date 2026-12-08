@@ -61,17 +61,31 @@ loader_mounted(const char *title_id, char *path, size_t size) {
   return found ? 0 : -1;
 }
 
-int
-loader_title_id(const char *list, const char *path, char *title_id) {
+/* The loader's entry for the game at `path`: its fields run from its "path" to the next one's, *end (NULL
+ * for the last). NULL when the loader doesn't list it. */
+static const char *
+entry(const char *list, const char *path, const char **end) {
   char game[PATH_MAX];
 
-  /* Each game's fields run from its "path" to the next one's. */
   while(list && (list = json_string(list, "path", game, sizeof(game)))) {
-    const char *next = strstr(list, "\"path\":"), *id = strstr(list, "\"title_id\"");
-
-    if(covers(path, game)) return id && (!next || id < next) && json_string(id, "title_id", title_id, 16) ? 0 : -1;
+    *end = strstr(list, "\"path\":");
+    if(covers(path, game)) return list;
   }
-  return -1;
+  return NULL;
+}
+
+int
+loader_title_id(const char *list, const char *path, char *title_id) {
+  const char *end, *p = entry(list, path, &end), *id = p ? strstr(p, "\"title_id\"") : NULL;
+
+  return id && (!end || id < end) && json_string(id, "title_id", title_id, 16) ? 0 : -1;
+}
+
+int
+loader_mounted_at(const char *list, const char *path) {
+  const char *end, *p = entry(list, path, &end), *mounted = p ? strstr(p, "\"mounted\":true") : NULL;
+
+  return mounted && (!end || mounted < end);
 }
 
 static int

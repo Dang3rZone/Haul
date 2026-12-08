@@ -15,7 +15,7 @@ const journeyUpdate = sfo({ APP_VER: "01.01", CATEGORY: "gp", TITLE: "Journey", 
 let server: Server;
 let root: string;
 // A stand-in for the console's game loader, which counts how often it's asked.
-let loaderGames: { path: string; title_id?: string }[] = [];
+let loaderGames: { path: string; title_id?: string; mounted?: boolean }[] = [];
 let loaderCalls = 0;
 let loader: HttpServer;
 let withLoader: Server;
@@ -90,7 +90,7 @@ beforeAll(async () => {
   server = await startServer(root);
   loader = createServer((_, res) => {
     loaderCalls++;
-    const games = loaderGames.map((g) => ({ ...g, runtime_path: "/mnt/sandbox/x", backport_path: "", installed: true, mounted: false }));
+    const games = loaderGames.map((g) => ({ ...g, runtime_path: "/mnt/sandbox/x", backport_path: "", installed: true, mounted: false, ...g }));
     res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ status: 0, count: games.length, games }));
   });
   await new Promise<void>((listening) => loader.listen(0, "127.0.0.1", listening));
@@ -243,6 +243,15 @@ test.each([
   file("user/appmeta/CUSA03173/icon0.png", PNG);
   loaderGames = [{ path, title_id: titleIdFromLoader }];
   expect(await listed(path)).toMatchObject({ name: "Keep.exfat", titleId, icon, version: null });
+});
+
+test("only the copy the loader mounted is marked mounted, not the next one it lists", async () => {
+  const [listedOnly, used] = ["Listed.exfat", "Used.exfat"].map((name) => join(root, "mnt/usb0/homebrew", name));
+  file("mnt/usb0/homebrew/Listed.exfat", "x");
+  file("mnt/usb0/homebrew/Used.exfat", "x");
+  loaderGames = [{ path: listedOnly, title_id: "PPSA44444" }, { path: used, title_id: "PPSA44444", mounted: true }];
+  expect(await listed(used)).toMatchObject({ mounted: true });
+  expect(await listed(listedOnly)).not.toHaveProperty("mounted");
 });
 
 test("an image the loader lists without a title ID doesn't take the next game's", async () => {
