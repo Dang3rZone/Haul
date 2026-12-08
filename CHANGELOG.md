@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.3] - 2026-12-08
+
+### Added
+- Report a bug has a Log view: Haul's log and the console log merged by time, with search. Haul reads the console log every 20 s, stamps each line when it first sees it and keeps the newest 1 MB in memory. Bug reports still never include console lines.
+- GET /api/log serves all of Haul's log and GET /api/klog the console lines Haul kept.
+
 ## [0.6.2] - 2026-12-08
 
 ### Added

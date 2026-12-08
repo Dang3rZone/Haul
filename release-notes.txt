@@ -1,10 +1,11 @@
-Haul 0.6.2 by Dang3rZone
+Haul 0.6.3 by Dang3rZone
 
-Reclaim is here, a new view that finds space you can free.
+Haul now keeps the console's own log, so you can see what happened when something goes wrong.
 
-- It lists games you have in more than one place, like a .pkg you kept after installing it, and lets you delete the copies that can go
-- Installed copies, the game you're playing and copies your loader is using always stay
-- When every copy could go, the newest one is kept, so you never lose the game
-- Chips on top show how much you can free on each drive. L1 and R1 switch between them
+- Open Report a bug and press Log to see Haul's log and the console log together, oldest first
+- Search the log to find a game, an error or anything else
+- Console lines are stamped when Haul sees them, so they can be up to 20 seconds late
+- The report you paste into a bug never includes console lines, since they can hold account details
+- Coming next: each game's panel will show its own console lines
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
