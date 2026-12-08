@@ -18,6 +18,7 @@
 #include "loader.h"
 #include "log.h"
 #include "pins.h"
+#include "probe.h"
 #include "running.h"
 #include "tasks.h"
 #include "update.h"
@@ -68,6 +69,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/tasks", api_tasks, 0},
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
   {MHD_HTTP_METHOD_POST, "/api/update", api_update, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe/msgbuf", api_probe_msgbuf, 0},
 };
 
 const char *
