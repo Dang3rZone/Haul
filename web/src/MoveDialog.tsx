@@ -16,6 +16,8 @@ type Props = {
   onMeasure?: () => Promise<void>;
   onMoved: () => void;
   onClose: () => void;
+  /** Opens the log searched for the game's title ID, or a payload's file name. */
+  onLog: (search: string) => void;
 };
 
 /** "Internal › homebrew", or "USB 1 › root" for a drive's top folder. */
@@ -60,7 +62,7 @@ export function Destination({ drive, root, fromDrive, size, busy = false, onPick
 }
 
 /** The "Haul to" panel. Closes on Esc, on a click outside it, or with the close button. */
-export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMoved, onClose }: Props) {
+export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMoved, onClose, onLog }: Props) {
   // No destination can be picked before Haul knows whether the game fits.
   const [measuring, setMeasuring] = useState(!!onMeasure);
   const [dest, setDest] = useState<string | null>(null);
@@ -158,6 +160,9 @@ export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMov
         )}
         {measuring && <p role="status">Measuring…</p>}
         {error && <p role="alert">{error}</p>}
+        <button className="credit link" onClick={() => onLog(game.titleId || baseName(game.path))}>
+          Console log
+        </button>
       </aside>
     </div>
   );
