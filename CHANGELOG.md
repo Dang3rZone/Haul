@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.4] - 2026-12-08
+
+### Added
+- Console log, at the bottom of Haul to, opens the Log searched for the game's title ID, or a payload's file name.
+- Haul's log gets a line for each new folder, rename and update it starts, and the loader's answer whenever it changes.
+
 ## [0.6.3] - 2026-12-08
 
 ### Added
