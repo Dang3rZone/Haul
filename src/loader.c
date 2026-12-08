@@ -5,11 +5,13 @@
 #include "loader.h"
 
 #include <limits.h>
+#include <pthread.h>
 #include <string.h>
 
 #include "files.h"
 #include "http.h"
 #include "json.h"
+#include "log.h"
 
 #define LOADER_PORT 10101
 
@@ -22,15 +24,47 @@ covers(const char *path, const char *game) {
   return !strncmp(game, path, len) && (game[len] == 0 || game[len] == '/');
 }
 
+/* Counts `key` in `text`. */
+static int
+count(const char *text, const char *key) {
+  int n = 0;
+
+  while((text = strstr(text, key))) n++, text++;
+  return n;
+}
+
+/* Logs the loader's answer only when it differs from the last one logged: the running game is polled every
+ * 5 s, and a line per call would push everything else out of the log. */
+static void
+log_answer(const char *games) {
+  static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+  static unsigned long last;
+  static int logged;
+  unsigned long hash = 5381;
+
+  for(const char *p = games; p && *p; p++) hash = hash * 33 + (unsigned char)*p;
+  if(!games) hash = 0;
+  pthread_mutex_lock(&lock);
+  if(!logged || hash != last) {
+    if(games) log_line("loader: %d games, %d mounted", count(games, "\"path\":"), count(games, "\"mounted\":true"));
+    else log_line("loader: not answering");
+    last = hash;
+    logged = 1;
+  }
+  pthread_mutex_unlock(&lock);
+}
+
 /* The loader's game list: its reply from the "games" key on, or NULL. */
 const char *
 loader_games(strbuf_t *reply) {
   static const char request[] = "POST /api/v1/games HTTP/1.0\r\nHost: 127.0.0.1\r\n"
                                 "Content-Type: application/json\r\nContent-Length: 2\r\n\r\n{}";
   const char *body = http_local(LOADER_PORT, "HAUL_LOADER_PORT", request, 2, reply);
+  const char *games = NULL;
 
-  if(!body || strncmp(reply->data, "HTTP/1.", 7) || strncmp(reply->data + 8, " 200", 4)) return NULL;
-  return strstr(body, "\"games\"");
+  if(body && !strncmp(reply->data, "HTTP/1.", 7) && !strncmp(reply->data + 8, " 200", 4)) games = strstr(body, "\"games\"");
+  log_answer(games);
+  return games;
 }
 
 int

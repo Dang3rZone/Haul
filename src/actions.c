@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 
 #include "http.h"
+#include "log.h"
 #include "running.h"
 #include "tasks.h"
 
@@ -26,6 +27,7 @@ api_files_mkdir(struct MHD_Connection *conn, const drives_t *drives) {
   if(mkdir(path, 0777)) {
     return errno == EEXIST ? http_send_error(conn, MHD_HTTP_CONFLICT, "exists") : http_send_error(conn, MHD_HTTP_NOT_FOUND, strerror(errno));
   }
+  log_line("new folder %s: done", path);
   strbuf_append(&body, "{\"path\":");
   strbuf_append_json_string(&body, path);
   strbuf_append(&body, "}");
@@ -49,6 +51,7 @@ api_files_rename(struct MHD_Connection *conn, const drives_t *drives) {
   }
   if(!lstat(dest, &st)) return http_send_error(conn, MHD_HTTP_CONFLICT, "exists");
   if(rename(path, dest)) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, strerror(errno));
+  log_line("rename %s -> %s: done", path, dest);
   strbuf_append(&body, "{\"path\":");
   strbuf_append_json_string(&body, dest);
   strbuf_append(&body, "}");
