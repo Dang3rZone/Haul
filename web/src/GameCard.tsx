@@ -33,9 +33,9 @@ const initials = (name: string) =>
     .join("");
 
 /** alsoOn: where the other copies of this title ID are, with their versions. */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void };
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void; onDelete: () => void };
 
-export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove, onDelete }: Props) {
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -74,11 +74,16 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           )}
         </dl>
       </div>
-      {/* Installed games are tracked by the console's own database, so their files are never moved. */}
+      {/* Installed games are tracked by the console's own database, so their files are never moved or deleted. */}
       {game.kind !== "installed" && (
-        <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
-          Haul
-        </button>
+        <>
+          <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
+            Haul
+          </button>
+          <button className="haul delete" onClick={onDelete} aria-label={`Delete ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
+            Delete
+          </button>
+        </>
       )}
     </li>
   );

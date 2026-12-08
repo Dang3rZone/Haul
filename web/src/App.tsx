@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck, Upload } from "lucide-react";
+import { ArrowDownWideNarrow, FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
+import { deleteItem, fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
 import { formatBytes } from "./format";
 import { useBackButton } from "./close";
 import { Files } from "./Files";
 import { readPlace, writePlace } from "./place";
 import { GameCard } from "./GameCard";
-import { DownloadFrame } from "./FileActions";
+import { ConfirmDelete, DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
 import { RestoreDialog } from "./RestoreDialog";
 import { Report } from "./Report";
@@ -120,12 +120,15 @@ export function App() {
   const [folder, setFolder] = useState<string | null>(start.folder);
   const [filter, setFilter] = useState(start.q);
   const [kind, setKind] = useState(start.kind);
+  const [sort, setSort] = useState(start.sort);
   const [filesPath, setFilesPath] = useState<string | null>(start.path);
   const [jump, setJump] = useState(0);
   const [pins, setPins] = useState<Pin[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [moving, setMoving] = useState<Game | null>(null);
+  const [deleting, setDeleting] = useState<Game | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
@@ -175,8 +178,8 @@ export function App() {
     }, () => {});
   }, []);
 
-  const place = { view, drive: driveId, folder, q: filter, kind, path: filesPath };
-  useEffect(() => writePlace(place), [view, driveId, folder, filter, kind, filesPath]);
+  const place = { view, drive: driveId, folder, q: filter, kind, sort, path: filesPath };
+  useEffect(() => writePlace(place), [view, driveId, folder, filter, kind, sort, filesPath]);
   useBackButton(() => view === "files" && (setView("games"), true), () => writePlace(place));
 
   // L1 and R1 switch drives in Games. The controller sends them as F5 and F6 with no key code, so a
@@ -230,13 +233,19 @@ export function App() {
     const group = (game.titleId && copies.get(game.titleId)) || [];
     return group.includes(game) ? group.filter((g) => g !== game).map((g) => placeOf(g) + (g.version ? ` v${g.version}` : "")) : [];
   };
+  const sizeOf = (game: Game) => game.size ?? sizes[game.path];
   const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
   const inWhere = onDrive.filter((g) => !folder || inFolder(g, folder));
   const visible = inWhere
     .filter((g) => !kind || g.kind === kind)
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // By size, games still being measured (or unreadable) go last. Equal sizes keep the name order.
+    .sort((a, b) => (sort === "size" && (sizeOf(b) ?? -1) - (sizeOf(a) ?? -1)) || a.name.localeCompare(b.name));
+  const closeDelete = () => {
+    setDeleting(null);
+    setDeleteError(null);
+  };
 
   return (
     <div className="app">
@@ -373,6 +382,11 @@ export function App() {
                   </button>
                 )}
                 <div className="layout-toggle">
+                  <button aria-pressed={sort === "size"} aria-label="Sort by size" onClick={() => setSort(sort ? null : "size")}>
+                    <ArrowDownWideNarrow aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="layout-toggle">
                   <button aria-pressed={layout === "grid"} aria-label="Grid view" onClick={() => setLayout("grid")}>
                     <LayoutGrid aria-hidden="true" />
                   </button>
@@ -401,12 +415,13 @@ export function App() {
                 <GameCard
                   key={game.path}
                   game={game}
-                  size={game.size ?? sizes[game.path]}
+                  size={sizeOf(game)}
                   place={placeOf(game)}
                   alsoOn={alsoOn(game)}
                   index={i}
                   running={isRunning(game, running)}
                   onMove={() => setMoving(game)}
+                  onDelete={() => setDeleting(game)}
                 />
               ))}
             </ul>
@@ -431,6 +446,22 @@ export function App() {
             setMoving(null);
             refresh();
           }}
+        />
+      )}
+      {deleting && (
+        <ConfirmDelete
+          name={deleting.name}
+          path={deleting.path}
+          folder={deleting.kind === "folder"}
+          size={typeof sizeOf(deleting) === "number" ? formatBytes(sizeOf(deleting) as number) : null}
+          error={deleteError}
+          onClose={closeDelete}
+          onConfirm={() =>
+            deleteItem(deleting.path).then(() => {
+              closeDelete();
+              refresh();
+            }, (e: Error) => setDeleteError(e.message))
+          }
         />
       )}
       {restoring && (

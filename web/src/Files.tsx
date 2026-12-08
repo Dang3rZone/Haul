@@ -364,7 +364,9 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} />}
       {dialog?.kind === "delete" && (
         <ConfirmDelete
-          target={dialog.target}
+          name={dialog.target.entry.name}
+          path={dialog.target.path}
+          folder={dialog.target.entry.folder}
           size={
             dialog.target.entry.folder
               ? typeof sizes[dialog.target.path] === "number"
