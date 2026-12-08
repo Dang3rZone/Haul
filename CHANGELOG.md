@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.1] - 2026-12-08
+
+### Added
+- A Size sort in Games puts the biggest games first, kept in the URL. Games still being measured go last.
+- Delete next to Haul on every game but installed ones. It asks first, with the loader warning, and runs through the task queue. It's off for the running game.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
