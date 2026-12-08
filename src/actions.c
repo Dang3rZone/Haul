@@ -60,13 +60,13 @@ api_files_rename(struct MHD_Connection *conn, const drives_t *drives) {
 
 enum MHD_Result
 api_files_delete(struct MHD_Connection *conn, const drives_t *drives) {
-  const char *path = ARG("path");
+  const char *path = ARG("path"), *uninstall = ARG("uninstall");
   struct stat st;
 
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   if(!files_writable(drives, path, 0, NULL)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
-  return tasks_queue_delete(conn, path);
+  return tasks_queue_delete(conn, path, uninstall && !strcmp(uninstall, "1"));
 }
 
 /* Copies can read from anywhere on the game drives, including installed games (to back them up). A move

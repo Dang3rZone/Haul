@@ -111,7 +111,7 @@ read_appmeta(const char *const *metas, const char *id, char *title_id, char *nam
 
     if(snprintf(param, sizeof(param), "%s/%s/param.json", metas[i], id) < (int)sizeof(param) &&
        !meta_param_json(param, title_id, name, version) && name[0]) {
-      if(meta_is_media_app(param)) return -1;
+      if(meta_category(param) == 65536) return -1;
     } else if(snprintf(param, sizeof(param), "%s/%s/param.sfo", metas[i], id) >= (int)sizeof(param) ||
               meta_param_sfo(param, title_id, name, version) || !name[0]) {
       continue;

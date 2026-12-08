@@ -6,8 +6,11 @@
 
 #include <limits.h>
 #include <pthread.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
+#include "drives.h"
 #include "files.h"
 #include "http.h"
 #include "json.h"
@@ -15,12 +18,18 @@
 
 #define LOADER_PORT 10101
 
-/* True when `game` is `path` or inside it. The loader may name /data by its /user/data alias. */
+/* The loader may name /data by its /user/data alias. */
+static const char *
+unalias(const char *path) {
+  return strncmp(path, "/user/data/", 11) ? path : path + 5;
+}
+
+/* True when `game` is `path` or inside it. */
 static int
 covers(const char *path, const char *game) {
   size_t len = strlen(path);
 
-  if(!strncmp(game, "/user/data/", 11)) game += 5;
+  game = unalias(game);
   return !strncmp(game, path, len) && (game[len] == 0 || game[len] == '/');
 }
 
@@ -120,6 +129,49 @@ loader_mounted_at(const char *list, const char *path) {
   const char *end, *p = entry(list, path, &end), *mounted = p ? strstr(p, "\"mounted\":true") : NULL;
 
   return mounted && (!end || mounted < end);
+}
+
+int
+loader_cache(const char *list, const char *path, const char *title_id, char *cache) {
+  const char *end, *p = entry(list, path, &end);
+  char data[PATH_MAX], value[PATH_MAX];
+  size_t id_len = strlen(title_id), data_len;
+
+  data_len = (size_t)snprintf(data, sizeof(data), "%s/data/", drives_root_prefix());
+  /* Every string value that starts like a path, from its key back to the quote before it. */
+  for(const char *c = p; c && (c = strstr(c, "\":\"/")) && (!end || c < end); c++) {
+    const char *key = c, *v;
+    char name[64];
+    size_t n;
+
+    while(key > p && key[-1] != '"') key--;
+    if(key == p || c - key >= (long)sizeof(name)) continue;
+    snprintf(name, sizeof(name), "%.*s", (int)(c - key), key);
+    if(!json_string(key - 1, name, value, sizeof(value))) continue;
+    v = unalias(value);
+    n = strlen(v);
+    if(!strncmp(v, data, data_len) && strcmp(v, path) && n > data_len + id_len && v[n - id_len - 1] == '/' &&
+       !strcmp(v + n - id_len, title_id) && files_valid_path(v)) {
+      snprintf(cache, PATH_MAX, "%s", v);
+      return 0;
+    }
+  }
+  return -1;
+}
+
+int
+loader_copy_left(const char *list, const char *title_id) {
+  char game[PATH_MAX], id[16];
+  struct stat st;
+
+  /* Only each entry's own path counts: runtime paths like the cache aren't copies of the game. */
+  for(const char *p = list; p && (p = json_string(p, "path", game, sizeof(game)));) {
+    const char *next = strstr(p, "\"path\":"), *tid = strstr(p, "\"title_id\"");
+
+    if(tid && (!next || tid < next) && json_string(tid, "title_id", id, sizeof(id)) && !strcmp(id, title_id) &&
+       !lstat(unalias(game), &st)) return 1;
+  }
+  return 0;
 }
 
 static int

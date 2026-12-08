@@ -20,8 +20,9 @@ int meta_package(const char *path, char *content_id, int *dlc, int *update, char
 unsigned char *meta_package_icon(const char *path, size_t *len);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
 int meta_folder(const char *dir, char *title_id, char *name, char *version);
-/* True for a param.json of a media app or web shortcut (applicationCategoryType 65536), not a game. */
-int meta_is_media_app(const char *param_json);
+/* A param.json's applicationCategoryType, -1 when it has none. 65536 is a media app or web shortcut (like Haul's
+ * own tile), not a game. */
+int meta_category(const char *param_json);
 /* Reads a game's title ID, name and version (NULL to skip it) from the param.json, param.sfo or PS4 app.pkg at
  * `param`. Returns 0 when it has a name. */
 int meta_read(const char *param, char *title_id, char *name, char *version);

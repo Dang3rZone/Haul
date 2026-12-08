@@ -196,7 +196,8 @@ const post = (action: string, params: Record<string, string>) =>
   getJson<{ path?: string; id?: number }>(`/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST" });
 export const makeFolder = (parent: string, name: string) => post("mkdir", { path: parent, name });
 export const renameItem = (path: string, name: string) => post("rename", { path, name });
-export const deleteItem = (path: string) => post("delete", { path });
+/** With `uninstall`, deleting the last copy of a game a loader registered also removes its tile (Games and Reclaim). */
+export const deleteItem = (path: string, uninstall = false) => post("delete", uninstall ? { path, uninstall: "1" } : { path });
 /** Copies, or moves when `cut`. */
 export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });
 /** Uploads `file` into the folder `dir`. Haul checks it first, so a refusal comes before any data is sent.

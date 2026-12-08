@@ -100,7 +100,7 @@ test("Delete in Reclaim asks first, then queues the delete", async () => {
   expect(posts).toEqual([]);
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   await screen.findByText("Duplicates");
-  expect(posts).toEqual([`/api/files/delete?path=${encodeURIComponent("/mnt/usb0/homebrew/rdr2.pkg")}`]);
+  expect(posts).toEqual([`/api/files/delete?path=${encodeURIComponent("/mnt/usb0/homebrew/rdr2.pkg")}&uninstall=1`]);
 });
 
 test("Back leaves Reclaim for Games", async () => {
