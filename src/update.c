@@ -146,6 +146,7 @@ api_update(struct MHD_Connection *conn, const drives_t *drives) {
     goto refuse;
   }
   pthread_detach(thread);
+  log_line("update %s -> %s: starting it", HAUL_VERSION, version + (*version == 'v'));
   strbuf_free(&reply);
   strbuf_append(&reply, "{\"version\":");
   strbuf_append_json_string(&reply, version + (*version == 'v'));

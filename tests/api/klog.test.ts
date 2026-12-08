@@ -75,5 +75,5 @@ test("a ring of one repeated line that only moved adds nothing", async () => {
 });
 
 test("all of Haul's log, the older file first", async () => {
-  expect(await get("/api/log")).toMatch(/^2026-12-01 10:00:00 older line\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Haul .+ started on port \d+\n$/);
+  expect(await get("/api/log")).toMatch(/^2026-12-01 10:00:00 older line\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d Haul .+ started on port \d+\n/);
 });

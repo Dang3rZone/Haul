@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
 
@@ -71,4 +74,27 @@ test("an error from the loader, or no loader at all, means no warning", async ()
 test("needs a valid path", async () => {
   expect((await fetch(`${server.base}/api/loader`)).status).toBe(400);
   expect((await fetch(`${server.base}/api/loader?path=relative`)).status).toBe(400);
+});
+
+test("Haul's log gets the loader's answer only when it changes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "haul-loader-"));
+  mkdirSync(join(root, "data"));
+  const logged = await startServer(root, { HAUL_LOADER_PORT: String((loader.address() as AddressInfo).port) });
+  const answers = () => readFileSync(join(root, "data/haul/log"), "utf8").split("\n").filter((line) => line.includes(" loader: ")).map((line) => line.slice(20));
+  try {
+    const ask = () => registered(join(root, "data"), logged);
+    const list = games("/data/A", "/data/B");
+    loaderReply = { status: 200, body: list };
+    await ask();
+    await ask();
+    list.games[1].mounted = true;
+    await ask();
+    loaderReply = { status: 500, body: {} };
+    await ask();
+    await ask();
+    expect(answers()).toEqual(["loader: 2 games, 0 mounted", "loader: 2 games, 1 mounted", "loader: not answering"]);
+  } finally {
+    await logged.stop();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

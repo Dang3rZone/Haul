@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -74,6 +74,7 @@ test("refreshes the catalog, updates the copy installed from its source and star
   // Launched by the slot the update answered with, which can change.
   expect(calls.at(-1)).toEqual({ method: "POST", url: "/api/v1/launch?slot=repo/haul@2", header: "1" });
   expect(calls.filter((c) => c.method === "POST").every((c) => c.header === "1")).toBe(true);
+  expect(readFileSync(join(root, "data/haul/log"), "utf8")).toContain(` update ${current} -> 99.0.0: starting it\n`);
 });
 
 test("a copy updated before still starts when it's newer than the running Haul", async () => {

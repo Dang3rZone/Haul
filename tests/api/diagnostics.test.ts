@@ -60,6 +60,16 @@ test("refused actions are logged with their reason, GETs are not", async () => {
   expect(readFileSync(at("data/haul/log"), "utf8")).toBe(log);
 });
 
+test("new folders and renames are logged", async () => {
+  const post = (route: string, args: Record<string, string>) =>
+    fetch(`${server.base}${route}?${new URLSearchParams(args)}`, { method: "POST", headers: { "X-Haul": "1" } });
+  expect((await post("/api/files/mkdir", { path: at("data"), name: "New" })).status).toBe(201);
+  expect((await post("/api/files/rename", { path: at("data/New"), name: "Renamed" })).status).toBe(200);
+  const log = readFileSync(at("data/haul/log"), "utf8");
+  expect(log).toContain(`new folder ${at("data/New")}: done\n`);
+  expect(log).toContain(`rename ${at("data/New")} -> ${at("data/Renamed")}: done\n`);
+});
+
 test("the report has the version, firmware, loader, drives and the log's last 50 lines", async () => {
   appendFileSync(at("data/haul/log"), Array.from({ length: 70 }, (_, i) => `line ${i}\n`).join(""));
   const res = await fetch(server.base + "/api/diagnostics");
@@ -67,9 +77,9 @@ test("the report has the version, firmware, loader, drives and the log's last 50
   expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
   const text = await res.text();
   expect(text).toMatch(/^Haul .+\nFirmware: Linux build\nLoader: not answering\nDrives:\n  Internal .+ GB free of .+ GB, 0x[0-9a-f]+\n  USB 1 /);
-  expect(text).toContain("Log, last 50 lines:\nline 20\n");
-  expect(text.endsWith("line 69\n")).toBe(true);
-  expect(text).not.toContain("line 19\n");
+  // Asking the loader for the report logs its answer, the first time.
+  expect(text).toMatch(/Log, last 50 lines:\nline 21\n[\s\S]*line 69\n\d{4}-\d\d-\d\d \d\d:\d\d:\d\d loader: not answering\n$/);
+  expect(text).not.toContain("line 20\n");
 });
 
 test("with no log yet the report says so", async () => {
