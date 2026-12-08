@@ -198,20 +198,23 @@ p.update {
 
 .views {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   grid-gap: 8px;
   margin-bottom: 26px;
 }
 
+/* Icon above the label, so three views fit the sidebar. */
 .views button {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 8px 4px;
   font-weight: 600;
 }
 
 .views svg {
-  margin-right: 8px;
+  margin-bottom: 4px;
 }
 
 .views button[aria-pressed="true"],
@@ -756,6 +759,49 @@ p.update {
   border-color: var(--danger);
   color: #1a0f05;
   background: var(--danger);
+}
+
+/* Reclaim: each duplicated game with its copies, one row per copy. */
+.dupes,
+.dupes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dupe {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.dupe > .name {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+
+.copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 110px;
+  grid-gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+
+.copy .size {
+  text-align: right;
+  color: var(--muted);
+}
+
+.copy .why {
+  text-align: center;
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .empty {
