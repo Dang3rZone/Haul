@@ -59,31 +59,65 @@ log_line(const char *fmt, ...) {
   pthread_mutex_unlock(&lock);
 }
 
-/* Appends the log's last REPORT_LINES lines. The log is read from the heap: request threads have a small stack. */
+/* Reads the log file with this suffix ("" or ".1") into the heap, since request threads have a small stack.
+ * NULL when it's missing or memory ran out. Called with the lock held, so a rotation can't land midway. */
+static char *
+log_read(const char *suffix, size_t *len) {
+  char path[PATH_MAX];
+  char *buf;
+  FILE *f;
+
+  log_path(path, suffix);
+  if(!(f = fopen(path, "rb"))) return NULL;
+  if((buf = malloc(LOG_MAX + 1))) {
+    *len = fread(buf, 1, LOG_MAX, f);
+    buf[*len] = 0;
+  }
+  fclose(f);
+  return buf;
+}
+
+/* Appends the log's last REPORT_LINES lines. */
 static void
 log_tail(strbuf_t *out) {
-  char path[PATH_MAX];
-  char *buf = malloc(LOG_MAX + 1);
   const char *from;
   size_t len = 0;
   int ends = 0;
-  FILE *f;
+  char *buf;
 
-  log_path(path, "");
   pthread_mutex_lock(&lock);
-  if(buf && (f = fopen(path, "rb"))) {
-    len = fread(buf, 1, LOG_MAX, f);
-    fclose(f);
-  }
+  buf = log_read("", &len);
   pthread_mutex_unlock(&lock);
-  if(!buf) return;
-  buf[len] = 0;
+  if(!buf || !len) {
+    strbuf_append(out, "(empty)\n");
+    free(buf);
+    return;
+  }
   /* Step back to just after the line end that starts the last REPORT_LINES lines. */
   for(from = buf + len; from > buf; from--) {
     if(from[-1] == '\n' && from != buf + len && ++ends == REPORT_LINES) break;
   }
-  strbuf_append(out, len ? from : "(empty)\n");
+  strbuf_append(out, from);
   free(buf);
+}
+
+enum MHD_Result
+api_log(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *suffixes[] = {".1", ""};
+  strbuf_t body = {0};
+
+  (void)drives;
+  pthread_mutex_lock(&lock);
+  for(int i = 0; i < 2; i++) {
+    size_t len;
+    char *buf = log_read(suffixes[i], &len);
+
+    if(buf) strbuf_append(&body, buf);
+    free(buf);
+  }
+  pthread_mutex_unlock(&lock);
+  strbuf_append(&body, ""); /* so no log yet still answers, empty */
+  return http_send_text(conn, &body);
 }
 
 /* "ufs", "exfatfs" and so on on the console. The Linux build gives the filesystem's magic number. */
@@ -102,8 +136,6 @@ fs_type(const char *path, char *out, size_t size) {
 enum MHD_Result
 api_diagnostics(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_t body = {0};
-  struct MHD_Response *resp;
-  enum MHD_Result ret;
 
   strbuf_appendf(&body, "Haul %s\n", HAUL_VERSION);
 #ifdef __PROSPERO__
@@ -122,17 +154,5 @@ api_diagnostics(struct MHD_Connection *conn, const drives_t *drives) {
   }
   strbuf_appendf(&body, "Log, last %d lines:\n", REPORT_LINES);
   log_tail(&body);
-  if(body.failed || !body.data) {
-    strbuf_free(&body);
-    return MHD_NO;
-  }
-  resp = MHD_create_response_from_buffer(body.len, body.data, MHD_RESPMEM_MUST_FREE);
-  if(!resp) {
-    strbuf_free(&body);
-    return MHD_NO;
-  }
-  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "text/plain; charset=utf-8");
-  ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
-  MHD_destroy_response(resp);
-  return ret;
+  return http_send_text(conn, &body);
 }
