@@ -130,7 +130,8 @@ export function App() {
   const [moving, setMoving] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [reporting, setReporting] = useState(false);
+  // The Report a bug dialog, with the log search it opens on ("" opens the report).
+  const [reporting, setReporting] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [view, setView] = useState<Place["view"]>(start.view);
@@ -337,7 +338,7 @@ export function App() {
             )}
           </>
         )}
-        <button className="report-bug" onClick={() => setReporting(true)}>
+        <button className="report-bug" onClick={() => setReporting("")}>
           Report a bug
         </button>
         {/* The running version, so a test build is told apart at a glance. With a newer release out, its notes
@@ -459,6 +460,10 @@ export function App() {
           drives={drives}
           inUse={tasks.some((t) => (t.state === "queued" || t.state === "running") && ((t.kind !== "copy" && t.from === moving.path) || t.to === moving.path))}
           onClose={() => setMoving(null)}
+          onLog={(search) => {
+            setMoving(null);
+            setReporting(search);
+          }}
           onMoved={() => {
             setMoving(null);
             refresh();
@@ -496,7 +501,7 @@ export function App() {
           }}
         />
       )}
-      {reporting && <Report onClose={() => setReporting(false)} />}
+      {reporting !== null && <Report search={reporting} onClose={() => setReporting(null)} />}
       {showNew && version && <WhatsNew version={version} onClose={() => setShowNew(false)} />}
     </div>
   );

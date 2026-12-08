@@ -8,12 +8,13 @@ export const ISSUES = "https://github.com/Dang3rZone/Haul/issues/new?template=bu
 /** The diagnostics report, ready to paste into a bug report, and the log: Haul's and the console's, merged by
  * time, with search. Console lines can carry account details, so they stay out of the report. The clipboard API
  * needs https, which Haul's page isn't, so Copy selects the text and uses the browser's copy command. */
-export function Report({ onClose }: { onClose: () => void }) {
+/** `search` opens it on the Log, searched for it. */
+export function Report({ search: initial = "", onClose }: { search?: string; onClose: () => void }) {
   const [text, setText] = useState("");
   const [copied, setCopied] = useState(false);
-  const [showLog, setShowLog] = useState(false);
+  const [showLog, setShowLog] = useState(initial !== "");
   const [log, setLog] = useState<string[] | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initial);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
