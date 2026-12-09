@@ -8,6 +8,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <limits.h>
+
 #include "drives.h"
 #include "games.h"
 #include "json.h"
@@ -78,19 +80,18 @@ refusal(const drives_t *drives, const char *title_id) {
 }
 
 int
-uninstall_prepare(const char *path, uninstall_t *u) {
+uninstall_prepare(const char *path, char *title_id) {
   strbuf_t reply = {0};
   const char *list = loader_games(&reply);
-  int found = list && !loader_title_id(list, path, u->title_id);
+  int found = list && !loader_title_id(list, path, title_id);
 
   if(!list) log_line("uninstall %s: skipped, no loader answers", path);
-  if(found && loader_cache(list, path, u->title_id, u->cache)) u->cache[0] = 0;
   strbuf_free(&reply);
   return found ? 0 : -1;
 }
 
 void
-uninstall_finish(const uninstall_t *u) {
+uninstall_finish(const char *title_id) {
   drives_t *drives = drives_read();
   strbuf_t reply = {0}, games = {0};
   const char *list = loader_games(&reply), *why = NULL;
@@ -99,24 +100,21 @@ uninstall_finish(const uninstall_t *u) {
   if(!drives) why = "out of memory";
   else if(!list) why = "no loader answers";
   /* A loader registers its games on internal storage. */
-  else if(snprintf(app, sizeof(app), "%s/%s", drives->drive[0].apps, u->title_id) >= (int)sizeof(app) ||
-          snprintf(meta, sizeof(meta), "%s/%s", drives->drive[0].appmeta, u->title_id) >= (int)sizeof(meta)) {
+  else if(snprintf(app, sizeof(app), "%s/%s", drives->drive[0].apps, title_id) >= (int)sizeof(app) ||
+          snprintf(meta, sizeof(meta), "%s/%s", drives->drive[0].appmeta, title_id) >= (int)sizeof(meta)) {
     why = "path too long";
-  } else if(!(why = refusal(drives, u->title_id))) {
+  } else if(!(why = refusal(drives, title_id))) {
     /* Copies are game paths only: Haul's listing and each loader entry's own path. */
-    snprintf(key, sizeof(key), "\"titleId\":\"%s\"", u->title_id);
+    snprintf(key, sizeof(key), "\"titleId\":\"%s\"", title_id);
     games_list(drives, &games);
-    if(games.failed || strstr(games.data, key) || loader_copy_left(list, u->title_id)) why = "a copy is left";
+    if(games.failed || strstr(games.data, key) || loader_copy_left(list, title_id)) why = "a copy is left";
   }
   strbuf_free(&reply);
   strbuf_free(&games);
   free(drives);
-  if(why) return log_line("uninstall %s: skipped, %s", u->title_id, why);
-  uninstall_call(u->title_id, app, meta);
+  if(why) return log_line("uninstall %s: skipped, %s", title_id, why);
+  uninstall_call(title_id, app, meta);
   for(int s = 0; s < WAIT_SECONDS && (!access(app, F_OK) || !access(meta, F_OK)); s++) sleep(1);
-  if(u->cache[0]) tree_remove(u->cache);
-  log_line("uninstall %s: app folder %s, appmeta %s, %s%s", u->title_id, access(app, F_OK) ? "removed" : "left",
-           access(meta, F_OK) ? "removed" : "left",
-           !u->cache[0] ? "no cache path from the loader" : access(u->cache, F_OK) ? "cache removed " : "cache left ",
-           u->cache);
+  log_line("uninstall %s: app folder %s, appmeta %s", title_id, access(app, F_OK) ? "removed" : "left",
+           access(meta, F_OK) ? "removed" : "left");
 }

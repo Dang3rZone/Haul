@@ -6,8 +6,8 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
 
-// Clean uninstall (#48): a Games or Reclaim delete of the last copy of a registered game removes its stub,
-// appmeta and the loader's cache. The Linux build's stand-in for the console's call removes the two folders
+// Clean uninstall (#48): a Games or Reclaim delete of the last copy of a registered game removes its stub
+// and appmeta. The Linux build's stand-in for the console's call removes the two folders
 // and notes the title ID in HAUL_UNINSTALL.
 const ID = "PPSA01234";
 let root: string;
@@ -66,18 +66,18 @@ beforeEach(() => {
   loaderReply = listing(entry(at("data/homebrew/Game")));
 });
 
-test("the last copy takes its stub, appmeta and cache with it, though the cache still exists when it checks", async () => {
+test("the last copy takes its stub and appmeta with it, and a runtime path that still exists is no copy", async () => {
   await remove(at("data/homebrew/Game"));
   expect(called()).toBe(`${ID}\n`);
-  for (const gone of ["data/homebrew/Game", `user/app/${ID}`, `user/appmeta/${ID}`, `data/cache/${ID}`]) expect(existsSync(at(gone)), gone).toBe(false);
-  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: app folder removed, appmeta removed, cache removed ${at(`data/cache/${ID}`)}`);
+  for (const gone of ["data/homebrew/Game", `user/app/${ID}`, `user/appmeta/${ID}`]) expect(existsSync(at(gone)), gone).toBe(false);
+  expect(existsSync(at(`data/cache/${ID}`))).toBe(true);
+  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: app folder removed, appmeta removed`);
 });
 
 test("a delete without uninstall, from Files, leaves the registration alone", async () => {
   await remove(at("data/homebrew/Game"), false);
   expect(called()).toBe("");
   expect(existsSync(at(`user/app/${ID}`))).toBe(true);
-  expect(existsSync(at(`data/cache/${ID}`))).toBe(true);
 });
 
 test("no loader answer, no uninstall", async () => {
@@ -100,7 +100,6 @@ test("another copy in Haul's listing or the loader's list keeps the registration
   await remove(at("data/homebrew/Game"));
   expect(called()).toBe("");
   expect(existsSync(at(`user/app/${ID}`))).toBe(true);
-  expect(existsSync(at(`data/cache/${ID}`))).toBe(true);
 });
 
 test("never installs, app tiles or Haul's own tile", async () => {
@@ -120,15 +119,4 @@ test("never installs, app tiles or Haul's own tile", async () => {
   expect(await lastUninstallLine()).toContain("uninstall HAUL00001: skipped, Haul's own tile");
   expect(called()).toBe("");
   expect(existsSync(at(`user/app/${ID}`))).toBe(true);
-});
-
-test("a cache path outside /data, or not ending in the title ID, is left alone", async () => {
-  file("mnt/usb0/cache/x", "keep");
-  loaderReply = listing({ ...entry(at("data/homebrew/Game")), runtime_path: at(`mnt/usb0/cache/${ID}`), other: at("data/cache/x"), cache: at(`data/cache/${ID}x`) });
-  file(`mnt/usb0/cache/${ID}/a`, "keep");
-  await remove(at("data/homebrew/Game"));
-  expect(called()).toBe(`${ID}\n`);
-  expect(existsSync(at(`mnt/usb0/cache/${ID}/a`))).toBe(true);
-  expect(existsSync(at(`data/cache/${ID}`))).toBe(true);
-  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: app folder removed, appmeta removed, no cache path from the loader`);
 });

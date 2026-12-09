@@ -240,12 +240,12 @@ run(task_t *t) {
   copy_t c;
 
   if(t->kind == TASK_DELETE) {
-    uninstall_t u;
-    int clean = t->uninstall && !uninstall_prepare(t->src, &u);
+    char title_id[16];
+    int clean = t->uninstall && !uninstall_prepare(t->src, title_id);
 
     tree_remove(t->src);
     if(!access(t->src, F_OK)) return finish(t, DONE, "could not be fully deleted");
-    if(clean) uninstall_finish(&u);
+    if(clean) uninstall_finish(title_id);
     return finish(t, DONE, NULL);
   }
   name = strrchr(t->dest, '/') + 1;
