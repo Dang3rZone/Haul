@@ -2,6 +2,7 @@
  * anything while no loader answers. Saves are never touched: the console's call keeps them. */
 #include "uninstall.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,9 +14,11 @@
 #include "drives.h"
 #include "games.h"
 #include "json.h"
+#include "http.h"
 #include "loader.h"
 #include "log.h"
 #include "meta.h"
+#include "running.h"
 #include "tree.h"
 
 #ifdef __PROSPERO__
@@ -79,6 +82,39 @@ refusal(const drives_t *drives, const char *title_id) {
   return NULL;
 }
 
+/* Why a registration must stay, or NULL. `games` is Haul's listing. Copies are game paths only: Haul's listing
+ * and each loader entry's own path. */
+static const char *
+blocked(const drives_t *drives, const char *list, const strbuf_t *games, const char *title_id) {
+  const char *why = refusal(drives, title_id);
+  char key[32];
+
+  if(why) return why;
+  snprintf(key, sizeof(key), "\"titleId\":\"%s\"", title_id);
+  return games->failed || strstr(games->data, key) || loader_copy_left(list, title_id) ? "a copy is left" : NULL;
+}
+
+/* Makes the uninstall call, waits for the app folder and appmeta to go and logs what was removed and anything
+ * left. Returns 0 when both went. */
+static int
+uninstall_now(const drives_t *drives, const char *title_id) {
+  char app[PATH_MAX], meta[PATH_MAX];
+  int left;
+
+  /* A loader registers its games on internal storage. */
+  if(snprintf(app, sizeof(app), "%s/%s", drives->drive[0].apps, title_id) >= (int)sizeof(app) ||
+     snprintf(meta, sizeof(meta), "%s/%s", drives->drive[0].appmeta, title_id) >= (int)sizeof(meta)) {
+    log_line("uninstall %s: skipped, path too long", title_id);
+    return -1;
+  }
+  uninstall_call(title_id, app, meta);
+  for(int s = 0; s < WAIT_SECONDS && (!access(app, F_OK) || !access(meta, F_OK)); s++) sleep(1);
+  left = !access(app, F_OK) || !access(meta, F_OK);
+  log_line("uninstall %s: app folder %s, appmeta %s", title_id, access(app, F_OK) ? "removed" : "left",
+           access(meta, F_OK) ? "removed" : "left");
+  return left ? -1 : 0;
+}
+
 int
 uninstall_prepare(const char *path, char *title_id) {
   strbuf_t reply = {0};
@@ -95,26 +131,194 @@ uninstall_finish(const char *title_id) {
   drives_t *drives = drives_read();
   strbuf_t reply = {0}, games = {0};
   const char *list = loader_games(&reply), *why = NULL;
-  char key[32], app[PATH_MAX], meta[PATH_MAX];
 
   if(!drives) why = "out of memory";
   else if(!list) why = "no loader answers";
-  /* A loader registers its games on internal storage. */
-  else if(snprintf(app, sizeof(app), "%s/%s", drives->drive[0].apps, title_id) >= (int)sizeof(app) ||
-          snprintf(meta, sizeof(meta), "%s/%s", drives->drive[0].appmeta, title_id) >= (int)sizeof(meta)) {
-    why = "path too long";
-  } else if(!(why = refusal(drives, title_id))) {
-    /* Copies are game paths only: Haul's listing and each loader entry's own path. */
-    snprintf(key, sizeof(key), "\"titleId\":\"%s\"", title_id);
+  else {
     games_list(drives, &games);
-    if(games.failed || strstr(games.data, key) || loader_copy_left(list, title_id)) why = "a copy is left";
+    why = blocked(drives, list, &games, title_id);
   }
+  if(why) log_line("uninstall %s: skipped, %s", title_id, why);
+  else uninstall_now(drives, title_id);
   strbuf_free(&reply);
   strbuf_free(&games);
   free(drives);
-  if(why) return log_line("uninstall %s: skipped, %s", title_id, why);
-  uninstall_call(title_id, app, meta);
-  for(int s = 0; s < WAIT_SECONDS && (!access(app, F_OK) || !access(meta, F_OK)); s++) sleep(1);
-  log_line("uninstall %s: app folder %s, appmeta %s", title_id, access(app, F_OK) ? "removed" : "left",
-           access(meta, F_OK) ? "removed" : "left");
+}
+
+/* Leftovers (#48): what's left of a game that's gone. */
+enum { NONE, REGISTRATION, FOLDERS };
+static const char *const kinds[] = {"", "registration", "folders"};
+
+/* True when `path` is a folder with nothing in it. */
+static int
+empty_folder(const char *path) {
+  DIR *dir = opendir(path);
+  struct dirent *e;
+  int empty = dir != NULL;
+
+  while(empty && (e = readdir(dir))) empty = !strcmp(e->d_name, ".") || !strcmp(e->d_name, "..");
+  if(dir) closedir(dir);
+  return empty;
+}
+
+/* The title's app folder (`apps` true) or appmeta on drive `i`, "" when the path doesn't fit. */
+static void
+part(const drives_t *drives, size_t i, int apps, const char *title_id, char *path) {
+  if(snprintf(path, PATH_MAX, "%s/%s", apps ? drives->drive[i].apps : drives->drive[i].appmeta, title_id) >= PATH_MAX) {
+    path[0] = 0;
+  }
+}
+
+/* What's left of `title_id`: a registration whose game is gone (the loader lists it with source_available false,
+ * no copy is left), else folders when no drive has a user/app folder of it with anything inside and some drive has
+ * an empty one or its appmeta. Never the running title, system apps (NPXS), installs, app tiles or Haul's tile. */
+static int
+leftover(const drives_t *drives, const char *list, const strbuf_t *games, const char *running, const char *title_id) {
+  char path[PATH_MAX];
+  struct stat st;
+  int parts = 0;
+
+  if(!strncmp(title_id, "NPXS", 4) || !strcmp(title_id, running) || refusal(drives, title_id)) return NONE;
+  /* The loader keeps listing a title until its next pass, so it counts only while something of it is left. */
+  if(list && loader_source_gone(list, title_id)) {
+    if(blocked(drives, list, games, title_id)) return NONE;
+    for(int apps = 0; apps < 2; apps++) part(drives, 0, apps, title_id, path), parts += path[0] && !lstat(path, &st);
+    return parts ? REGISTRATION : NONE;
+  }
+  for(size_t i = 0; i < drives->count; i++) {
+    part(drives, i, 1, title_id, path);
+    if(!path[0]) return NONE;
+    if(!lstat(path, &st)) {
+      if(!S_ISDIR(st.st_mode) || !empty_folder(path)) return NONE;
+      parts++;
+    }
+    part(drives, i, 0, title_id, path);
+    if(!path[0]) return NONE;
+    parts += !lstat(path, &st);
+  }
+  return parts ? FOLDERS : NONE;
+}
+
+/* Everything a leftover check needs, read once. Free with done(). */
+typedef struct {
+  strbuf_t reply, games;
+  const char *list;
+  running_t running;
+} state_t;
+
+static void
+start(const drives_t *drives, state_t *s) {
+  memset(s, 0, sizeof(*s));
+  s->list = loader_games(&s->reply);
+  games_list(drives, &s->games);
+  running_read(&s->running);
+}
+
+static void
+done(state_t *s) {
+  strbuf_free(&s->reply);
+  strbuf_free(&s->games);
+}
+
+/* Adds `title_id` to the list when it's a leftover not listed yet. */
+static void
+add(const drives_t *drives, const state_t *s, const char *title_id, strbuf_t *body, const char **sep) {
+  static const char *const params[] = {"param.json", "param.sfo"};
+  char key[32], path[PATH_MAX], param[PATH_MAX], name[META_NAME_MAX] = "", id[16];
+  const char *drive = NULL;
+  unsigned long long size = 0;
+  int kind;
+
+  snprintf(key, sizeof(key), "\"titleId\":\"%s\"", title_id);
+  if(body->data && strstr(body->data, key)) return;
+  if((kind = leftover(drives, s->list, &s->games, s->running.title_id, title_id)) == NONE) return;
+  for(size_t i = 0; i < drives->count; i++) {
+    for(int apps = 0; apps < 2; apps++) {
+      tree_size_t ts;
+
+      part(drives, i, apps, title_id, path);
+      if(access(path, F_OK)) continue;
+      if(!drive) drive = drives->drive[i].id;
+      /* Only the title's own folders: its metadata and pictures. */
+      if(!tree_measure(path, 1, &ts)) size += ts.bytes;
+      for(int p = 0; !apps && p < 2 && !name[0]; p++) {
+        if(snprintf(param, sizeof(param), "%s/%s", path, params[p]) < (int)sizeof(param)) meta_read(param, id, name, NULL);
+      }
+    }
+  }
+  strbuf_appendf(body, "%s{\"titleId\":\"%s\",\"name\":", *sep, title_id);
+  strbuf_append_json_string(body, name);
+  strbuf_appendf(body, ",\"drive\":\"%s\",\"kind\":\"%s\",\"size\":%llu}", drive ? drive : drives->drive[0].id,
+                 kinds[kind], size);
+  *sep = ",";
+}
+
+/* Adds the leftovers among the title ID folders of `dir`. */
+static void
+add_folders(const drives_t *drives, const state_t *s, const char *dir, strbuf_t *body, const char **sep) {
+  DIR *d = opendir(dir);
+  struct dirent *e;
+
+  while(d && (e = readdir(d))) {
+    char id[16];
+
+    games_title_id(e->d_name, id);
+    if(!strcmp(id, e->d_name)) add(drives, s, id, body, sep);
+  }
+  if(d) closedir(d);
+}
+
+enum MHD_Result
+api_leftovers(struct MHD_Connection *conn, const drives_t *drives) {
+  strbuf_t body = {0};
+  const char *sep = "";
+  char id[16];
+  state_t s;
+
+  start(drives, &s);
+  strbuf_append(&body, "{\"leftovers\":[");
+  for(const char *p = s.list; p && (p = json_string(p, "title_id", id, sizeof(id)));) add(drives, &s, id, &body, &sep);
+  for(size_t i = 0; i < drives->count; i++) {
+    add_folders(drives, &s, drives->drive[i].apps, &body, &sep);
+    add_folders(drives, &s, drives->drive[i].appmeta, &body, &sep);
+  }
+  strbuf_append(&body, "]}");
+  done(&s);
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+/* Removes a folders leftover: the empty app folders (rmdir, which never takes a folder with anything inside) and
+ * the appmeta. Logs it. Returns 0 when all of it went. */
+static int
+remove_folders(const drives_t *drives, const char *title_id) {
+  char path[PATH_MAX];
+  int left = 0;
+
+  for(size_t i = 0; i < drives->count; i++) {
+    part(drives, i, 1, title_id, path);
+    if(!access(path, F_OK)) left |= rmdir(path) != 0;
+    part(drives, i, 0, title_id, path);
+    if(!access(path, F_OK)) tree_remove(path), left |= !access(path, F_OK);
+  }
+  log_line("leftover %s: %s", title_id, left ? "some of it was left" : "removed");
+  return left ? -1 : 0;
+}
+
+enum MHD_Result
+api_leftovers_clean(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *title_id = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "id");
+  strbuf_t body = {0};
+  int kind;
+  state_t s;
+
+  if(!title_id) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "no id");
+  start(drives, &s);
+  kind = leftover(drives, s.list, &s.games, s.running.title_id, title_id);
+  done(&s);
+  if(kind == NONE) return http_send_error(conn, MHD_HTTP_CONFLICT, "not a leftover");
+  if(kind == REGISTRATION ? uninstall_now(drives, title_id) : remove_folders(drives, title_id)) {
+    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not be fully removed");
+  }
+  strbuf_append(&body, "{}");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
 }

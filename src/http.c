@@ -21,6 +21,7 @@
 #include "pins.h"
 #include "running.h"
 #include "tasks.h"
+#include "uninstall.h"
 #include "update.h"
 
 #define LOCAL_REPLY_MAX (8 * 1024 * 1024)
@@ -62,6 +63,8 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/files/move", api_files_move, 1},
   {MHD_HTTP_METHOD_POST, "/api/move", api_move, 1},
   {MHD_HTTP_METHOD_GET, "/api/loader", api_loader, 0},
+  {MHD_HTTP_METHOD_GET, "/api/leftovers", api_leftovers, 1},
+  {MHD_HTTP_METHOD_POST, "/api/leftovers/clean", api_leftovers_clean, 1},
   {MHD_HTTP_METHOD_GET, "/api/diagnostics", api_diagnostics, 1},
   {MHD_HTTP_METHOD_GET, "/api/log", api_log, 0},
   {MHD_HTTP_METHOD_GET, "/api/klog", api_klog, 0},

@@ -796,6 +796,11 @@ p.update {
   color: var(--muted);
 }
 
+.copy .note {
+  display: block;
+  color: var(--muted);
+}
+
 .copy .why {
   text-align: center;
   font-family: var(--display);

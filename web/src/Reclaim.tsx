@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isNewer, isRunning, type Drive, type Game, type Running } from "./api";
+import { cleanLeftover, fetchLeftovers, isNewer, isRunning, type Drive, type Game, type Leftover, type Running } from "./api";
 import { shoulder } from "./close";
 import { formatBytes } from "./format";
 
@@ -19,11 +19,25 @@ type Copy = { game: Game; why: string | null };
 /** Newest version first, a copy with none counts as oldest, and size breaks a tie. */
 const versionOrder = (a?: string | null, b?: string | null) => (a && b ? (isNewer(a, b) ? 1 : isNewer(b, a) ? -1 : 0) : (a ? 1 : 0) - (b ? 1 : 0));
 
-/** Lists what Haul found can go. Today that's duplicates: a copy is free unless it's installed, running or
- * mounted by a loader. When every copy of a title is free, the newest one is kept, so the game itself
- * never goes. A title with nothing free is left out. */
+/** Lists what Haul found can go. Duplicates: a copy is free unless it's installed, running or mounted by a
+ * loader. When every copy of a title is free, the newest one is kept, so the game itself never goes. A title
+ * with nothing free is left out. Leftovers: what's left of games that are gone, from the server, one press each. */
 export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: Props) {
   const [driveId, setDriveId] = useState<string | null>(null);
+  const [leftovers, setLeftovers] = useState<Leftover[]>([]);
+  const [cleaning, setCleaning] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const load = () => fetchLeftovers().then(setLeftovers, () => setLeftovers([]));
+  useEffect(() => {
+    load();
+  }, []);
+  const clean = (id: string) => {
+    setCleaning(id);
+    cleanLeftover(id)
+      .catch((err: Error) => setErrors((e) => ({ ...e, [id]: err.message })))
+      .then(load)
+      .then(() => setCleaning(null));
+  };
   const why = (g: Game) => (g.kind === "installed" ? "Installed" : isRunning(g, running) ? "Playing" : g.mounted ? "Mounted" : null);
   const titles = groups.map((group): Copy[] => {
     const copies = group.map((game): Copy => ({ game, why: why(game) }));
@@ -35,10 +49,13 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
   });
   const free = titles.flat().filter((c) => !c.why);
   const freeOn = (id: string | null) => free.filter((c) => !id || c.game.drive === id);
-  const total = (id: string | null) => formatBytes(freeOn(id).reduce((sum, c) => sum + (sizeOf(c.game) ?? 0), 0));
+  const leftOn = (id: string | null) => leftovers.filter((l) => !id || l.drive === id);
+  const total = (id: string | null) =>
+    formatBytes(freeOn(id).reduce((sum, c) => sum + (sizeOf(c.game) ?? 0), 0) + leftOn(id).reduce((sum, l) => sum + l.size, 0));
   // Drives with nothing to free are hidden, except the one picked, like the kind chips in Games.
-  const chips = [null, ...drives.map((d) => d.id).filter((id) => id === driveId || freeOn(id).length > 0)];
+  const chips = [null, ...drives.map((d) => d.id).filter((id) => id === driveId || freeOn(id).length > 0 || leftOn(id).length > 0)];
   const shown = titles.filter((copies) => copies.some((c) => !c.why && (!driveId || c.game.drive === driveId)));
+  const shownLeft = leftOn(driveId);
 
   // L1 and R1 step through the chips, as they step through drives in Games.
   const step = useRef<(by: number) => void>(() => {});
@@ -96,7 +113,30 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p className="empty">Nothing to free here.</p>}
+      {shownLeft.length > 0 && (
+        <>
+          <h2 className="section-title">Leftovers</h2>
+          <ul className="dupes">
+            <li className="dupe">
+              <ul>
+                {shownLeft.map((l) => (
+                  <li key={l.titleId} className="copy">
+                    <span className="place">
+                      {l.name || l.titleId} <span className="title-id">{l.titleId}</span>
+                      <span className="note">{errors[l.titleId] || (l.kind === "registration" ? "Tile of a deleted game" : "Left by a deleted game")}</span>
+                    </span>
+                    <span className="size">{formatBytes(l.size)}</span>
+                    <button className="danger" disabled={cleaning !== null} onClick={() => clean(l.titleId)} aria-label={`Delete what's left of ${l.name || l.titleId}`}>
+                      {cleaning === l.titleId ? "Deleting…" : "Delete"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          </ul>
+        </>
+      )}
+      {shown.length === 0 && shownLeft.length === 0 && <p className="empty">Nothing to free here.</p>}
     </>
   );
 }

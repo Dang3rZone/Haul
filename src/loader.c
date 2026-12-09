@@ -129,17 +129,41 @@ loader_mounted_at(const char *list, const char *path) {
   return mounted && (!end || mounted < end);
 }
 
+/* The next entry at or after `p` listing `title_id`: copies its path into `game` (PATH_MAX bytes) and returns
+ * where its fields start, *end being where they stop (NULL for the last). NULL when there's none. */
+static const char *
+title_entry(const char *p, const char *title_id, char *game, const char **end) {
+  char id[16];
+
+  while(p && (p = json_string(p, "path", game, PATH_MAX))) {
+    const char *tid = strstr(p, "\"title_id\"");
+
+    *end = strstr(p, "\"path\":");
+    if(tid && (!*end || tid < *end) && json_string(tid, "title_id", id, sizeof(id)) && !strcmp(id, title_id)) return p;
+  }
+  return NULL;
+}
+
 int
 loader_copy_left(const char *list, const char *title_id) {
-  char game[PATH_MAX], id[16];
+  char game[PATH_MAX];
+  const char *end;
   struct stat st;
 
   /* Only each entry's own path counts: runtime paths like the cache aren't copies of the game. */
-  for(const char *p = list; p && (p = json_string(p, "path", game, sizeof(game)));) {
-    const char *next = strstr(p, "\"path\":"), *tid = strstr(p, "\"title_id\"");
+  for(const char *p = list; (p = title_entry(p, title_id, game, &end));) {
+    if(!lstat(unalias(game), &st)) return 1;
+  }
+  return 0;
+}
 
-    if(tid && (!next || tid < next) && json_string(tid, "title_id", id, sizeof(id)) && !strcmp(id, title_id) &&
-       !lstat(unalias(game), &st)) return 1;
+int
+loader_source_gone(const char *list, const char *title_id) {
+  char game[PATH_MAX];
+  const char *end, *gone;
+
+  for(const char *p = list; (p = title_entry(p, title_id, game, &end));) {
+    if((gone = strstr(p, "\"source_available\":false")) && (!end || gone < end)) return 1;
   }
   return 0;
 }

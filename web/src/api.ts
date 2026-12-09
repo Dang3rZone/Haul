@@ -113,6 +113,11 @@ export const fetchPins = () => pinsFrom("/api/pins");
 /** Pins or unpins a folder and returns the new list. */
 export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/api/pins/${pinned ? "add" : "remove"}`, path), { method: "POST" });
 
+/** What's left of a game that's gone (#48): its tile, app folder and appmeta (registration), or empty app
+ * folders and appmeta (folders). */
+export type Leftover = { titleId: string; name: string; drive: string; kind: "registration" | "folders"; size: number };
+export const fetchLeftovers = () => getJson<{ leftovers: Leftover[] }>("/api/leftovers").then((r) => r.leftovers);
+export const cleanLeftover = (titleId: string) => getJson(`/api/leftovers/clean?id=${encodeURIComponent(titleId)}`, { method: "POST" });
 /** True when the console's game loader registered a game at `path` or inside it. */
 export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
 /** A package or disk image, which Info reads like a game folder. Payloads aren't games. */

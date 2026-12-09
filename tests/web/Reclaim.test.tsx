@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { App } from "../../web/src/App";
-import type { Drive, Game } from "../../web/src/api";
+import type { Drive, Game, Leftover } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
@@ -36,18 +36,28 @@ const games: Game[] = [
   game("usb0", "package", "Alone", "PPSA05555", "/mnt/usb0/homebrew/alone.pkg", 9 * GB),
 ];
 let posts: string[];
+let left: Leftover[];
+let cleanReply: Response | undefined;
 
 beforeEach(() => {
   posts = [];
+  left = [];
+  cleanReply = undefined;
   window.history.replaceState(null, "", "/#view=reclaim");
   stubFetch((url, init) => {
     if (init?.method === "POST") {
       posts.push(url);
+      if (url.startsWith("/api/leftovers/clean")) {
+        if (cleanReply) return cleanReply;
+        left = left.filter((l) => !url.endsWith(l.titleId));
+        return reply({});
+      }
       return reply({ id: 1 }, 202);
     }
     if (url === "/api/drives") return reply({ drives });
     if (url === "/api/games") return reply({ games });
     if (url === "/api/tasks") return reply({ tasks: [] });
+    if (url === "/api/leftovers") return reply({ leftovers: left });
     if (url.startsWith("/api/size")) return reply({ size: 40 * GB });
     if (url.startsWith("/api/loader")) return reply({ registered: false });
   });
@@ -108,4 +118,31 @@ test("Back leaves Reclaim for Games", async () => {
   await screen.findByText("Duplicates");
   fireEvent.keyDown(window, { key: "Escape" });
   expect(await screen.findByRole("button", { name: "Sort by size" })).toBeTruthy();
+});
+
+const leftover = (titleId: string, name: string, drive: string, kind: Leftover["kind"], size: number): Leftover => ({ titleId, name, drive, kind, size });
+
+test("Reclaim lists leftovers under the duplicates, counts them in the chips and deletes one in a press", async () => {
+  left = [leftover("PPSA06666", "Stardew", "internal", "registration", 2 * GB), leftover("CUSA00038", "", "ext1", "folders", 0)];
+  render(<App />);
+  await screen.findByText("Leftovers");
+  const rows = () => Array.from(document.querySelectorAll(".dupe")).pop()!.querySelectorAll(".copy");
+  expect(Array.from(rows()).map((r) => r.textContent)).toEqual([
+    "Stardew PPSA06666Tile of a deleted game2.0 GBDelete",
+    "CUSA00038 CUSA00038Left by a deleted game0 BDelete",
+  ]);
+  // The M.2 has only an empty leftover, so it gets a chip now.
+  await screen.findAllByText("40.0 GB");
+  expect(chips()).toEqual(["All187.0 GB", "Internal57.0 GB", "M.2 SSD0 B", "USB 1130.0 GB"]);
+  fireEvent.click(screen.getByRole("button", { name: "Delete what's left of Stardew" }));
+  await waitFor(() => expect(rows().length).toBe(1));
+  expect(posts).toEqual(["/api/leftovers/clean?id=PPSA06666"]);
+});
+
+test("a leftover Haul couldn't delete says why", async () => {
+  left = [leftover("PPSA06666", "Stardew", "internal", "registration", 2 * GB)];
+  cleanReply = reply({ error: "not a leftover" }, 409);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete what's left of Stardew" }));
+  expect(await screen.findByText("not a leftover")).toBeTruthy();
 });

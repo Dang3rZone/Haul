@@ -20,4 +20,6 @@ int loader_title_id(const char *list, const char *path, char *title_id);
 int loader_mounted_at(const char *list, const char *path);
 /* True when the loader lists a game with `title_id` whose own path still exists. */
 int loader_copy_left(const char *list, const char *title_id);
+/* True when the loader lists `title_id` with an entry whose game is gone (source_available false). */
+int loader_source_gone(const char *list, const char *title_id);
 enum MHD_Result api_loader(struct MHD_Connection *conn, const drives_t *drives);
