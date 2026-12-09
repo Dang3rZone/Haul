@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.6] - 2026-12-10
+
+### Added
+- Reclaim lists what's left of games that are gone and deletes each in one press: home screen tiles of games whose files are gone, and empty app folders and pictures the console kept. Never installs, app tiles, the running game or system apps.
+- GET /api/leftovers and POST /api/leftovers/clean.
+
 ## [0.6.5] - 2026-12-09
 
 ### Added

@@ -1,9 +1,9 @@
-Haul 0.6.5 by Dang3rZone
+Haul 0.6.6 by Dang3rZone
 
-Deleting a game now cleans up after it.
+Reclaim now finds what deleted games left behind.
 
-- When Delete in Games or Reclaim removes the last copy of a game your loader registered, its home screen tile goes too, along with the console's copy of its pictures
-- Your saves always stay, so the game picks up where you left off if you add it back
-- Haul's log says what was removed, and why when it left the tile alone
+- A new Leftovers list in Reclaim shows home screen tiles of games whose files are gone, plus empty app folders and pictures the console kept for games long deleted
+- One press deletes each, and the drive chips count them too
+- Installed games, app tiles and the game you're playing are never listed, and your saves always stay
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
