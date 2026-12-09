@@ -68,5 +68,29 @@ test("Delete on a game asks first, then queues the delete", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
   await screen.findByRole("button", { name: "Delete Astro Bot" });
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(posts).toEqual([`/api/files/delete?path=${encodeURIComponent("/data/homebrew/nine.pkg")}`]);
+  expect(posts).toEqual([`/api/files/delete?path=${encodeURIComponent("/data/homebrew/nine.pkg")}&uninstall=1`]);
+});
+
+test("Delete says the tile goes with the last copy of a registered game, not with a spare copy", async () => {
+  const titled = (g: Game, titleId: string): Game => ({ ...g, titleId });
+  const copies = [
+    titled(game("package", "Nine Sols", "/data/homebrew/nine.pkg", 12 * GB), "PPSA01234"),
+    titled(game("folder", "Nine Sols", "/data/homebrew/PPSA01234", GB), "PPSA01234"),
+    titled(game("folder", "Astro Bot", "/data/homebrew/PPSA01111", GB), "PPSA01111"),
+  ];
+  stubFetch((url) => {
+    if (url === "/api/drives") return reply({ drives });
+    if (url === "/api/games") return reply({ games: copies });
+    if (url === "/api/tasks") return reply({ tasks: [] });
+    if (url.startsWith("/api/size")) return reply({ size: GB });
+    if (url.startsWith("/api/loader")) return reply({ registered: true });
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Delete Astro Bot" }));
+  let dialog = await screen.findByRole("dialog", { name: "Delete Astro Bot" });
+  expect((await within(dialog).findByRole("note")).textContent).toBe("This is the last copy, so its home screen tile goes too. Saves stay.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep it" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete Nine Sols" })[0]);
+  dialog = await screen.findByRole("dialog", { name: "Delete Nine Sols" });
+  expect((await within(dialog).findByRole("note")).textContent).toMatch(/^A loader registered this game/);
 });

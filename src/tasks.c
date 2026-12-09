@@ -28,6 +28,7 @@
 #include "notify.h"
 #include "running.h"
 #include "tree.h"
+#include "uninstall.h"
 #include "untar.h"
 
 #define COPY_CHUNK (1024 * 1024)
@@ -49,6 +50,7 @@ typedef struct task {
   char to_drive[16];
   int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE or TASK_UPLOAD (src is then the file name) */
   int copy;  /* bytes are copied (a copy, or a move between drives) */
+  int uninstall; /* a delete that also uninstalls the last copy of a registered game */
   unsigned long long total;
   unsigned long long need;
   unsigned long long done;
@@ -238,8 +240,13 @@ run(task_t *t) {
   copy_t c;
 
   if(t->kind == TASK_DELETE) {
+    char title_id[16];
+    int clean = t->uninstall && !uninstall_prepare(t->src, title_id);
+
     tree_remove(t->src);
-    return finish(t, DONE, access(t->src, F_OK) ? NULL : "could not be fully deleted");
+    if(!access(t->src, F_OK)) return finish(t, DONE, "could not be fully deleted");
+    if(clean) uninstall_finish(title_id);
+    return finish(t, DONE, NULL);
   }
   name = strrchr(t->dest, '/') + 1;
   snprintf(parent, sizeof(parent), "%.*s", (int)(name - 1 - t->dest), t->dest);
@@ -561,7 +568,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
 }
 
 enum MHD_Result
-tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
+tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall) {
   strbuf_t body = {0};
   task_t *t;
 
@@ -569,6 +576,7 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path) {
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", path);
   t->kind = TASK_DELETE;
+  t->uninstall = uninstall;
   pthread_mutex_lock(&lock);
   if(busy(path, 0)) {
     pthread_mutex_unlock(&lock);

@@ -476,10 +476,11 @@ export function App() {
           path={deleting.path}
           folder={deleting.kind === "folder"}
           size={typeof sizeOf(deleting) === "number" ? formatBytes(sizeOf(deleting) as number) : null}
+          lastCopy={!deleting.titleId || games.filter((g) => g.titleId === deleting.titleId).length === 1}
           error={deleteError}
           onClose={closeDelete}
           onConfirm={() =>
-            deleteItem(deleting.path).then(() => {
+            deleteItem(deleting.path, true).then(() => {
               closeDelete();
               refresh();
             }, (e: Error) => setDeleteError(e.message))

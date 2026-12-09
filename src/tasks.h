@@ -14,8 +14,9 @@ enum { TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD };
  * the name, clashes and space. Drive ids decide whether bytes are copied. Answers the request. */
 enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
                             const char *from_drive, const char *to_drive);
-/* Queues deleting `path` (a file or a whole folder) unless another task is using it. Answers the request. */
-enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path);
+/* Queues deleting `path` (a file or a whole folder) unless another task is using it, with `uninstall` a clean
+ * uninstall too (see uninstall.h). Answers the request. */
+enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall);
 /* GET /api/files/upload: whether an upload may start, checked before any data is sent. */
 enum MHD_Result api_upload_check(struct MHD_Connection *conn, const drives_t *drives);
 /* POST /api/files/upload: streams the body into a hidden temp and renames it into place once complete.

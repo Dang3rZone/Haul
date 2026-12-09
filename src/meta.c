@@ -284,21 +284,20 @@ meta_package_icon(const char *path, size_t *len) {
   return icon;
 }
 
-/* Web shortcuts such as Haul's own Media tab tile are installed apps too, but not games. */
 int
-meta_is_media_app(const char *param_json) {
+meta_category(const char *param_json) {
   char *json = read_file(param_json, PARAM_MAX);
   const char *p;
-  int media = 0;
+  long category = -1;
 
-  if(!json) return 0;
+  if(!json) return -1;
   if((p = strstr(json, "\"applicationCategoryType\""))) {
     p += strlen("\"applicationCategoryType\"");
     while(isspace((unsigned char)*p) || *p == ':') p++;
-    media = strtol(p, NULL, 10) == 65536;
+    category = strtol(p, NULL, 10);
   }
   free(json);
-  return media;
+  return (int)category;
 }
 
 int
