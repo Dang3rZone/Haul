@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.6.5] - 2026-12-09
+
+### Added
+- Delete in Games and Reclaim removes the last copy of a game a loader registered together with its home screen tile, app folder and appmeta, through the console's own uninstall call. Saves stay. Delete in Files is unchanged.
+
 ## [0.6.4] - 2026-12-08
 
 ### Added

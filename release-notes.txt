@@ -1,9 +1,9 @@
-Haul 0.6.4 by Dang3rZone
+Haul 0.6.5 by Dang3rZone
 
-You can now see what the console logged about one game.
+Deleting a game now cleans up after it.
 
-- Press Haul on a game, then Console log at the bottom, to see only the lines that mention it
-- Payloads open the log searched by their file name
-- Haul's own log now also lists new folders, renames, updates and what your loader reports
+- When Delete in Games or Reclaim removes the last copy of a game your loader registered, its home screen tile goes too, along with the console's copy of its pictures
+- Your saves always stay, so the game picks up where you left off if you add it back
+- Haul's log says what was removed, and why when it left the tile alone
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
