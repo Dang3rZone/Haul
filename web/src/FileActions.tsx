@@ -232,13 +232,13 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
             <>
               <dt>Languages</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{langs.lz4 ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.length} declared`}</dd>
+              <dd>{langs.lz4 ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared`}</dd>
               {langs.languages
                 .filter((l) => l.size)
                 .sort((a, b) => b.size! - a.size!)
                 .map((l) => (
                   <Fragment key={l.tag}>
-                    <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}`}</dt>
+                    <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}${l.declared ? "" : ", not declared"}`}</dt>
                     <dd>{formatBytes(l.size!)}</dd>
                   </Fragment>
                 ))}

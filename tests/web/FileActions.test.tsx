@@ -425,25 +425,31 @@ async function gameInfoRows() {
   return Array.from(dialog.querySelectorAll("dt"), (dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`).slice(5);
 }
 
-test("Info lists a game folder's languages that have files of their own, biggest first, the default marked", async () => {
+test("Info lists a game folder's languages that have files of their own, biggest first, the default and undeclared ones marked", async () => {
   languages = [
-    { tag: "en-US", name: "English", size: 2 * GB, default: true },
-    { tag: "fr-FR", name: "French", size: 3 * GB, default: false },
-    { tag: "de-DE", name: "German", size: 0, default: false },
+    { tag: "en-US", name: "English", declared: true, size: 2 * GB, default: true },
+    { tag: "fr-FR", name: "French", declared: true, size: 3 * GB, default: false },
+    { tag: "de-DE", name: "German", declared: true, size: 0, default: false },
+    { tag: "ko-KR", name: "Korean", declared: false, size: 1 * GB, default: false },
   ];
-  expect(await gameInfoRows()).toEqual(["Languages: 3 declared", "French (fr-FR): 3.0 GB", "English (en-US), default: 2.0 GB"]);
+  expect(await gameInfoRows()).toEqual([
+    "Languages: 3 declared",
+    "French (fr-FR): 3.0 GB",
+    "English (en-US), default: 2.0 GB",
+    "Korean (ko-KR), not declared: 1.0 GB",
+  ]);
 });
 
 test("Info says a game folder's language sizes are unknown when its walk couldn't read everything", async () => {
   languages = [
-    { tag: "en-US", name: "English", size: null, default: true },
-    { tag: "fr-FR", name: "French", size: null, default: false },
+    { tag: "en-US", name: "English", declared: true, size: null, default: true },
+    { tag: "fr-FR", name: "French", declared: true, size: null, default: false },
   ];
   expect(await gameInfoRows()).toEqual(["Languages: unknown"]);
 });
 
 test("Info says an LZ4 game's languages can't be listed yet", async () => {
-  languages = [{ tag: "en-US", name: "English", size: 0, default: true }];
+  languages = [{ tag: "en-US", name: "English", declared: true, size: 0, default: true }];
   lz4 = true;
   expect(await gameInfoRows()).toEqual(["Languages: can't list LZ4 packs yet"]);
 });

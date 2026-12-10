@@ -69,10 +69,28 @@ typedef struct {
   unsigned short at, len;
 } word_t;
 
+/* A language code in a file's path: the path with the code blanked, and the code's language. */
+typedef struct {
+  uint64_t hash;
+  uint32_t file; /* in walk_t's held */
+  uint8_t lang;
+} code_t;
+
+/* A file with a language code, held until every path is seen. */
+typedef struct {
+  unsigned long long bytes;
+  uint64_t hit; /* languages its path names by the other rules */
+  uint64_t sib; /* languages its codes name, once another code shows up in the same place */
+} held_t;
+
 typedef struct {
   size_t root;                    /* length of the game folder's path */
   uint64_t declared;              /* a bit per entry of langs */
   unsigned long long size[LANGS]; /* bytes of the files that name that language alone */
+  code_t *codes;
+  held_t *held;
+  size_t ncodes, nheld, capcodes, capheld;
+  int failed; /* out of memory */
 } walk_t;
 
 static int
@@ -94,12 +112,9 @@ is_word(const char *path, const word_t *w, const char *text) {
   return text && strlen(text) == w->len && !strncasecmp(path + w->at, text, w->len);
 }
 
-/* The declared languages a file's path names: its tag (with - or _) or its English or own name as a word of
- * its own, or its two letter code as a whole folder name, like audio/fr/. */
-static uint64_t
-named(const char *rel, uint64_t declared) {
-  word_t w[WORDS_MAX];
-  uint64_t hit = 0;
+/* Splits a path into words. */
+static int
+words(const char *rel, word_t *w) {
   int n = 0;
 
   for(size_t i = 0; rel[i] && n < WORDS_MAX;) {
@@ -112,6 +127,15 @@ named(const char *rel, uint64_t declared) {
     w[n].len = (unsigned short)(i - w[n].at);
     n++;
   }
+  return n;
+}
+
+/* The declared languages a file's path names: its tag (with - or _) or its English or own name as a word of
+ * its own, or its two letter code as a whole folder name, like audio/fr/. */
+static uint64_t
+named(const char *rel, const word_t *w, int n, uint64_t declared) {
+  uint64_t hit = 0;
+
   for(size_t l = 0; l < LANGS; l++) {
     const char *tag = langs[l].tag, *region = strchr(tag, '-') + 1;
     size_t code = (size_t)(region - tag - 1);
@@ -129,11 +153,96 @@ named(const char *rel, uint64_t declared) {
   return hit;
 }
 
+/* The language a code in a path stands for, or -1: a tag or a code games use that isn't a PS5 tag (es-mx, zh-cn,
+ * zh-tw, ua), or a two letter code. A two letter code that fits several tags (en, es, fr, pt, zh) takes the one
+ * the game declares, else the usual one. */
+static int
+code_lang(const char *code, uint64_t declared) {
+  static const char *const other[][2] = {{"es-mx", "es-419"}, {"zh-cn", "zh-Hans"}, {"zh-tw", "zh-Hant"}, {"ua", "uk-UA"}};
+  static const char *const usual[] = {"en-US", "es-ES", "fr-FR", "pt-BR", "zh-Hans"};
+  uint64_t fits = 0;
+
+  for(size_t i = 0; i < sizeof(other) / sizeof(other[0]); i++) {
+    if(!strcasecmp(code, other[i][0])) return lang_index(other[i][1]);
+  }
+  if(strlen(code) != 2) return lang_index(code);
+  for(size_t l = 0; l < LANGS; l++) {
+    if(!strncasecmp(langs[l].tag, code, 2) && langs[l].tag[2] == '-') fits |= 1ull << l;
+  }
+  if((fits & declared) && !((fits & declared) & ((fits & declared) - 1))) return __builtin_ctzll(fits & declared);
+  if(fits && !(fits & (fits - 1))) return __builtin_ctzll(fits);
+  for(size_t i = 0; i < sizeof(usual) / sizeof(usual[0]); i++) {
+    int l = lang_index(usual[i]);
+    if(fits >> l & 1) return l;
+  }
+  return -1;
+}
+
+static void *
+grow(void *items, size_t n, size_t *cap, size_t size) {
+  void *more;
+
+  if(n < *cap) return items;
+  if(!(more = realloc(items, (*cap ? *cap * 2 : 256) * size))) return NULL;
+  *cap = *cap ? *cap * 2 : 256;
+  return more;
+}
+
+/* Holds a file whose path has language codes, each with its path hash where the code is blanked. Returns 0 when
+ * the path has none. */
+static int
+hold(walk_t *w, const char *rel, const word_t *wd, int n, uint64_t hit, unsigned long long bytes) {
+  int found = 0;
+
+  for(int k = 0; k < n; k++) {
+    char code[16];
+    int two = k + 1 < n && wd[k + 1].at == wd[k].at + wd[k].len + 1 && strchr("-_", rel[wd[k].at + wd[k].len]) && wd[k].len == 2 &&
+              wd[k + 1].len <= 4, end = two ? k + 1 : k, l;
+    uint64_t h = 1469598103934665603ull;
+    void *more;
+
+    /* A tag or other code as two words (es-mx, zh_cn), else a two letter word. */
+    snprintf(code, sizeof(code), "%.*s-%.*s", wd[k].len, rel + wd[k].at, wd[end].len, rel + wd[end].at);
+    if(!two || (l = code_lang(code, w->declared)) < 0) {
+      end = k;
+      if(wd[k].len != 2) continue;
+      snprintf(code, sizeof(code), "%.2s", rel + wd[k].at);
+      if((l = code_lang(code, w->declared)) < 0) continue;
+    }
+    /* FNV-1a of the path with this code as one blank. */
+    for(size_t i = 0; rel[i]; i++) {
+      unsigned char c = (unsigned char)rel[i];
+      if(i == wd[k].at) {
+        c = 1;
+        i = (size_t)(wd[end].at + wd[end].len - 1);
+      }
+      h = (h ^ c) * 1099511628211ull;
+    }
+    if(!(more = grow(w->codes, w->ncodes, &w->capcodes, sizeof(code_t)))) {
+      w->failed = 1;
+      return 1;
+    }
+    w->codes = more;
+    w->codes[w->ncodes++] = (code_t){h, (uint32_t)w->nheld, (uint8_t)l};
+    found = 1;
+    k = end;
+  }
+  if(!found) return 0;
+  if(!(w->held = grow(w->held, w->nheld, &w->capheld, sizeof(held_t)))) {
+    w->failed = 1;
+    return 1;
+  }
+  w->held[w->nheld++] = (held_t){bytes, hit, 0};
+  return 1;
+}
+
 /* Adds a file's bytes to the one language its path (relative to the game folder) names. */
 static void
 count(walk_t *w, const char *rel, unsigned long long bytes) {
   const char *base = strrchr(rel, '/'), *ext;
+  word_t wd[WORDS_MAX];
   uint64_t hit;
+  int n;
 
   base = base ? base + 1 : rel;
   ext = strrchr(base, '.');
@@ -141,9 +250,44 @@ count(walk_t *w, const char *rel, unsigned long long bytes) {
   if(!strncmp(rel, "sce_sys/", 8) || !strcasecmp(base, "eboot.bin") || !strncasecmp(base, "ampr_", 5) ||
      (ext && (!strcasecmp(ext, ".elf") || !strcasecmp(ext, ".self") || !strcasecmp(ext, ".prx") || !strcasecmp(ext, ".sprx"))))
     return;
-  hit = named(rel, w->declared);
+  n = words(rel, wd);
+  hit = named(rel, wd, n, w->declared);
+  if(hold(w, rel, wd, n, hit, bytes)) return;
   /* A file that names no language or several counts for none. */
   if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += bytes;
+}
+
+static int
+by_hash(const void *a, const void *b) {
+  uint64_t x = ((const code_t *)a)->hash, y = ((const code_t *)b)->hash;
+  return (x > y) - (x < y);
+}
+
+/* A code counts when the same path with another language's code is there too (lang_de_voice next to
+ * lang_fr_voice, audio/de/ next to audio/fr/), so a lone short word (it_menu, de_icon) stays a word. Counts the
+ * held files and frees them. Returns -1 when holding them ran out of memory. */
+static int
+settle(walk_t *w) {
+  int ret = w->failed ? -1 : 0;
+
+  if(!ret) {
+    qsort(w->codes, w->ncodes, sizeof(code_t), by_hash);
+    for(size_t i = 0, j; i < w->ncodes; i = j) {
+      uint64_t seen = 0;
+
+      for(j = i; j < w->ncodes && w->codes[j].hash == w->codes[i].hash; j++) seen |= 1ull << w->codes[j].lang;
+      if(seen & (seen - 1)) {
+        for(size_t k = i; k < j; k++) w->held[w->codes[k].file].sib |= 1ull << w->codes[k].lang;
+      }
+    }
+    for(size_t i = 0; i < w->nheld; i++) {
+      uint64_t hit = w->held[i].hit | w->held[i].sib;
+      if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += w->held[i].bytes;
+    }
+  }
+  free(w->codes);
+  free(w->held);
+  return ret;
 }
 
 static int
@@ -232,11 +376,16 @@ api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
     if(!skipped && !strcmp(packing, "zstd")) {
       skipped = snprintf(param, sizeof(param), "%s/ampr_zstd.index", path) >= (int)sizeof(param) || count_zstd(&w, param) < 0;
     }
+    skipped = settle(&w) < 0 || skipped;
   }
   strbuf_append(&body, "{\"languages\":[");
   for(size_t l = 0, first = 1; l < LANGS; l++) {
-    if(!(w.declared >> l & 1)) continue;
-    strbuf_appendf(&body, "%s{\"tag\":\"%s\",\"name\":\"%s\",\"size\":", first ? "" : ",", langs[l].tag, langs[l].name);
+    int declared = w.declared >> l & 1;
+
+    /* Languages the game holds without declaring them count too. */
+    if(!declared && (skipped || !w.size[l])) continue;
+    strbuf_appendf(&body, "%s{\"tag\":\"%s\",\"name\":\"%s\",\"declared\":%s,\"size\":", first ? "" : ",", langs[l].tag, langs[l].name,
+                   declared ? "true" : "false");
     /* Like Info's size: unknown when something below or the pack index couldn't be read, never a partial count. */
     if(skipped) strbuf_append(&body, "null");
     else strbuf_appendf(&body, "%llu", w.size[l]);
