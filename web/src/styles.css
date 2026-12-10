@@ -1377,6 +1377,30 @@ button.danger.solid svg {
   .restore svg {
     margin-right: 0;
   }
+
+  /* A list row's details stack and Haul and Delete go under them, so the row fits a phone. */
+  .games.list .game {
+    grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .list .info {
+    grid-column: 2 / -1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-gap: 3px;
+  }
+
+  .list .meta dd {
+    grid-column: auto;
+    text-align: left;
+  }
+
+  .list .haul {
+    grid-column: 2;
+  }
+
+  .list .haul.delete {
+    grid-column: 3;
+  }
 }
 
 .columns {
