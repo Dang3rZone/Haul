@@ -78,7 +78,15 @@ beforeAll(async () => {
   declare("data/Zstd Game");
   file("data/Zstd Game/audio/fr/loose.bnk", Buffer.alloc(20));
   file("data/Zstd Game/ampr_zstd-000.pak", "");
-  file("data/Zstd Game/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000, 500]], ["audio/de-DE/b.bnk", 10, [7]], ["French_German.bnk", 4, [3]], ["sce_sys/fr/c.dat", 5, [5]]]));
+  file("data/Zstd Game/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000, 500]], ["audio/de-DE/b.bnk", 10, [7]], ["French_German.bnk", 4, [3]], ["sce_sys/fr/c.dat", 5, [5]], ["lang_ko_voice.archive", 4, [40]], ["lang_ru_voice.archive", 4, [50]]]));
+  // Cyberpunk's names: voices for 11 codes (two of them again under addcont0), texts for 19, codes that aren't
+  // PS5 tags, languages the game doesn't declare, and short words with no other code beside them.
+  file("data/Cyber/sce_sys/param.json", JSON.stringify({ localizedParameters: Object.fromEntries(["en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "pl-PL", "pt-BR"].map((t) => [t, {}])) }));
+  const voices = ["de", "en", "es-es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "zh-cn"];
+  for (const code of voices) file(`data/Cyber/base/localization/lang_${code}_voice.archive`, Buffer.alloc(1000));
+  for (const code of ["en", "fr"]) file(`data/Cyber/addcont0/base/localization/lang_${code}_voice.archive`, Buffer.alloc(500));
+  for (const code of [...voices, "ar", "cs", "es-mx", "hu", "th", "tr", "ua", "zh-tw"]) file(`data/Cyber/base/localization/lang_${code}_text.archive`, Buffer.alloc(10));
+  for (const path of ["ui/it_menu.png", "ui/de_icon.png", "fx/fx_no_fade.bin"]) file(`data/Cyber/${path}`, Buffer.alloc(7));
   declare("data/Bad Index");
   file("data/Bad Index/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000]]]));
   declare("data/Lz4 Game");
@@ -97,12 +105,12 @@ test("lists the declared languages with the bytes of the files that name each on
     status: 200,
     body: {
       languages: [
-        { tag: "de-DE", name: "German", size: 220, default: false },
-        { tag: "en-US", name: "English", size: 1000, default: true },
-        { tag: "es-419", name: "Spanish", size: 50, default: false },
-        { tag: "es-ES", name: "Spanish", size: 0, default: false },
-        { tag: "fr-FR", name: "French", size: 110, default: false },
-        { tag: "ja-JP", name: "Japanese", size: 300, default: false },
+        { tag: "de-DE", name: "German", declared: true, size: 220, default: false },
+        { tag: "en-US", name: "English", declared: true, size: 1000, default: true },
+        { tag: "es-419", name: "Spanish", declared: true, size: 50, default: false },
+        { tag: "es-ES", name: "Spanish", declared: true, size: 0, default: false },
+        { tag: "fr-FR", name: "French", declared: true, size: 110, default: false },
+        { tag: "ja-JP", name: "Japanese", declared: true, size: 300, default: false },
       ],
       lz4: false,
     },
@@ -115,17 +123,42 @@ test("a folder that declares no languages has none, and only game drives are wal
   expect((await languages(`${game}/French.prx`)).status).toBe(400);
 });
 
-const sizes = async (path: string) => (await languages(path)).body.languages.map((l: { tag: string; size: number | null }) => `${l.tag} ${l.size}`);
+const sizes = async (path: string) =>
+  (await languages(path)).body.languages.map((l: { tag: string; size: number | null; declared: boolean }) => `${l.tag} ${l.size}${l.declared ? "" : " undeclared"}`);
 
 test("a zstd game adds its packed files from ampr_zstd.index, at their stored sizes", async () => {
-  expect(await sizes("data/Zstd Game")).toEqual(["de-DE 7", "en-US 0", "fr-FR 1520"]);
+  expect(await sizes("data/Zstd Game")).toEqual(["de-DE 7", "en-US 0", "fr-FR 1520", "ko-KR 40 undeclared", "ru-RU 50 undeclared"]);
   // A file whose chunks run past the chunk table is a bad index: nothing listed rather than a partial count.
   expect(await sizes("data/Bad Index")).toEqual(["de-DE null", "en-US null", "fr-FR null"]);
 });
 
+test("a code in a file name counts when the same name holds another code, declared or not", async () => {
+  expect(await sizes("data/Cyber")).toEqual([
+    "ar-AE 10 undeclared",
+    "cs-CZ 10 undeclared",
+    "de-DE 1010",
+    "en-US 1510",
+    "es-419 10 undeclared",
+    "es-ES 1010",
+    "fr-FR 1510",
+    "hu-HU 10 undeclared",
+    "it-IT 1010",
+    "ja-JP 1010",
+    "ko-KR 1010 undeclared",
+    "pl-PL 1010",
+    "pt-BR 1010",
+    "ru-RU 1010 undeclared",
+    "th-TH 10 undeclared",
+    "tr-TR 10 undeclared",
+    "uk-UA 10 undeclared",
+    "zh-Hans 1010 undeclared",
+    "zh-Hant 10 undeclared",
+  ]);
+});
+
 test("an LZ4 game's languages can't be listed yet", async () => {
   expect((await languages("data/Lz4 Game")).body).toEqual({
-    languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], size: 0, default: tag === "en-US" })),
+    languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], declared: true, size: 0, default: tag === "en-US" })),
     lz4: true,
   });
 });
