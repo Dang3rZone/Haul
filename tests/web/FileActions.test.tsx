@@ -24,9 +24,11 @@ let uploads: { url: string; body: string }[];
 let sending: Promise<void> | null;
 let aborted: number;
 let languages: Language[];
+let lz4: boolean;
 
 beforeEach(() => {
   languages = [];
+  lz4 = false;
   posts = [];
   postHeaders = [];
   requested = [];
@@ -70,7 +72,7 @@ beforeEach(() => {
           ? { size: GB, files: 1, game: { titleId: "PPSA07632", name: "Saros.exfat", version: null } }
           : { size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null },
       );
-    if (url.startsWith("/api/files/languages")) return reply({ languages });
+    if (url.startsWith("/api/files/languages")) return reply({ languages, lz4 });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -438,6 +440,12 @@ test("Info says a game folder's language sizes are unknown when its walk couldn'
     { tag: "fr-FR", name: "French", size: null, default: false },
   ];
   expect(await gameInfoRows()).toEqual(["Languages: unknown"]);
+});
+
+test("Info says an LZ4 game's languages can't be listed yet", async () => {
+  languages = [{ tag: "en-US", name: "English", size: 0, default: true }];
+  lz4 = true;
+  expect(await gameInfoRows()).toEqual(["Languages: can't list LZ4 packs yet"]);
 });
 
 test("Info reads a package or disk image as one game file, without a file count, and stays off for other files", async () => {

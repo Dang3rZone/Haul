@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
-import { fetchFolderInfo, fetchLanguages, gameFile, onPs5, type FileEntry, type FolderInfo, type Language, type Pin } from "./api";
+import { fetchFolderInfo, fetchLanguages, gameFile, onPs5, type FileEntry, type FolderInfo, type Languages, type Pin } from "./api";
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
@@ -188,14 +188,14 @@ export function DownloadFrame() {
 export function InfoDialog({ target, onClose }: { target: Selected; onClose: () => void }) {
   const [info, setInfo] = useState<FolderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [languages, setLanguages] = useState<Language[]>([]);
+  const [langs, setLangs] = useState<Languages>({ languages: [], lz4: false });
   useEffect(() => {
     fetchFolderInfo(target.path).then(setInfo, (e: Error) => setError(e.message));
   }, [target.path]);
   const game = info && info.game;
   // A game folder's languages come after Info's own walk, so theirs reads what the console just cached.
   useEffect(() => {
-    if (game && target.entry.folder) fetchLanguages(target.path).then(setLanguages, () => {});
+    if (game && target.entry.folder) fetchLanguages(target.path).then(setLangs, () => {});
   }, [game, target.entry.folder, target.path]);
   return (
     <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
@@ -228,12 +228,12 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
               <dd>{info.files === null ? "unknown" : info.files}</dd>
             </>
           )}
-          {languages.length > 0 && (
+          {langs.languages.length > 0 && (
             <>
               <dt>Languages</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{languages[0].size === null ? "unknown" : `${languages.length} declared`}</dd>
-              {languages
+              <dd>{langs.lz4 ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.length} declared`}</dd>
+              {langs.languages
                 .filter((l) => l.size)
                 .sort((a, b) => b.size! - a.size!)
                 .map((l) => (

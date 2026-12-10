@@ -13,6 +13,37 @@ function file(path: string, content: string | Buffer) {
   writeFileSync(join(root, path), content);
 }
 
+/** ampr_zstd.index (AMPRZPK1 version 1) for packed files given as path, logical size and each chunk's stored size. */
+function zstdIndex(files: [string, number, number[]][]) {
+  const records = Buffer.alloc(32 * files.length);
+  const chunks: Buffer[] = [];
+  let first = 0;
+  let at = 0;
+  files.forEach(([path, size, stored], i) => {
+    records.writeBigUInt64LE(BigInt(size), i * 32 + 8);
+    records.writeUInt32LE(first, i * 32 + 16);
+    records.writeUInt32LE(at, i * 32 + 20);
+    records.writeUInt16LE(Buffer.byteLength(path), i * 32 + 24);
+    for (const bytes of stored) chunks.push(Buffer.from(new BigUint64Array([(BigInt(bytes - 1) << 44n) | 64n]).buffer));
+    first += stored.length;
+    at += Buffer.byteLength(path);
+  });
+  const strings = Buffer.from(files.map(([path]) => path).join(""));
+  const header = Buffer.alloc(128);
+  header.write("AMPRZPK1");
+  header.writeUInt32LE(1, 8);
+  header.writeUInt32LE(128, 12);
+  header[16] = 18;
+  const chunksOff = 128 + records.length;
+  const stringsOff = chunksOff + 8 * first;
+  [files.length, first, 128, chunksOff, stringsOff, stringsOff].forEach((v, i) => header.writeBigUInt64LE(BigInt(v), 40 + 8 * i));
+  header.writeBigUInt64LE(BigInt(strings.length), 88);
+  return Buffer.concat([header, records, ...chunks, strings]);
+}
+
+const declare = (path: string) =>
+  file(`${path}/sce_sys/param.json`, JSON.stringify({ localizedParameters: { defaultLanguage: "en-US", "en-US": {}, "fr-FR": {}, "de-DE": {} } }));
+
 const languages = async (path: string) => {
   const res = await fetch(`${server.base}/api/files/languages?path=${encodeURIComponent(join(root, path))}`);
   return { status: res.status, body: await res.json() };
@@ -43,6 +74,16 @@ beforeAll(async () => {
     "ampr_French.bin": 13,
   };
   for (const [path, size] of Object.entries(sizes)) file(`${game}/${path}`, Buffer.alloc(size));
+  // Packed files count with what they take inside the packs, added to the loose ones.
+  declare("data/Zstd Game");
+  file("data/Zstd Game/audio/fr/loose.bnk", Buffer.alloc(20));
+  file("data/Zstd Game/ampr_zstd-000.pak", "");
+  file("data/Zstd Game/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000, 500]], ["audio/de-DE/b.bnk", 10, [7]], ["French_German.bnk", 4, [3]], ["sce_sys/fr/c.dat", 5, [5]]]));
+  declare("data/Bad Index");
+  file("data/Bad Index/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000]]]));
+  declare("data/Lz4 Game");
+  file("data/Lz4 Game/audio/fr/loose.bnk", Buffer.alloc(20));
+  file("data/Lz4 Game/ampr_assets.index", "");
   server = await startServer(root);
 });
 
@@ -63,14 +104,30 @@ test("lists the declared languages with the bytes of the files that name each on
         { tag: "fr-FR", name: "French", size: 110, default: false },
         { tag: "ja-JP", name: "Japanese", size: 300, default: false },
       ],
+      lz4: false,
     },
   });
 });
 
 test("a folder that declares no languages has none, and only game drives are walked", async () => {
-  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [] } });
+  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [], lz4: false } });
   expect((await languages("mnt")).status).toBe(403);
   expect((await languages(`${game}/French.prx`)).status).toBe(400);
+});
+
+const sizes = async (path: string) => (await languages(path)).body.languages.map((l: { tag: string; size: number | null }) => `${l.tag} ${l.size}`);
+
+test("a zstd game adds its packed files from ampr_zstd.index, at their stored sizes", async () => {
+  expect(await sizes("data/Zstd Game")).toEqual(["de-DE 7", "en-US 0", "fr-FR 1520"]);
+  // A file whose chunks run past the chunk table is a bad index: nothing listed rather than a partial count.
+  expect(await sizes("data/Bad Index")).toEqual(["de-DE null", "en-US null", "fr-FR null"]);
+});
+
+test("an LZ4 game's languages can't be listed yet", async () => {
+  expect((await languages("data/Lz4 Game")).body).toEqual({
+    languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], size: 0, default: tag === "en-US" })),
+    lz4: true,
+  });
 });
 
 test("sizes are unknown when something below couldn't be read", async () => {
