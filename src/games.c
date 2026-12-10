@@ -63,8 +63,8 @@ is_title_id(const char *s) {
 }
 
 /* A packed game folder has an index at its top: ampr_zstd.index for zstd, else ampr_assets.index for LZ4. */
-static const char *
-folder_packing(const char *dir) {
+const char *
+games_folder_packing(const char *dir) {
   static const char *const index[][2] = {{"ampr_zstd.index", "zstd"}, {"ampr_assets.index", "lz4"}};
   char path[PATH_MAX];
   struct stat st;
@@ -168,7 +168,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(meta_folder(path, title_id, name, version)) continue;
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
-                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, folder_packing(path),
+                  path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, games_folder_packing(path),
                   loader_mounted_at(loader, path));
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = games_file_kind(e->d_name);

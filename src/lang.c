@@ -6,17 +6,21 @@
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
 
 #include "files.h"
+#include "games.h"
 #include "http.h"
 #include "meta.h"
 #include "tree.h"
 
 #define WORDS_MAX 256
 #define TAGS_MAX 48
+#define INDEX_MAX (256 * 1024 * 1024)
+#define CHUNK (256 * 1024)
 
 typedef struct {
   const char *tag;  /* its key in param.json's localizedParameters */
@@ -125,25 +129,79 @@ named(const char *rel, uint64_t declared) {
   return hit;
 }
 
-static int
-visit(const char *path, const struct stat *st, void *ctx) {
-  walk_t *w = ctx;
-  const char *rel, *base, *ext;
+/* Adds a file's bytes to the one language its path (relative to the game folder) names. */
+static void
+count(walk_t *w, const char *rel, unsigned long long bytes) {
+  const char *base = strrchr(rel, '/'), *ext;
   uint64_t hit;
 
-  if(!S_ISREG(st->st_mode)) return 0;
-  rel = path + w->root + 1;
-  base = strrchr(rel, '/');
   base = base ? base + 1 : rel;
   ext = strrchr(base, '.');
   /* Never sce_sys, the game's executables, or its packs, their indexes and the journal. */
   if(!strncmp(rel, "sce_sys/", 8) || !strcasecmp(base, "eboot.bin") || !strncasecmp(base, "ampr_", 5) ||
      (ext && (!strcasecmp(ext, ".elf") || !strcasecmp(ext, ".self") || !strcasecmp(ext, ".prx") || !strcasecmp(ext, ".sprx"))))
-    return 0;
+    return;
   hit = named(rel, w->declared);
   /* A file that names no language or several counts for none. */
-  if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += (unsigned long long)st->st_size;
+  if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += bytes;
+}
+
+static int
+visit(const char *path, const struct stat *st, void *ctx) {
+  walk_t *w = ctx;
+
+  if(S_ISREG(st->st_mode)) count(w, path + w->root + 1, (unsigned long long)st->st_size);
   return 0;
+}
+
+static uint64_t
+le(const unsigned char *p, int bytes) {
+  uint64_t v = 0;
+
+  while(bytes--) v = v << 8 | p[bytes];
+  return v;
+}
+
+/* Adds the files inside zstd packs from ampr_zstd.index (AMPRZPK1 version 1): each file's path and the stored
+ * sizes of its 256 KiB chunks, so a language's size is the space it takes inside the packs. Returns -1 when the
+ * index can't be read or fails its checks. */
+static int
+count_zstd(walk_t *w, const char *index) {
+  FILE *f = fopen(index, "rb");
+  unsigned char *b = NULL;
+  struct stat st;
+  int ret = -1;
+
+  if(!f) return -1;
+  if(!fstat(fileno(f), &st) && st.st_size >= 128 && st.st_size <= INDEX_MAX && (b = malloc((size_t)st.st_size)) &&
+     fread(b, 1, (size_t)st.st_size, f) == (size_t)st.st_size) {
+    uint64_t size = (uint64_t)st.st_size, files = le(b + 40, 8), chunks = le(b + 48, 8), files_off = le(b + 56, 8);
+    uint64_t chunks_off = le(b + 64, 8), strings_off = le(b + 80, 8), strings_len = le(b + 88, 8);
+
+    if(!memcmp(b, "AMPRZPK1", 8) && le(b + 8, 4) == 1 && b[16] == 18 && files_off <= size && files <= (size - files_off) / 32 &&
+       chunks_off <= size && chunks <= (size - chunks_off) / 8 && strings_off <= size && strings_len <= size - strings_off) {
+      ret = 0;
+      for(uint64_t i = 0; i < files; i++) {
+        const unsigned char *r = b + files_off + i * 32;
+        uint64_t logical = le(r + 8, 8), first = le(r + 16, 4), at = le(r + 20, 4), len = le(r + 24, 2);
+        uint64_t n = logical / CHUNK + (logical % CHUNK != 0), stored = 0;
+        char rel[PATH_MAX];
+
+        if(at > strings_len || len > strings_len - at || len >= sizeof(rel) || first > chunks || n > chunks - first) {
+          ret = -1;
+          break;
+        }
+        /* Each chunk record keeps its stored size less one in bits 44 to 61. */
+        for(uint64_t c = first; c < first + n; c++) stored += (le(b + chunks_off + c * 8, 8) >> 44 & 0x3ffff) + 1;
+        memcpy(rel, b + strings_off + at, len);
+        rel[len] = 0;
+        count(w, rel, stored);
+      }
+    }
+  }
+  free(b);
+  fclose(f);
+  return ret;
 }
 
 enum MHD_Result
@@ -153,7 +211,7 @@ api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_t body = {0};
   walk_t w = {0};
   struct stat st;
-  int n = -1, def = -1, skipped = 0;
+  int n = -1, def = -1, skipped = 0, lz4 = 0;
 
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
@@ -166,19 +224,25 @@ api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
   }
   if(n >= 0 && (def = lang_index(dflt)) >= 0) w.declared |= 1ull << def;
   if(w.declared) {
+    const char *packing = games_folder_packing(path);
+
     w.root = strlen(path);
-    skipped = tree_walk(path, visit, NULL, &w) < 0;
+    /* LZ4 packs keep only their files' path hashes, so their languages can't be listed yet. */
+    if(!(lz4 = !strcmp(packing, "lz4"))) skipped = tree_walk(path, visit, NULL, &w) < 0;
+    if(!skipped && !strcmp(packing, "zstd")) {
+      skipped = snprintf(param, sizeof(param), "%s/ampr_zstd.index", path) >= (int)sizeof(param) || count_zstd(&w, param) < 0;
+    }
   }
   strbuf_append(&body, "{\"languages\":[");
   for(size_t l = 0, first = 1; l < LANGS; l++) {
     if(!(w.declared >> l & 1)) continue;
     strbuf_appendf(&body, "%s{\"tag\":\"%s\",\"name\":\"%s\",\"size\":", first ? "" : ",", langs[l].tag, langs[l].name);
-    /* Like Info's size: unknown when something below couldn't be read, never a partial count. */
+    /* Like Info's size: unknown when something below or the pack index couldn't be read, never a partial count. */
     if(skipped) strbuf_append(&body, "null");
     else strbuf_appendf(&body, "%llu", w.size[l]);
     strbuf_appendf(&body, ",\"default\":%s}", (int)l == def ? "true" : "false");
     first = 0;
   }
-  strbuf_append(&body, "]}");
+  strbuf_appendf(&body, "],\"lz4\":%s}", lz4 ? "true" : "false");
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
