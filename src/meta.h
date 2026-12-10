@@ -7,9 +7,13 @@
 #define META_NAME_MAX 256
 #define META_VERSION_MAX 32
 #define META_CONTENT_ID_MAX 37
+#define META_TAG_MAX 16
 #define ICON_MAX (4 * 1024 * 1024)
 
 int meta_param_json(const char *path, char *title_id, char *name, char *version);
+/* The languages a param.json declares: the keys of localizedParameters that hold an object, at most `max`, and
+ * its defaultLanguage ("" when it has none). Returns how many, or -1 when the file can't be read. */
+int meta_languages(const char *path, char tags[][META_TAG_MAX], int max, char *dflt);
 int meta_param_sfo(const char *path, char *title_id, char *name, char *version);
 /* An installed PS4 game's app.pkg, which carries an unencrypted param.sfo. */
 int meta_pkg(const char *path, char *title_id, char *name, char *version);

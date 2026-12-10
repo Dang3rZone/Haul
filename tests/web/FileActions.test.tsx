@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import { Files } from "../../web/src/Files";
-import type { FileEntry, Listing } from "../../web/src/api";
+import type { FileEntry, Language, Listing } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
@@ -23,8 +23,10 @@ let uploads: { url: string; body: string }[];
 /** While set, the upload's POST waits for it, like a big file still being sent. */
 let sending: Promise<void> | null;
 let aborted: number;
+let languages: Language[];
 
 beforeEach(() => {
+  languages = [];
   posts = [];
   postHeaders = [];
   requested = [];
@@ -68,6 +70,7 @@ beforeEach(() => {
           ? { size: GB, files: 1, game: { titleId: "PPSA07632", name: "Saros.exfat", version: null } }
           : { size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null },
       );
+    if (url.startsWith("/api/files/languages")) return reply({ languages });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -408,6 +411,33 @@ test("Info measures a folder and names its game, with a busy state while it runs
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+/** Opens Info on the game folder and reads its rows once the languages are in. */
+async function gameInfoRows() {
+  const data = await openData();
+  fireEvent.click(within(data).getByRole("button", { name: /Game/ }));
+  fireEvent.click(action("Info"));
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  await within(dialog).findByText("Languages");
+  return Array.from(dialog.querySelectorAll("dt"), (dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`).slice(5);
+}
+
+test("Info lists a game folder's languages that have files of their own, biggest first, the default marked", async () => {
+  languages = [
+    { tag: "en-US", name: "English", size: 2 * GB, default: true },
+    { tag: "fr-FR", name: "French", size: 3 * GB, default: false },
+    { tag: "de-DE", name: "German", size: 0, default: false },
+  ];
+  expect(await gameInfoRows()).toEqual(["Languages: 3 declared", "French (fr-FR): 3.0 GB", "English (en-US), default: 2.0 GB"]);
+});
+
+test("Info says a game folder's language sizes are unknown when its walk couldn't read everything", async () => {
+  languages = [
+    { tag: "en-US", name: "English", size: null, default: true },
+    { tag: "fr-FR", name: "French", size: null, default: false },
+  ];
+  expect(await gameInfoRows()).toEqual(["Languages: unknown"]);
 });
 
 test("Info reads a package or disk image as one game file, without a file count, and stays off for other files", async () => {

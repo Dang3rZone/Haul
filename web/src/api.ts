@@ -126,6 +126,10 @@ export const gameFile = (name: string) => /\.(pkg|exfat|ffpkg|ffpfs|ffpfsc)$/i.t
  * A game file is one file, named by its package header or its file name. */
 export type FolderInfo = { size: number | null; files: number | null; game: { titleId: string; name: string; version: string | null } | null };
 export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/api/files/info", path));
+/** A game folder's declared languages, each with the bytes of the files that name it alone (null when something
+ * below couldn't be read). Empty for a folder that declares none. */
+export type Language = { tag: string; name: string; size: number | null; default: boolean };
+export const fetchLanguages = (path: string) => getJson<{ languages: Language[] }>(withPath("/api/files/languages", path)).then((r) => r.languages);
 async function fetchPlain(url: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: ${response.status}`);

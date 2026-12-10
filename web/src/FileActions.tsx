@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
-import { fetchFolderInfo, gameFile, onPs5, type FileEntry, type FolderInfo, type Pin } from "./api";
+import { fetchFolderInfo, fetchLanguages, gameFile, onPs5, type FileEntry, type FolderInfo, type Language, type Pin } from "./api";
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
@@ -183,15 +183,20 @@ export function DownloadFrame() {
   );
 }
 
-/** A folder's size, file count and game, measured when opened, or a game file's size and game. Only reads, so
- * it works in /user/app too. */
+/** A folder's size, file count and game (with a game folder's languages), measured when opened, or a game file's
+ * size and game. Only reads, so it works in /user/app too. */
 export function InfoDialog({ target, onClose }: { target: Selected; onClose: () => void }) {
   const [info, setInfo] = useState<FolderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [languages, setLanguages] = useState<Language[]>([]);
   useEffect(() => {
     fetchFolderInfo(target.path).then(setInfo, (e: Error) => setError(e.message));
   }, [target.path]);
   const game = info && info.game;
+  // A game folder's languages come after Info's own walk, so theirs reads what the console just cached.
+  useEffect(() => {
+    if (game && target.entry.folder) fetchLanguages(target.path).then(setLanguages, () => {});
+  }, [game, target.entry.folder, target.path]);
   return (
     <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
       <h2>{target.entry.name}</h2>
@@ -221,6 +226,22 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
             <>
               <dt>Files</dt>
               <dd>{info.files === null ? "unknown" : info.files}</dd>
+            </>
+          )}
+          {languages.length > 0 && (
+            <>
+              <dt>Languages</dt>
+              {/* Every size is null when the walk couldn't read everything. */}
+              <dd>{languages[0].size === null ? "unknown" : `${languages.length} declared`}</dd>
+              {languages
+                .filter((l) => l.size)
+                .sort((a, b) => b.size! - a.size!)
+                .map((l) => (
+                  <Fragment key={l.tag}>
+                    <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}`}</dt>
+                    <dd>{formatBytes(l.size!)}</dd>
+                  </Fragment>
+                ))}
             </>
           )}
         </dl>
