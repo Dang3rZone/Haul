@@ -24,3 +24,6 @@ typedef struct {
 int tree_measure(const char *path, unsigned long long cluster, tree_size_t *size);
 /* Removes a file or a whole folder tree, links included (never followed). */
 void tree_remove(const char *path);
+/* Whether a path exists. access() fails on the console for paths under user/ while lstat works (#48), so this
+ * checks with lstat. */
+int tree_exists(const char *path);
