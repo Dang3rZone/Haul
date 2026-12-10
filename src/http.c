@@ -15,6 +15,7 @@
 #include "files.h"
 #include "games.h"
 #include "klog.h"
+#include "lang.h"
 #include "launcher.h"
 #include "loader.h"
 #include "log.h"
@@ -53,6 +54,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/icon", api_icon, 1},
   {MHD_HTTP_METHOD_GET, "/api/files", api_files, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/info", api_files_info, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files/languages", api_files_languages, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/read", api_files_read, 0},
   {MHD_HTTP_METHOD_GET, "/api/files/download", api_files_download, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/upload", api_upload_check, 1},

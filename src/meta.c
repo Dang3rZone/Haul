@@ -59,6 +59,40 @@ parse_param_json(const char *json, char *title_id, char *name, char *version) {
   }
 }
 
+int
+meta_languages(const char *path, char tags[][META_TAG_MAX], int max, char *dflt) {
+  const char *key = "\"localizedParameters\"", *p;
+  char *json;
+  int n = 0, depth = 0;
+
+  if(!(json = read_file(path, PARAM_MAX))) return -1;
+  if(!json_string(json, "defaultLanguage", dflt, META_TAG_MAX)) dflt[0] = 0;
+  if((p = strstr(json, key))) {
+    for(p += strlen(key); isspace((unsigned char)*p) || *p == ':'; p++) {}
+    /* Walks the object, skipping strings so their braces don't count. Its keys whose value is an object are
+     * the languages (defaultLanguage's value is a string). */
+    for(; *p && (*p == '{' || depth); p++) {
+      if(*p == '{') depth++;
+      else if(*p == '}' && !--depth) break;
+      else if(*p == '"') {
+        const char *start = ++p, *v;
+
+        while(*p && *p != '"') p += *p == '\\' && p[1] ? 2 : 1;
+        if(!*p) break;
+        for(v = p + 1; isspace((unsigned char)*v); v++) {}
+        if(depth != 1 || *v != ':') continue;
+        for(v++; isspace((unsigned char)*v); v++) {}
+        if(*v == '{' && n < max && p - start < META_TAG_MAX) {
+          memcpy(tags[n], start, (size_t)(p - start));
+          tags[n++][p - start] = 0;
+        }
+      }
+    }
+  }
+  free(json);
+  return n;
+}
+
 /* Reads sce_sys/param.json. */
 int
 meta_param_json(const char *path, char *title_id, char *name, char *version) {
