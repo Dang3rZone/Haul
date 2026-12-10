@@ -796,6 +796,10 @@ p.update {
   color: var(--muted);
 }
 
+.copy.leftover {
+  padding: 8px 0;
+}
+
 .copy .note {
   display: block;
   color: var(--muted);

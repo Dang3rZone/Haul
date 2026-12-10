@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -39,7 +40,12 @@ beforeAll(async () => {
   calls = join(root, "calls");
   loader = createServer((req, res) => res.writeHead(loaderReply.status, { "Content-Type": "application/json" }).end(JSON.stringify(loaderReply.body)));
   await new Promise<void>((listening) => loader.listen(0, "127.0.0.1", listening));
-  server = await startServer(root, { HAUL_LOADER_PORT: String((loader.address() as AddressInfo).port), HAUL_UNINSTALL: calls, HAUL_RUNNING: RUNNING });
+  // On the console access() fails for paths under user/ while lstat works: the first console test removed nothing.
+  const shim = join(root, "access.so");
+  execFileSync("cc", ["-shared", "-fPIC", "-o", shim, "-x", "c", "-"], {
+    input: '#include <errno.h>\n#include <string.h>\nint access(const char *p, int m) { (void)p; (void)m; errno = EACCES; return -1; }\n',
+  });
+  server = await startServer(root, { HAUL_LOADER_PORT: String((loader.address() as AddressInfo).port), HAUL_UNINSTALL: calls, HAUL_RUNNING: RUNNING, LD_PRELOAD: shim });
 });
 
 afterAll(async () => {
@@ -96,7 +102,8 @@ test("empty app folders and orphan appmeta are listed, nothing a title still use
   const found = await leftovers();
   expect(found.map((l) => l.titleId).sort()).toEqual(["CHTR09999", "CUSA00038"]);
   expect(found.find((l) => l.titleId === "CUSA00038")).toEqual({ titleId: "CUSA00038", name: "", drive: "internal", kind: "folders", size: 0 });
-  expect(found.find((l) => l.titleId === "CHTR09999")).toMatchObject({ name: "Old Tile", kind: "folders" });
+  expect(found.find((l) => l.titleId === "CHTR09999")).toMatchObject({ name: "Old Tile", kind: "folders", size: expect.any(Number) });
+  expect(found.find((l) => l.titleId === "CHTR09999")!.size).toBeGreaterThan(0);
   // No loader answers, so the stub of the gone game stays.
   expect((await clean(GONE)).status).toBe(409);
   expect((await clean("PPSA20800")).status).toBe(409);

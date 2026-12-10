@@ -3,6 +3,7 @@
 #include "uninstall.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +95,14 @@ blocked(const drives_t *drives, const char *list, const strbuf_t *games, const c
   return games->failed || strstr(games->data, key) || loader_copy_left(list, title_id) ? "a copy is left" : NULL;
 }
 
+/* access() fails on the console for paths under user/ while lstat works (#48), so existence is checked with lstat. */
+static int
+exists(const char *path) {
+  struct stat st;
+
+  return !lstat(path, &st);
+}
+
 /* Makes the uninstall call, waits for the app folder and appmeta to go and logs what was removed and anything
  * left. Returns 0 when both went. */
 static int
@@ -108,10 +117,10 @@ uninstall_now(const drives_t *drives, const char *title_id) {
     return -1;
   }
   uninstall_call(title_id, app, meta);
-  for(int s = 0; s < WAIT_SECONDS && (!access(app, F_OK) || !access(meta, F_OK)); s++) sleep(1);
-  left = !access(app, F_OK) || !access(meta, F_OK);
-  log_line("uninstall %s: app folder %s, appmeta %s", title_id, access(app, F_OK) ? "removed" : "left",
-           access(meta, F_OK) ? "removed" : "left");
+  for(int s = 0; s < WAIT_SECONDS && (exists(app) || exists(meta)); s++) sleep(1);
+  left = exists(app) || exists(meta);
+  log_line("uninstall %s: app folder %s, appmeta %s", title_id, exists(app) ? "left" : "removed",
+           exists(meta) ? "left" : "removed");
   return left ? -1 : 0;
 }
 
@@ -237,7 +246,7 @@ add(const drives_t *drives, const state_t *s, const char *title_id, strbuf_t *bo
       tree_size_t ts;
 
       part(drives, i, apps, title_id, path);
-      if(access(path, F_OK)) continue;
+      if(!exists(path)) continue;
       if(!drive) drive = drives->drive[i].id;
       /* Only the title's own folders: its metadata and pictures. */
       if(!tree_measure(path, 1, &ts)) size += ts.bytes;
@@ -292,16 +301,22 @@ api_leftovers(struct MHD_Connection *conn, const drives_t *drives) {
 static int
 remove_folders(const drives_t *drives, const char *title_id) {
   char path[PATH_MAX];
-  int left = 0;
 
   for(size_t i = 0; i < drives->count; i++) {
-    part(drives, i, 1, title_id, path);
-    if(!access(path, F_OK)) left |= rmdir(path) != 0;
-    part(drives, i, 0, title_id, path);
-    if(!access(path, F_OK)) tree_remove(path), left |= !access(path, F_OK);
+    for(int apps = 0; apps < 2; apps++) {
+      part(drives, i, apps, title_id, path);
+      if(!exists(path)) continue;
+      errno = 0;
+      if(apps) rmdir(path);
+      else tree_remove(path);
+      if(exists(path)) {
+        log_line("leftover %s: %s left: %s", title_id, path, errno ? strerror(errno) : "not removed");
+        return -1;
+      }
+    }
   }
-  log_line("leftover %s: %s", title_id, left ? "some of it was left" : "removed");
-  return left ? -1 : 0;
+  log_line("leftover %s: removed", title_id);
+  return 0;
 }
 
 enum MHD_Result

@@ -129,7 +129,7 @@ test("Reclaim lists leftovers under the duplicates, counts them in the chips and
   const rows = () => Array.from(document.querySelectorAll(".dupe")).pop()!.querySelectorAll(".copy");
   expect(Array.from(rows()).map((r) => r.textContent)).toEqual([
     "Stardew PPSA06666Tile of a deleted game2.0 GBDelete",
-    "CUSA00038 CUSA00038Left by a deleted game0 BDelete",
+    "Unknown game CUSA00038Left by a deleted game0 BDelete",
   ]);
   // The M.2 has only an empty leftover, so it gets a chip now.
   await screen.findAllByText("40.0 GB");

@@ -120,9 +120,9 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
             <li className="dupe">
               <ul>
                 {shownLeft.map((l) => (
-                  <li key={l.titleId} className="copy">
+                  <li key={l.titleId} className="copy leftover">
                     <span className="place">
-                      {l.name || l.titleId} <span className="title-id">{l.titleId}</span>
+                      {l.name || "Unknown game"} <span className="title-id">{l.titleId}</span>
                       <span className="note">{errors[l.titleId] || (l.kind === "registration" ? "Tile of a deleted game" : "Left by a deleted game")}</span>
                     </span>
                     <span className="size">{formatBytes(l.size)}</span>
