@@ -20,7 +20,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/log.c | Haul's log in /data/haul and the diagnostics report |
 | src/klog.c | the console log, read from the kern.msgbuf snapshot and kept in memory |
 | src/loader.c | asks the console's game loader which games it registered |
-| src/uninstall.c | clean uninstall: the last copy of a registered game takes its tile, app folder and appmeta with it |
+| src/uninstall.c | clean uninstall: the last copy of a registered game takes its tile, app folder and appmeta with it. Reclaim's leftovers of games that are gone |
 | src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
 | src/tasks.c | the task queue (move, copy, delete, upload) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
@@ -43,7 +43,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 
 ## Rules
 - DESIGN.md is the contract. Change it in the same PR as the code.
-- Never write outside game drives: /data, and the M.2, extended storage and USB drives except their user/ folder. Haul's own files go in /data/haul/. Installed games are never moved or deleted.
+- Never write outside game drives: /data, and the M.2, extended storage and USB drives except their user/ folder. The one exception is Reclaim's leftovers: empty user/app folders and orphan appmeta (see Leftovers in DESIGN.md). Haul's own files go in /data/haul/. Installed games are never moved or deleted.
 - Moves copy into a hidden .haul-<task id>, rename it into place once complete, and only then delete the source.
 - Credits: code taken from another project keeps its credit at the top of the file and in the README. Don't name other projects anywhere else: code, comments, docs, issues, PRs or commits.
 - Smallest correct diff, matching the surrounding code. No new dependencies without asking first, and an added one gets its license credited. Comment deliberate shortcuts and their limits. Error messages name the path.
