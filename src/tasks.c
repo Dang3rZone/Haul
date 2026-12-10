@@ -244,7 +244,7 @@ run(task_t *t) {
     int clean = t->uninstall && !uninstall_prepare(t->src, title_id);
 
     tree_remove(t->src);
-    if(!access(t->src, F_OK)) return finish(t, DONE, "could not be fully deleted");
+    if(tree_exists(t->src)) return finish(t, DONE, "could not be fully deleted");
     if(clean) uninstall_finish(title_id);
     return finish(t, DONE, NULL);
   }
@@ -294,7 +294,7 @@ run(task_t *t) {
   if(flush_path(parent)) return finish(t, FAILED, "the copy could not be flushed to disk, so the original was kept");
   if(t->kind == TASK_COPY) return finish(t, DONE, NULL);
   tree_remove(t->src);
-  finish(t, DONE, access(t->src, F_OK) ? NULL : "copied, but the original could not be fully deleted");
+  finish(t, DONE, tree_exists(t->src) ? "copied, but the original could not be fully deleted" : NULL);
 }
 
 static void *
@@ -927,7 +927,7 @@ tasks_clean_leftovers(void) {
     close(fd);
     temp[n > 0 ? n : 0] = 0;
     /* Only ever a hidden temp copy, whatever the file holds. */
-    if(strrchr(temp, '/') && !strncmp(strrchr(temp, '/') + 1, TEMP_PREFIX, strlen(TEMP_PREFIX)) && !access(temp, F_OK)) {
+    if(strrchr(temp, '/') && !strncmp(strrchr(temp, '/') + 1, TEMP_PREFIX, strlen(TEMP_PREFIX)) && tree_exists(temp)) {
       tree_remove(temp);
       removed++;
     }

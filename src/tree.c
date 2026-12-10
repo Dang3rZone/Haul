@@ -134,3 +134,10 @@ void
 tree_remove(const char *path) {
   tree_walk(path, remove_entry, remove_folder, NULL);
 }
+
+int
+tree_exists(const char *path) {
+  struct stat st;
+
+  return !lstat(path, &st);
+}
