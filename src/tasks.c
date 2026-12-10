@@ -26,6 +26,7 @@
 #include "http.h"
 #include "log.h"
 #include "notify.h"
+#include "repack.h"
 #include "running.h"
 #include "tree.h"
 #include "uninstall.h"
@@ -41,14 +42,15 @@
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
 static const char *state_names[] = {"queued", "running", "done", "failed", "canceled"};
-static const char *kind_names[] = {"move", "copy", "delete", "upload"};
+static const char *kind_names[] = {"move", "copy", "delete", "upload", "remove languages", "put back languages"};
 
 typedef struct task {
   unsigned id;
   char src[PATH_MAX];
   char dest[PATH_MAX];
   char to_drive[16];
-  int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE or TASK_UPLOAD (src is then the file name) */
+  int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD (src is then the file name), TASK_LANGUAGES or TASK_RESTORE */
+  uint64_t drop; /* TASK_LANGUAGES: the languages removed */
   int copy;  /* bytes are copied (a copy, or a move between drives) */
   int uninstall; /* a delete that also uninstalls the last copy of a registered game */
   unsigned long long total;
@@ -175,7 +177,7 @@ plain_error(int err) {
 static void
 finish(task_t *t, state_t state, const char *error) {
   static const char *states[] = {"queued", "running", "done", "failed", "canceled"};
-  static const char *done_words[] = {"moved", "copied", "deleted", "uploaded"};
+  static const char *done_words[] = {"moved", "copied", "deleted", "uploaded", "trimmed", "restored"};
   const char *name = strrchr(t->src, '/') ? strrchr(t->src, '/') + 1 : t->src;
 
   pthread_mutex_lock(&lock);
@@ -228,6 +230,38 @@ make_dirs(const char *dir) {
   mkdir(path, 0777);
 }
 
+static int
+repack_step(void *ctx, unsigned long long bytes) {
+  task_t *t = ctx;
+
+  pthread_mutex_lock(&lock);
+  t->done += bytes;
+  pthread_mutex_unlock(&lock);
+  return canceled(t);
+}
+
+/* Writes the trimmed packs into a hidden temp beside the game, removed at start if Haul stops meanwhile. */
+static void
+run_languages(task_t *t) {
+  char temp[PATH_MAX];
+  const char *err;
+
+  if(t->kind == TASK_RESTORE) {
+    err = repack_restore(t->src);
+    return finish(t, err ? FAILED : DONE, err);
+  }
+  if(free_space(t->src) < t->need) return finish(t, FAILED, "not enough space");
+  if(snprintf(temp, sizeof(temp), "%.*s/" TEMP_PREFIX "%u", (int)(strrchr(t->src, '/') - t->src), t->src, t->id) >= (int)sizeof(temp)) {
+    return finish(t, FAILED, "path too long");
+  }
+  note_temp(temp);
+  tree_remove(temp);
+  err = mkdir(temp, 0777) ? plain_error(errno) : repack_remove(t->src, t->drop, temp, repack_step, t);
+  tree_remove(temp);
+  if(err && canceled(t)) return finish(t, CANCELED, NULL);
+  finish(t, err ? FAILED : DONE, err);
+}
+
 /* Copies into a hidden temp name, renames it into place once complete, and only then deletes the
  * original (kept for a copy). A failure or cancel removes the partial copy and leaves the original
  * untouched. A delete removes the whole tree. */
@@ -239,6 +273,7 @@ run(task_t *t) {
   char *buf;
   copy_t c;
 
+  if(t->kind == TASK_LANGUAGES || t->kind == TASK_RESTORE) return run_languages(t);
   if(t->kind == TASK_DELETE) {
     char title_id[16];
     int clean = t->uninstall && !uninstall_prepare(t->src, title_id);
@@ -393,6 +428,11 @@ answer_no_space(struct MHD_Connection *conn, const char *what, const char *root,
   return http_send_json(conn, 507, &body);
 }
 
+static enum MHD_Result
+answer_shelved(struct MHD_Connection *conn) {
+  return http_send_error(conn, MHD_HTTP_CONFLICT, "confirm or put back the removed languages first");
+}
+
 /* statvfs of a destination root, or of its nearest existing parent while the root does not exist yet
  * (a drive's homebrew or etaHEN/games folder before the first move into it). That folder's path goes
  * into `path` (PATH_MAX bytes). */
@@ -492,6 +532,19 @@ is_fat32(const char *path) {
 #endif
 }
 
+/* The drive's free space less what queued and running copies onto it still have to write. Called with the lock
+ * held. */
+static unsigned long long
+unreserved(const struct statvfs *vfs, const char *drive) {
+  unsigned long long avail = (unsigned long long)vfs->f_bavail * vfs->f_frsize;
+
+  for(task_t *o = tasks; o; o = o->next) {
+    if(!is_active(o) || !o->copy || strcmp(o->to_drive, drive)) continue;
+    avail -= avail < o->need - o->done ? avail : o->need - o->done;
+  }
+  return avail;
+}
+
 enum MHD_Result
 tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
             const char *from_drive, const char *to_drive) {
@@ -504,6 +557,7 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
 
   if(!name) name = strrchr(src, '/') + 1;
   if(kind == TASK_MOVE && running_blocks(src)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
+  if(kind == TASK_MOVE && repack_shelved(src)) return answer_shelved(conn);
   if(!tasks_valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
   if(root_vfs(root, &vfs, existing)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
@@ -555,13 +609,9 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     return answer;
   }
   if(t->copy) {
-    unsigned long long avail = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
+    unsigned long long avail = unreserved(&vfs, t->to_drive);
     unsigned long long need = t->need;
 
-    for(task_t *o = tasks; o; o = o->next) {
-      if(!is_active(o) || !o->copy || strcmp(o->to_drive, t->to_drive)) continue;
-      avail -= avail < o->need - o->done ? avail : o->need - o->done;
-    }
     if(need > avail) {
       enum MHD_Result answer = answer_no_space(conn, src, root, need, avail);
 
@@ -582,6 +632,7 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall)
   task_t *t;
 
   if(running_blocks(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
+  if(repack_shelved(path)) return answer_shelved(conn);
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", path);
   t->kind = TASK_DELETE;
@@ -591,6 +642,43 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall)
     pthread_mutex_unlock(&lock);
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  }
+  enqueue(t);
+  strbuf_appendf(&body, "{\"id\":%u}", t->id);
+  pthread_mutex_unlock(&lock);
+  return http_send_json(conn, MHD_HTTP_ACCEPTED, &body);
+}
+
+enum MHD_Result
+tasks_queue_languages(struct MHD_Connection *conn, int kind, const char *game, const char *shelf, uint64_t drop,
+                      unsigned long long need, const char *drive) {
+  strbuf_t body = {0};
+  struct statvfs vfs;
+  task_t *t;
+
+  if(statvfs(game, &vfs)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  snprintf(t->src, sizeof(t->src), "%s", game);
+  /* The shelf as dest, so Confirm waits for the task. */
+  snprintf(t->dest, sizeof(t->dest), "%s", shelf);
+  snprintf(t->to_drive, sizeof(t->to_drive), "%s", drive);
+  t->kind = kind;
+  t->drop = drop;
+  /* Counted like a copy, so copies queued onto the drive leave room for the new packs. */
+  t->copy = kind == TASK_LANGUAGES;
+  t->need = t->total = need;
+  pthread_mutex_lock(&lock);
+  if(busy(game, 0)) {
+    pthread_mutex_unlock(&lock);
+    free(t);
+    return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  }
+  if(t->copy && need > unreserved(&vfs, drive)) {
+    enum MHD_Result answer = answer_no_space(conn, game, game, need, unreserved(&vfs, drive));
+
+    pthread_mutex_unlock(&lock);
+    free(t);
+    return answer;
   }
   enqueue(t);
   strbuf_appendf(&body, "{\"id\":%u}", t->id);
@@ -914,13 +1002,15 @@ tasks_busy(const char *path, int changes) {
 
 size_t
 tasks_clean_leftovers(void) {
-  drives_t *drives = drives_read();
+  drives_t *drives;
   size_t removed = 0;
   char list[PATH_MAX];
   char temp[PATH_MAX];
   int fd;
   ssize_t n;
 
+  repack_recover();
+  drives = drives_read();
   snprintf(list, sizeof(list), "%s" TEMP_LIST, drives_root_prefix());
   if((fd = open(list, O_RDONLY)) >= 0) {
     n = read(fd, temp, sizeof(temp) - 1);

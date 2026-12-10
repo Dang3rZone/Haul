@@ -1,5 +1,5 @@
-/* The languages a game declares and which of its files name one of them (#164). For now it only reads:
- * Files' Info lists each language with the size of the files that name it alone. */
+/* The languages a game declares and which of its files name one of them (#164): Files' Info lists each language
+ * with the size of the files that name it alone, and removing languages (repack.c) gets those files. */
 #include "lang.h"
 
 #include <ctype.h>
@@ -15,12 +15,12 @@
 #include "games.h"
 #include "http.h"
 #include "meta.h"
+#include "repack.h"
 #include "tree.h"
+#include "zpak.h"
 
 #define WORDS_MAX 256
 #define TAGS_MAX 48
-#define INDEX_MAX (256 * 1024 * 1024)
-#define CHUNK (256 * 1024)
 
 typedef struct {
   const char *tag;  /* its key in param.json's localizedParameters */
@@ -81,6 +81,8 @@ typedef struct {
   unsigned long long bytes;
   uint64_t hit; /* languages its path names by the other rules */
   uint64_t sib; /* languages its codes name, once another code shows up in the same place */
+  char *path;   /* kept only while collecting files to drop */
+  int packed;
 } held_t;
 
 typedef struct {
@@ -90,7 +92,9 @@ typedef struct {
   code_t *codes;
   held_t *held;
   size_t ncodes, nheld, capcodes, capheld;
-  int failed; /* out of memory */
+  int failed;     /* out of memory */
+  uint64_t drop;  /* languages whose files go into out */
+  lang_drop_t *out;
 } walk_t;
 
 static int
@@ -191,7 +195,7 @@ grow(void *items, size_t n, size_t *cap, size_t size) {
 /* Holds a file whose path has language codes, each with its path hash where the code is blanked. Returns 0 when
  * the path has none. */
 static int
-hold(walk_t *w, const char *rel, const word_t *wd, int n, uint64_t hit, unsigned long long bytes) {
+hold(walk_t *w, const char *rel, const word_t *wd, int n, uint64_t hit, unsigned long long bytes, int packed) {
   int found = 0;
 
   for(int k = 0; k < n; k++) {
@@ -232,13 +236,37 @@ hold(walk_t *w, const char *rel, const word_t *wd, int n, uint64_t hit, unsigned
     w->failed = 1;
     return 1;
   }
-  w->held[w->nheld++] = (held_t){bytes, hit, 0};
+  w->held[w->nheld] = (held_t){bytes, hit, 0, NULL, packed};
+  if(w->drop && !(w->held[w->nheld].path = strdup(rel))) w->failed = 1;
+  w->nheld++;
   return 1;
+}
+
+/* Adds a file's bytes to its one language `hit`, and the file to out when that language is dropped. */
+static void
+add(walk_t *w, const char *rel, int packed, unsigned long long bytes, uint64_t hit) {
+  lang_drop_t *d = w->out;
+  int l = __builtin_ctzll(hit);
+  void *more;
+
+  w->size[l] += bytes;
+  if(!(w->drop >> l & 1)) return;
+  if(!(more = grow(d->files, d->n, &d->cap, sizeof(lang_file_t))) || !rel) {
+    w->failed = 1;
+    return;
+  }
+  d->files = more;
+  if(!(d->files[d->n].path = strdup(rel))) {
+    w->failed = 1;
+    return;
+  }
+  d->files[d->n++].packed = packed;
+  if(packed) d->packed += bytes;
 }
 
 /* Adds a file's bytes to the one language its path (relative to the game folder) names. */
 static void
-count(walk_t *w, const char *rel, unsigned long long bytes) {
+count(walk_t *w, const char *rel, unsigned long long bytes, int packed) {
   const char *base = strrchr(rel, '/'), *ext;
   word_t wd[WORDS_MAX];
   uint64_t hit;
@@ -252,9 +280,9 @@ count(walk_t *w, const char *rel, unsigned long long bytes) {
     return;
   n = words(rel, wd);
   hit = named(rel, wd, n, w->declared);
-  if(hold(w, rel, wd, n, hit, bytes)) return;
+  if(hold(w, rel, wd, n, hit, bytes, packed)) return;
   /* A file that names no language or several counts for none. */
-  if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += bytes;
+  if(hit && !(hit & (hit - 1))) add(w, rel, packed, bytes, hit);
 }
 
 static int
@@ -282,9 +310,11 @@ settle(walk_t *w) {
     }
     for(size_t i = 0; i < w->nheld; i++) {
       uint64_t hit = w->held[i].hit | w->held[i].sib;
-      if(hit && !(hit & (hit - 1))) w->size[__builtin_ctzll(hit)] += w->held[i].bytes;
+      if(hit && !(hit & (hit - 1))) add(w, w->held[i].path, w->held[i].packed, w->held[i].bytes, hit);
     }
+    ret = w->failed ? -1 : 0;
   }
+  for(size_t i = 0; i < w->nheld; i++) free(w->held[i].path);
   free(w->codes);
   free(w->held);
   return ret;
@@ -294,90 +324,177 @@ static int
 visit(const char *path, const struct stat *st, void *ctx) {
   walk_t *w = ctx;
 
-  if(S_ISREG(st->st_mode)) count(w, path + w->root + 1, (unsigned long long)st->st_size);
+  if(S_ISREG(st->st_mode)) count(w, path + w->root + 1, (unsigned long long)st->st_size, 0);
   return 0;
 }
 
-static uint64_t
-le(const unsigned char *p, int bytes) {
-  uint64_t v = 0;
-
-  while(bytes--) v = v << 8 | p[bytes];
-  return v;
-}
-
-/* Adds the files inside zstd packs from ampr_zstd.index (AMPRZPK1 version 1): each file's path and the stored
- * sizes of its 256 KiB chunks, so a language's size is the space it takes inside the packs. Returns -1 when the
- * index can't be read or fails its checks. */
+/* Adds the files inside zstd packs from ampr_zstd.index: each file's path and the stored sizes of its chunks, so a
+ * language's size is the space it takes inside the packs. Returns -1 when the index can't be read or fails its
+ * checks. */
 static int
 count_zstd(walk_t *w, const char *index) {
-  FILE *f = fopen(index, "rb");
-  unsigned char *b = NULL;
-  struct stat st;
-  int ret = -1;
+  zpak_t z;
+  int ret = 0;
 
-  if(!f) return -1;
-  if(!fstat(fileno(f), &st) && st.st_size >= 128 && st.st_size <= INDEX_MAX && (b = malloc((size_t)st.st_size)) &&
-     fread(b, 1, (size_t)st.st_size, f) == (size_t)st.st_size) {
-    uint64_t size = (uint64_t)st.st_size, files = le(b + 40, 8), chunks = le(b + 48, 8), files_off = le(b + 56, 8);
-    uint64_t chunks_off = le(b + 64, 8), strings_off = le(b + 80, 8), strings_len = le(b + 88, 8);
+  if(zpak_open(index, &z, 0)) return -1;
+  for(uint64_t i = 0; i < z.files; i++) {
+    uint64_t logical, first, n, stored = 0;
+    const char *at;
+    char rel[PATH_MAX];
+    size_t len;
 
-    if(!memcmp(b, "AMPRZPK1", 8) && le(b + 8, 4) == 1 && b[16] == 18 && files_off <= size && files <= (size - files_off) / 32 &&
-       chunks_off <= size && chunks <= (size - chunks_off) / 8 && strings_off <= size && strings_len <= size - strings_off) {
-      ret = 0;
-      for(uint64_t i = 0; i < files; i++) {
-        const unsigned char *r = b + files_off + i * 32;
-        uint64_t logical = le(r + 8, 8), first = le(r + 16, 4), at = le(r + 20, 4), len = le(r + 24, 2);
-        uint64_t n = logical / CHUNK + (logical % CHUNK != 0), stored = 0;
-        char rel[PATH_MAX];
-
-        if(at > strings_len || len > strings_len - at || len >= sizeof(rel) || first > chunks || n > chunks - first) {
-          ret = -1;
-          break;
-        }
-        /* Each chunk record keeps its stored size less one in bits 44 to 61. */
-        for(uint64_t c = first; c < first + n; c++) stored += (le(b + chunks_off + c * 8, 8) >> 44 & 0x3ffff) + 1;
-        memcpy(rel, b + strings_off + at, len);
-        rel[len] = 0;
-        count(w, rel, stored);
-      }
+    if(zpak_file(&z, i, &at, &len, &logical, &first, &n) || len >= sizeof(rel)) {
+      ret = -1;
+      break;
     }
+    /* Each chunk record keeps its stored size less one in bits 44 to 61. */
+    for(uint64_t c = first; c < first + n; c++) stored += (zpak_le(z.b + z.chunks_off + c * 8, 8) >> 44 & 0x3ffff) + 1;
+    memcpy(rel, at, len);
+    rel[len] = 0;
+    count(w, rel, stored, 1);
   }
-  free(b);
-  fclose(f);
+  zpak_close(&z);
   return ret;
+}
+
+/* Reads the game folder `path`'s languages and walks its files into `w` (root, drop and out set by the caller).
+ * `def` gets the default language, `lz4` whether its packs are LZ4. Returns -1 when something below or the pack
+ * index couldn't be read, or memory ran out. */
+static int
+scan(const char *path, walk_t *w, int *def, int *lz4) {
+  char param[PATH_MAX], tags[TAGS_MAX][META_TAG_MAX], dflt[META_TAG_MAX];
+  int n = -1, skipped = 0;
+
+  *def = -1;
+  *lz4 = 0;
+  if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) < (int)sizeof(param)) n = meta_languages(param, tags, TAGS_MAX, dflt);
+  for(int i = 0; i < n; i++) {
+    int l = lang_index(tags[i]);
+    if(l >= 0) w->declared |= 1ull << l;
+  }
+  if(n >= 0 && (*def = lang_index(dflt)) >= 0) w->declared |= 1ull << *def;
+  if(!w->declared) return 0;
+  const char *packing = games_folder_packing(path);
+
+  w->root = strlen(path);
+  /* LZ4 packs keep only their files' path hashes, so their languages can't be listed yet. */
+  if(!(*lz4 = !strcmp(packing, "lz4"))) skipped = tree_walk(path, visit, NULL, w) < 0;
+  if(!skipped && !strcmp(packing, "zstd")) {
+    skipped = snprintf(param, sizeof(param), "%s/ampr_zstd.index", path) >= (int)sizeof(param) || count_zstd(w, param) < 0;
+  }
+  return settle(w) < 0 || skipped ? -1 : 0;
+}
+
+uint64_t
+lang_mask(const char *tags) {
+  uint64_t mask = 0;
+  char tag[META_TAG_MAX];
+  int l;
+
+  for(const char *p = tags; p && *p; p += *p == ',') {
+    size_t len = strcspn(p, ",");
+
+    if(len >= sizeof(tag)) return 0;
+    snprintf(tag, sizeof(tag), "%.*s", (int)len, p);
+    if((l = lang_index(tag)) < 0) return 0;
+    mask |= 1ull << l;
+    p += len;
+  }
+  return mask;
+}
+
+void
+lang_tags(uint64_t mask, char *out, size_t size) {
+  size_t at = 0;
+
+  out[0] = 0;
+  for(size_t l = 0; l < LANGS; l++) {
+    if(mask >> l & 1 && at < size) at += (size_t)snprintf(out + at, size - at, "%s%s", at ? "," : "", langs[l].tag);
+  }
+}
+
+#ifdef __PROSPERO__
+int sceSystemServiceParamGetInt(int id, int *value);
+#endif
+
+uint64_t
+lang_console(void) {
+#ifdef __PROSPERO__
+  /* The system language setting (param 1), in Sony's order. */
+  static const char *order[] = {"ja-JP", "en-US", "fr-FR", "es-ES", "de-DE", "it-IT", "nl-NL", "pt-PT", "ru-RU", "ko-KR", "zh-Hant",
+                                "zh-Hans", "fi-FI", "sv-SE", "da-DK", "no-NO", "pl-PL", "pt-BR", "en-GB", "tr-TR", "es-419", "ar-AE",
+                                "fr-CA", "cs-CZ", "hu-HU", "el-GR", "ro-RO", "th-TH", "vi-VN", "id-ID", "uk-UA"};
+  int v;
+
+  if(sceSystemServiceParamGetInt(1, &v) || v < 0 || v >= (int)(sizeof(order) / sizeof(order[0]))) return 0;
+  return lang_mask(order[v]);
+#else
+  return lang_mask(getenv("HAUL_LANGUAGE"));
+#endif
+}
+
+static int
+by_path(const void *a, const void *b) {
+  return strcasecmp(((const lang_file_t *)a)->path, ((const lang_file_t *)b)->path);
+}
+
+int
+lang_drop(const char *game, uint64_t drop, lang_drop_t *d) {
+  walk_t w = {0};
+  int def, lz4;
+
+  memset(d, 0, sizeof(*d));
+  w.drop = drop;
+  w.out = d;
+  if(scan(game, &w, &def, &lz4) || lz4) {
+    lang_drop_free(d);
+    return -1;
+  }
+  d->keep = def >= 0 ? 1ull << def : 0;
+  qsort(d->files, d->n, sizeof(lang_file_t), by_path);
+  return 0;
+}
+
+void
+lang_drop_free(lang_drop_t *d) {
+  for(size_t i = 0; i < d->n; i++) free(d->files[i].path);
+  free(d->files);
+  memset(d, 0, sizeof(*d));
+}
+
+int
+lang_dropped(const lang_drop_t *d, const char *path, size_t len) {
+  size_t lo = 0, hi = d->n;
+
+  while(lo < hi) {
+    size_t mid = (lo + hi) / 2;
+    const char *p = d->files[mid].path;
+    int c = strncasecmp(path, p, len);
+
+    if(!c && p[len]) c = -1;
+    if(!c) return 1;
+    if(c < 0) hi = mid;
+    else lo = mid + 1;
+  }
+  return 0;
 }
 
 enum MHD_Result
 api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
   const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
-  char param[PATH_MAX], tags[TAGS_MAX][META_TAG_MAX], dflt[META_TAG_MAX];
+  char shelf[LANGS * 8];
+  unsigned long long shelved;
+  uint64_t console = lang_console();
   strbuf_t body = {0};
   walk_t w = {0};
   struct stat st;
-  int n = -1, def = -1, skipped = 0, lz4 = 0;
+  int def, skipped, lz4;
 
   if(!path || !files_valid_path(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   if(!S_ISDIR(st.st_mode)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "languages are for game folders");
   if(!files_on_game_drive(drives, path)) return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not on a game drive");
-  if(snprintf(param, sizeof(param), "%s/sce_sys/param.json", path) < (int)sizeof(param)) n = meta_languages(param, tags, TAGS_MAX, dflt);
-  for(int i = 0; i < n; i++) {
-    int l = lang_index(tags[i]);
-    if(l >= 0) w.declared |= 1ull << l;
-  }
-  if(n >= 0 && (def = lang_index(dflt)) >= 0) w.declared |= 1ull << def;
-  if(w.declared) {
-    const char *packing = games_folder_packing(path);
-
-    w.root = strlen(path);
-    /* LZ4 packs keep only their files' path hashes, so their languages can't be listed yet. */
-    if(!(lz4 = !strcmp(packing, "lz4"))) skipped = tree_walk(path, visit, NULL, &w) < 0;
-    if(!skipped && !strcmp(packing, "zstd")) {
-      skipped = snprintf(param, sizeof(param), "%s/ampr_zstd.index", path) >= (int)sizeof(param) || count_zstd(&w, param) < 0;
-    }
-    skipped = settle(&w) < 0 || skipped;
-  }
+  skipped = scan(path, &w, &def, &lz4) < 0;
   strbuf_append(&body, "{\"languages\":[");
   for(size_t l = 0, first = 1; l < LANGS; l++) {
     int declared = w.declared >> l & 1;
@@ -392,6 +509,19 @@ api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
     strbuf_appendf(&body, ",\"default\":%s}", (int)l == def ? "true" : "false");
     first = 0;
   }
-  strbuf_appendf(&body, "],\"lz4\":%s}", lz4 ? "true" : "false");
+  strbuf_appendf(&body, "],\"lz4\":%s,\"zstd\":%s,\"console\":", lz4 ? "true" : "false",
+                 !strcmp(games_folder_packing(path), "zstd") ? "true" : "false");
+  if(console) strbuf_appendf(&body, "\"%s\"", langs[__builtin_ctzll(console)].tag);
+  else strbuf_append(&body, "null");
+  /* Languages removed but kept aside until Confirm or Put back. */
+  if(repack_shelf(path, shelf, sizeof(shelf), &shelved)) strbuf_append(&body, ",\"shelf\":null}");
+  else {
+    strbuf_append(&body, ",\"shelf\":{\"languages\":[");
+    for(char *t = shelf, *end; *t; t = end + !!*end) {
+      end = t + strcspn(t, ",");
+      strbuf_appendf(&body, "%s\"%.*s\"", t == shelf ? "" : ",", (int)(end - t), t);
+    }
+    strbuf_appendf(&body, "],\"size\":%llu}}", shelved);
+  }
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }

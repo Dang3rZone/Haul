@@ -113,12 +113,15 @@ test("lists the declared languages with the bytes of the files that name each on
         { tag: "ja-JP", name: "Japanese", declared: true, size: 300, default: false },
       ],
       lz4: false,
+      zstd: false,
+      console: null,
+      shelf: null,
     },
   });
 });
 
 test("a folder that declares no languages has none, and only game drives are walked", async () => {
-  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [], lz4: false } });
+  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [], lz4: false, zstd: false, console: null, shelf: null } });
   expect((await languages("mnt")).status).toBe(403);
   expect((await languages(`${game}/French.prx`)).status).toBe(400);
 });
@@ -160,6 +163,9 @@ test("an LZ4 game's languages can't be listed yet", async () => {
   expect((await languages("data/Lz4 Game")).body).toEqual({
     languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], declared: true, size: 0, default: tag === "en-US" })),
     lz4: true,
+    zstd: false,
+    console: null,
+    shelf: null,
   });
 });
 

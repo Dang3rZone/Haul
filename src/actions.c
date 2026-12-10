@@ -10,6 +10,7 @@
 
 #include "http.h"
 #include "log.h"
+#include "repack.h"
 #include "running.h"
 #include "tasks.h"
 
@@ -46,6 +47,7 @@ api_files_rename(struct MHD_Connection *conn, const drives_t *drives) {
   if(lstat(path, &st)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   if(tasks_busy(path, 0)) return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   if(running_blocks(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
+  if(repack_shelved(path)) return http_send_error(conn, MHD_HTTP_CONFLICT, "confirm or put back the removed languages first");
   if(snprintf(dest, sizeof(dest), "%.*s/%s", (int)(strrchr(path, '/') - path), path, name) >= (int)sizeof(dest)) {
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
   }
