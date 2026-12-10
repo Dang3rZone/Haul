@@ -54,3 +54,21 @@ test("a Files row keeps its size beside the name when a game name line follows",
   const size = getComputedStyle(document.querySelector(".entry-size")!);
   expect([size.gridRowStart, size.gridColumnStart]).toEqual(["1", "3"]);
 });
+
+// The list view's fixed columns made a 390 px phone scroll sideways. jsdom skips @media and has no layout,
+// so this applies the phone rules itself and adds up a row's fixed widths.
+test("a Games list row fits a 390 px phone", () => {
+  const css = readFileSync(join(dir, "styles.css"), "utf8");
+  document.head.innerHTML = `<style>${css}${css.match(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/)![1]}</style>`;
+  document.body.innerHTML = `<ul class="games list"><li class="game"><div class="info"><dl class="meta"><dd class="version"></dd><dd class="size"></dd><dd class="also"></dd></dl></div></li></ul>`;
+  // Each column's px (a minmax counts its minimum) plus the gaps between the columns.
+  const fixed = (selector: string) => {
+    const { gridTemplateColumns, gridColumnGap } = getComputedStyle(document.querySelector(selector)!);
+    const columns = gridTemplateColumns.match(/minmax\([^)]*\)|\S+/g)!;
+    return columns.reduce((sum, column) => sum + parseFloat(column.replace("minmax(", "")), 0) + (columns.length - 1) * parseFloat(gridColumnGap);
+  };
+  // 390 px less the page's padding (32 px a side) and the row's (12 px plus a 1 px border a side).
+  expect(fixed(".game") + fixed(".info")).toBeLessThanOrEqual(300);
+  // Version, size and Also on stay in the details' one column instead of adding columns of their own.
+  document.querySelectorAll("dd").forEach((dd) => expect(getComputedStyle(dd).gridColumnStart).toBe("auto"));
+});
