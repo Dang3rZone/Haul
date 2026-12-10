@@ -72,7 +72,7 @@ Move and copy share the clash and space answers: 409 `{error: "exists", suggesti
 - A file over 4 GB going to a FAT32 drive is refused before anything is queued (400), since FAT32 can't hold it. FAT32 is `msdosfs` on the console. The Linux build also treats paths under `HAUL_FAT32` as FAT32, for the tests.
 - Measure first: every file rounded up to the target's cluster size (`f_bsize`), every folder and link one cluster, so small files on exFAT aren't undercounted. Space still needed by queued copies to the same drive is held back. Space is checked again when the task starts.
 - A destination root that doesn't exist yet is created, with its missing parents (`etaHEN/`). Until then the space check reads the nearest folder that exists.
-- Same drive move: `rename()`.
+- Same drive move: `rename()`. When the system refuses it with EXDEV, the move becomes a copy, measured and space checked when the task starts, with progress.
 - Different drive, or a copy: copy into a hidden `.haul-<task id>` next to the destination (named after the task so any name up to 255 bytes fits), rename it into place once complete, then (for a move) delete the source. A failure or cancel removes the partial copy and leaves the source untouched. Links are recreated, never followed.
 - Before the source is deleted, every copied file is flushed with `fsync`, and so is the destination folder after the rename. `sync()` isn't used: it may return before the data is written. A failed flush fails the task and keeps the source.
 - Copying into the same folder is a clash, so it gets a new name. Moving onto itself is refused.
@@ -137,7 +137,6 @@ Deliberate gaps, so nobody fixes them by accident.
 - An image or package game mounted by a loader without the loader API is pinned to the loader's own cache mounted on `/system_ex/app/<ID>`, which no listed game matches, so it reads as not running.
 - Games measures each folder once per page load. A game folder changed from Files (a file added or deleted inside it) keeps its old size until the page is reloaded.
 - One task at a time, and the history is lost when Haul restarts.
-- A same drive move that the system refuses with EXDEV falls back to a copy without a space check.
 - A running delete can't be cancelled.
 - A folder tar is streamed straight from disk, and a download already running isn't stopped by a task that starts after it. If the folder changes meanwhile, a resume restarts from zero (its ETag changes) and a file that shrank is padded with zeros. Only folders and regular files go in the tar, links are skipped.
 - No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.

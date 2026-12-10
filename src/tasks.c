@@ -252,9 +252,18 @@ run(task_t *t) {
   snprintf(parent, sizeof(parent), "%.*s", (int)(name - 1 - t->dest), t->dest);
   make_dirs(parent);
   if(!t->copy) {
+    struct statvfs vfs;
+    tree_size_t size;
+
     if(!rename(t->src, t->dest)) return finish(t, DONE, NULL);
     if(errno != EXDEV) return finish(t, FAILED, plain_error(errno));
+    /* The system refused a same drive rename: copy, measured like a move across drives (#50). */
+    if(statvfs(parent, &vfs) || tree_measure(t->src, vfs.f_bsize ? vfs.f_bsize : 4096, &size)) {
+      return finish(t, FAILED, "could not read the source");
+    }
     t->copy = 1;
+    t->total = size.bytes;
+    t->need = size.need;
   }
   if(free_space(parent) < t->need) return finish(t, FAILED, "not enough space");
   /* Named after the task, not the item, so a 255-byte name still fits. */
