@@ -1387,6 +1387,9 @@ button.danger.solid svg {
   box-sizing: border-box;
   width: 24px;
   height: 24px;
+  /* Not .modal input's text box size, which stretched each box over the next row. */
+  min-height: 0;
+  padding: 0;
   margin: 0 12px 0 0;
   border: 2px solid var(--steel);
   border-radius: 6px;

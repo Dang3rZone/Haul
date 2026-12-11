@@ -62,6 +62,8 @@ test("dialogs scroll within the screen, Remove languages' list scrolls on its ow
   document.documentElement.classList.remove("dialog-open");
   expect(style(".entries").overflowY).toBe("auto");
   expect(style(".langs input").backgroundImage).toMatch(/^url\("data:image\/svg\+xml/);
+  // .modal input's 44 px text box height stretched each box over the next row.
+  expect([style(".langs input").minHeight, style(".langs input").height, style(".langs input").paddingTop]).toEqual(["0px", "24px", "0px"]);
 });
 
 // A package's game name line came before its size in the row, so the size dropped to a third line.
