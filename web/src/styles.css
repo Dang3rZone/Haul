@@ -800,6 +800,19 @@ p.update {
   padding: 8px 0;
 }
 
+/* A Languages row's buttons: Remove languages…, or Put back above Confirm. */
+.copy.trim {
+  grid-template-columns: minmax(0, 1fr) 90px 150px;
+}
+
+.copy .actions button {
+  width: 100%;
+}
+
+.copy .actions button + button {
+  margin-top: 6px;
+}
+
 .copy .note {
   display: block;
   color: var(--muted);
@@ -1374,6 +1387,9 @@ button.danger.solid svg {
   box-sizing: border-box;
   width: 24px;
   height: 24px;
+  /* Not .modal input's text box size, which stretched each box over the next row. */
+  min-height: 0;
+  padding: 0;
   margin: 0 12px 0 0;
   border: 2px solid var(--steel);
   border-radius: 6px;

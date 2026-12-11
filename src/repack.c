@@ -364,6 +364,35 @@ done:
   return err;
 }
 
+void
+repack_orphans(const drives_t *drives, strbuf_t *body, const char **sep) {
+  for(size_t i = 0; i < drives->count; i++) {
+    for(int r = 0; r < DRIVE_ROOTS; r++) {
+      const char *root = drives->drive[i].roots[r];
+      DIR *dir = opendir(root);
+      struct dirent *e;
+
+      while(dir && (e = readdir(dir))) {
+        size_t n = strlen(e->d_name);
+        char game[PATH_MAX], tags[512];
+        unsigned long long bytes;
+
+        if(e->d_name[0] != '.' || n < 12 || strcmp(e->d_name + n - 10, ".languages")) continue;
+        if(snprintf(game, sizeof(game), "%s/%.*s", root, (int)(n - 11), e->d_name + 1) >= (int)sizeof(game) || tree_exists(game)) continue;
+        /* Only Haul's own: the manifest is written once the files are swapped. */
+        if(repack_shelf(game, tags, sizeof(tags), &bytes) || !tags[0]) continue;
+        strbuf_appendf(body, "%s{\"titleId\":\"\",\"name\":", *sep);
+        strbuf_append_json_string(body, strrchr(game, '/') + 1);
+        strbuf_appendf(body, ",\"drive\":\"%s\",\"kind\":\"languages\",\"size\":%llu,\"path\":", drives->drive[i].id, bytes);
+        strbuf_append_json_string(body, game);
+        strbuf_append(body, "}");
+        *sep = ",";
+      }
+      if(dir) closedir(dir);
+    }
+  }
+}
+
 /* Moves `from` to `to`, creating the folders above `to`. */
 static int
 move_file(const char *from, const char *to) {

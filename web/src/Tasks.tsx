@@ -14,7 +14,7 @@ export const DONE_VISIBLE_MS = 3000;
 
 /** Polls the task list every second while a move is queued or running, or while `uploading` (an upload's task
  * shows up once its request reaches Haul), and calls `onFinished` when a move ends so the lists can refresh. */
-export function useTasks(onFinished: () => void, uploading = false) {
+export function useTasks(onFinished: (ended: Task[]) => void, uploading = false) {
   const [tasks, setTasks] = useState<Shown[]>([]);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const known = useRef<Map<number, Task["state"]> | null>(null);
@@ -43,7 +43,8 @@ export function useTasks(onFinished: () => void, uploading = false) {
       return;
     }
     // A same drive move can end before the first poll, so a task first seen already ended counts too.
-    if (latest.some((t) => !active(t) && !ended(before.get(t.id)))) onFinished();
+    const finished = latest.filter((t) => !active(t) && !ended(before.get(t.id)));
+    if (finished.length) onFinished(finished);
   }, [onFinished]);
 
   const dismiss = useCallback((id: number) => setHidden((h) => new Set(h).add(id)), []);

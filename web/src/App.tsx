@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDownWideNarrow, FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { deleteItem, fetchDrives, fetchGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, type Drive, type Game, type Pin, type Running, type Update } from "./api";
+import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Pin, type Running, type Task, type Update } from "./api";
 import { formatBytes } from "./format";
 import { shoulder, useBackButton } from "./close";
 import { Files } from "./Files";
@@ -113,6 +113,43 @@ function useSizes(games: Game[]) {
   return { sizes, measure };
 }
 
+/** Each trimmable game's languages for Reclaim, asked one at a time like sizes from the first time Reclaim opens
+ * (its walks read what the size walks cached). `forget` drops a game's answer, so the next reload asks again. */
+function useLanguages(games: Game[], wanted: boolean) {
+  const [languages, setLanguages] = useState<Record<string, Languages>>({});
+  const [on, setOn] = useState(wanted);
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    if (wanted) setOn(true);
+  }, [wanted]);
+
+  useEffect(() => {
+    if (!on) return;
+    let cancelled = false;
+    (async () => {
+      for (const game of games.filter(trimmable)) {
+        if (cancelled) return;
+        if (asked.current.has(game.path)) continue;
+        asked.current.add(game.path);
+        // A failed one is asked again after the next reload.
+        await fetchLanguages(game.path).then(
+          (langs) => setLanguages((current) => ({ ...current, [game.path]: langs })),
+          () => asked.current.delete(game.path),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [games, on]);
+
+  const forget = useCallback((path: string) => {
+    asked.current.delete(path);
+    setLanguages(({ [path]: _, ...rest }) => rest);
+  }, []);
+  return { languages, forget };
+}
+
 export function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [games, setGames] = useState<Game[]>([]);
@@ -139,6 +176,7 @@ export function App() {
   const [update, setUpdate] = useState<Update | null>(null);
   const running = useRunning();
   const { sizes, measure } = useSizes(games);
+  const { languages, forget } = useLanguages(games, view === "reclaim");
 
   const load = useCallback(() => {
     Promise.all([fetchDrives(), fetchGames()])
@@ -150,10 +188,15 @@ export function App() {
       .catch((e: Error) => setError(e.message));
   }, []);
   const [filesRefresh, setFilesRefresh] = useState(0);
-  const onTaskEnd = useCallback(() => {
-    load();
-    setFilesRefresh((n) => n + 1);
-  }, [load]);
+  const onTaskEnd = useCallback(
+    (ended: Task[]) => {
+      // A game's languages change with any task on it. Confirm deletes the shelf, .<game folder>.languages.
+      for (const task of ended) forget(task.from.replace(/\/\.([^/]+)\.languages$/, "/$1"));
+      load();
+      setFilesRefresh((n) => n + 1);
+    },
+    [load, forget],
+  );
   const [uploading, setUploading] = useState(false);
   const { tasks, refresh, dismiss } = useTasks(onTaskEnd, uploading);
   // There's no resume, so closing or reloading the tab asks first while this page sends an upload.
@@ -373,6 +416,9 @@ export function App() {
             placeOf={placeOf}
             running={running}
             onDelete={setDeleting}
+            games={games}
+            languages={languages}
+            onQueued={refresh}
           />
         ) : (
           <>

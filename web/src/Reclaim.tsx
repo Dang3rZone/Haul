@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { cleanLeftover, fetchLeftovers, isNewer, isRunning, type Drive, type Game, type Leftover, type Running } from "./api";
+import { cleanLeftover, confirmLanguages, fetchLeftovers, isNewer, isRunning, restoreLanguages, trimmable, type Drive, type Game, type Languages, type Leftover, type Running } from "./api";
 import { shoulder } from "./close";
+import { Modal, RemoveLanguages } from "./FileActions";
 import { formatBytes } from "./format";
 
 type Props = {
@@ -11,6 +12,12 @@ type Props = {
   placeOf: (game: Game) => string;
   running: Running | null;
   onDelete: (game: Game) => void;
+  /** Every game, reloaded after each task: the trimmable folders get a Languages row. */
+  games: Game[];
+  /** Their languages by path, as App asks for them. */
+  languages: Record<string, Languages>;
+  /** Tells the dock a task was queued. */
+  onQueued: () => void;
 };
 
 /** A copy with why it has to stay, or null when it's free to go. */
@@ -21,16 +28,21 @@ const versionOrder = (a?: string | null, b?: string | null) => (a && b ? (isNewe
 
 /** Lists what Haul found can go. Duplicates: a copy is free unless it's installed, running or mounted by a
  * loader. When every copy of a title is free, the newest one is kept, so the game itself never goes. A title
- * with nothing free is left out. Leftovers: what's left of games that are gone, from the server, one press each. */
-export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: Props) {
+ * with nothing free is left out. Languages: what removing a game's languages frees (all with files but the
+ * default and the console's), or the removed ones waiting for Confirm. Leftovers: what's left of games that are
+ * gone, from the server, one press each. */
+export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, games, languages, onQueued }: Props) {
   const [driveId, setDriveId] = useState<string | null>(null);
   const [leftovers, setLeftovers] = useState<Leftover[]>([]);
   const [cleaning, setCleaning] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [picking, setPicking] = useState<Game | null>(null);
   const load = () => fetchLeftovers().then(setLeftovers, () => setLeftovers([]));
+  // Again after each task, which can leave or clear one.
   useEffect(() => {
     load();
-  }, []);
+  }, [games]);
+  const act = (key: string, call: Promise<unknown>) => call.then(onQueued, (err: Error) => setErrors((e) => ({ ...e, [key]: err.message })));
   const clean = (id: string) => {
     setCleaning(id);
     cleanLeftover(id)
@@ -47,15 +59,32 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
     }
     return copies;
   });
+  const folders = games.filter(trimmable);
+  const checking = folders.filter((g) => !languages[g.path]).length;
+  const trims = folders.flatMap((game) => {
+    const langs = languages[game.path];
+    if (!langs) return [];
+    const removable = langs.languages.filter((l) => l.size && !l.default && l.tag !== langs.console);
+    const frees = langs.shelf ? langs.shelf.size : removable.reduce((sum, l) => sum + l.size!, 0);
+    const named = (tag: string) => langs.languages.find((l) => l.tag === tag)?.name ?? tag;
+    const note = langs.shelf
+      ? `${langs.shelf.languages.map(named).join(", ")} removed, waiting for Confirm`
+      : `${removable.length} ${removable.length === 1 ? "language" : "languages"} to remove`;
+    return langs.shelf || frees > 0 ? [{ game, langs, frees, note }] : [];
+  });
   const free = titles.flat().filter((c) => !c.why);
   const freeOn = (id: string | null) => free.filter((c) => !id || c.game.drive === id);
   const leftOn = (id: string | null) => leftovers.filter((l) => !id || l.drive === id);
+  const trimOn = (id: string | null) => trims.filter((t) => !id || t.game.drive === id);
   const total = (id: string | null) =>
-    formatBytes(freeOn(id).reduce((sum, c) => sum + (sizeOf(c.game) ?? 0), 0) + leftOn(id).reduce((sum, l) => sum + l.size, 0));
+    formatBytes(
+      freeOn(id).reduce((sum, c) => sum + (sizeOf(c.game) ?? 0), 0) + leftOn(id).reduce((sum, l) => sum + l.size, 0) + trimOn(id).reduce((sum, t) => sum + t.frees, 0),
+    );
   // Drives with nothing to free are hidden, except the one picked, like the kind chips in Games.
-  const chips = [null, ...drives.map((d) => d.id).filter((id) => id === driveId || freeOn(id).length > 0 || leftOn(id).length > 0)];
+  const chips = [null, ...drives.map((d) => d.id).filter((id) => id === driveId || freeOn(id).length > 0 || leftOn(id).length > 0 || trimOn(id).length > 0)];
   const shown = titles.filter((copies) => copies.some((c) => !c.why && (!driveId || c.game.drive === driveId)));
   const shownLeft = leftOn(driveId);
+  const shownTrims = trimOn(driveId);
 
   // L1 and R1 step through the chips, as they step through drives in Games.
   const step = useRef<(by: number) => void>(() => {});
@@ -113,6 +142,45 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
           </li>
         ))}
       </ul>
+      {(shownTrims.length > 0 || checking > 0) && (
+        <>
+          <h2 className="section-title">Languages</h2>
+          {checking > 0 && <p aria-busy="true">{`Checking ${checking} ${checking === 1 ? "game" : "games"}…`}</p>}
+          <ul className="dupes">
+            <li className="dupe">
+              <ul>
+                {shownTrims.map(({ game, langs, frees, note }) => (
+                  <li key={game.path} className="copy leftover trim">
+                    <span className="place">
+                      {game.name} <span className="title-id">{game.titleId}</span>
+                      <span className="note">{errors[game.path] || `${placeOf(game)}, ${note}`}</span>
+                    </span>
+                    <span className="size">{formatBytes(frees)}</span>
+                    {isRunning(game, running) ? (
+                      <span className="why">Playing</span>
+                    ) : langs.shelf ? (
+                      <span className="actions">
+                        <button onClick={() => act(game.path, restoreLanguages(game.path))} aria-label={`Put back ${game.name}'s languages`}>
+                          Put back
+                        </button>
+                        <button className="danger" onClick={() => act(game.path, confirmLanguages(game.path))} aria-label={`Confirm ${game.name}'s removed languages`}>
+                          Confirm
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="actions">
+                        <button onClick={() => setPicking(game)} aria-label={`Remove languages from ${game.name}`}>
+                          Remove languages…
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          </ul>
+        </>
+      )}
       {shownLeft.length > 0 && (
         <>
           <h2 className="section-title">Leftovers</h2>
@@ -120,13 +188,20 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
             <li className="dupe">
               <ul>
                 {shownLeft.map((l) => (
-                  <li key={l.titleId} className="copy leftover">
+                  <li key={l.titleId || l.path} className="copy leftover">
                     <span className="place">
                       {l.name || "Unknown game"} <span className="title-id">{l.titleId}</span>
-                      <span className="note">{errors[l.titleId] || (l.kind === "registration" ? "Tile of a deleted game" : "Left by a deleted game")}</span>
+                      <span className="note">
+                        {errors[l.titleId || l.path!] || (l.kind === "registration" ? "Tile of a deleted game" : l.kind === "languages" ? "Removed languages of a deleted game" : "Left by a deleted game")}
+                      </span>
                     </span>
                     <span className="size">{formatBytes(l.size)}</span>
-                    <button className="danger" disabled={cleaning !== null} onClick={() => clean(l.titleId)} aria-label={`Delete what's left of ${l.name || l.titleId}`}>
+                    <button
+                      className="danger"
+                      disabled={cleaning !== null}
+                      onClick={() => (l.path ? act(l.path, confirmLanguages(l.path)) : clean(l.titleId))}
+                      aria-label={`Delete what's left of ${l.name || l.titleId}`}
+                    >
                       {cleaning === l.titleId ? "Deleting…" : "Delete"}
                     </button>
                   </li>
@@ -136,7 +211,21 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete }: 
           </ul>
         </>
       )}
-      {shown.length === 0 && shownLeft.length === 0 && <p className="empty">Nothing to free here.</p>}
+      {shown.length === 0 && shownLeft.length === 0 && shownTrims.length === 0 && checking === 0 && <p className="empty">Nothing to free here.</p>}
+      {picking && languages[picking.path] && (
+        <Modal label={`Remove languages: ${picking.name}`} onClose={() => setPicking(null)}>
+          <RemoveLanguages
+            path={picking.path}
+            langs={languages[picking.path]}
+            size={picking.packing === "zstd" ? (sizeOf(picking) ?? null) : null}
+            onQueued={() => {
+              setPicking(null);
+              onQueued();
+            }}
+            onBack={() => setPicking(null)}
+          />
+        </Modal>
+      )}
     </>
   );
 }
