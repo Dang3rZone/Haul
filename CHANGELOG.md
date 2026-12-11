@@ -2,6 +2,18 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.7.0] - 2026-12-11
+
+### Added
+- Info on a game folder lists the languages it declares, and any it holds without declaring, with the space each one's files take, packed zstd files included.
+- Remove languages, in Info for zstd packed games, writes the game's packs again without the languages you untick. The old files are kept aside until you confirm, which frees the space, or put them back. The default and the console's language always stay.
+- GET /api/files/languages, and POST /api/files/languages/remove, restore and confirm.
+
+### Fixed
+- A move that the drive turns into a copy now checks the space first and shows its progress.
+- Delete no longer says done when some files were left behind.
+- The list view fits a phone's screen.
+
 ## [0.6.6] - 2026-12-10
 
 ### Added

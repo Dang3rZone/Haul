@@ -1,9 +1,11 @@
-Haul 0.6.6 by Dang3rZone
+Haul 0.7.0 by Dang3rZone
 
-Reclaim now finds what deleted games left behind.
+Free up space by removing the languages you don't use from your zstd packed games.
 
-- A new Leftovers list in Reclaim shows home screen tiles of games whose files are gone, plus empty app folders and pictures the console kept for games long deleted
-- One press deletes each, and the drive chips count them too
-- Installed games, app tiles and the game you're playing are never listed, and your saves always stay
+- Open Info on a game folder to see which languages it has and how much space each one takes
+- For zstd packed games, Remove languages keeps only the ones you tick. Your default and console languages always stay
+- The old files are kept aside until you press Confirm, so Put back can undo it in seconds if the game misbehaves
+- Moves that turn into copies now check for space first, and a delete that leaves files behind says so
+- The list view now fits a phone's screen
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
