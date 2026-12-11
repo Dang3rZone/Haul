@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { crc32 } from "node:zlib";
@@ -359,4 +359,17 @@ test("a plain folder holding ampr_ files, an LZ4 game and games under user/ can'
     expect((await post("files/languages/remove", { path: at(dir), remove: "fr-FR" })).status).toBe(403);
     expect(existsSync(at(`${dir}/audio/fr/a.bnk`))).toBe(true);
   }
+});
+
+test("a shelf whose game folder is gone is a leftover, and Confirm deletes it", async () => {
+  makePlain("data/Gone Game");
+  await run("remove", "data/Gone Game", "fr-FR");
+  rmSync(at("data/Gone Game"), { recursive: true });
+  // Not Haul's: no manifest.
+  write("data/.Other.languages/a.bin", "x");
+  const leftovers = async () => (await (await fetch(server.base + "/api/leftovers")).json()).leftovers;
+  expect(await leftovers()).toEqual([{ titleId: "", name: "Gone Game", drive: "internal", kind: "languages", size: expect.any(Number), path: at("data/Gone Game") }]);
+  expect((await post("files/languages/confirm", { path: at("data/Gone Game") })).status).toBe(202);
+  for (let i = 0; i < 100 && existsSync(at("data/.Gone Game.languages")); i++) await new Promise((r) => setTimeout(r, 25));
+  expect(await leftovers()).toEqual([]);
 });

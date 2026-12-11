@@ -9,6 +9,8 @@ export type Drive = {
 
 /** How a game folder's files are packed. */
 export type Packing = "plain" | "lz4" | "zstd";
+/** The game folders whose languages can be removed: plain and zstd ones. */
+export const trimmable = (game: Game) => game.kind === "folder" && (game.packing === "plain" || game.packing === "zstd");
 
 export type Game = {
   drive: string;
@@ -118,7 +120,8 @@ export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/
 
 /** What's left of a game that's gone (#48): its tile, app folder and appmeta (registration), or empty app
  * folders and appmeta (folders). */
-export type Leftover = { titleId: string; name: string; drive: string; kind: "registration" | "folders"; size: number };
+/** A languages leftover is a shelf whose game folder is gone: no title ID, its game folder's name and `path`. */
+export type Leftover = { titleId: string; name: string; drive: string; kind: "registration" | "folders" | "languages"; size: number; path?: string };
 export const fetchLeftovers = () => getJson<{ leftovers: Leftover[] }>("/api/leftovers").then((r) => r.leftovers);
 export const cleanLeftover = (titleId: string) => getJson(`/api/leftovers/clean?id=${encodeURIComponent(titleId)}`, { method: "POST" });
 /** True when the console's game loader registered a game at `path` or inside it. */

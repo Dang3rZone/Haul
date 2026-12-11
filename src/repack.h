@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "drives.h"
+#include "json.h"
 
 /* Removing languages from a zstd packed game folder (#172) or a plain one (#164). A zstd game's packs are written
  * again without the languages' files. The old packs and the languages' loose files are kept aside in the shelf, the
@@ -27,5 +28,8 @@ const char *repack_remove(const char *game, uint64_t drop, const char *temp, int
                           void *ctx);
 /* Run by the task worker. Puts the shelf's files back over the trimmed packs and deletes the shelf. */
 const char *repack_restore(const char *game);
+/* Adds Reclaim's leftovers of removed languages: shelves in a scan root whose game folder is gone, as
+ * {titleId: "", name, drive, kind: "languages", size, path} with `path` the gone game's, which Confirm takes. */
+void repack_orphans(const drives_t *drives, strbuf_t *body, const char **sep);
 /* At start, before any task: puts back a removal or a Put back that a crash or power cut stopped mid-swap. */
 void repack_recover(void);

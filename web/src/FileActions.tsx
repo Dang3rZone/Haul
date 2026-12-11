@@ -204,9 +204,15 @@ export function DownloadFrame() {
   );
 }
 
-/** Picks the languages a game keeps (#172, #164): ticked ones stay, and the default and the console's always do.
- * `size` is the game's size when the removal rewrites packs and so needs space, else null. */
-function RemoveLanguages({ langs, size, error, onRemove, onBack }: { langs: Languages; size: number | null; error: string | null; onRemove: (tags: string[]) => void; onBack: () => void }) {
+/** Why a queued call failed, in words. */
+const failure = (e: Error) =>
+  e instanceof ApiError && e.body.error === "not enough space" ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.` : e.message;
+
+/** Picks the languages the game folder `path` keeps (#172, #164): ticked ones stay, and the default and the
+ * console's always do. `size` is the game's size when the removal rewrites packs and so needs space, else null.
+ * Info and Reclaim open it. */
+export function RemoveLanguages({ path, langs, size, onQueued, onBack }: { path: string; langs: Languages; size: number | null; onQueued: () => void; onBack: () => void }) {
+  const [error, setError] = useState<string | null>(null);
   const fixed = (l: Language) => l.default || l.tag === langs.console;
   const shown = langs.languages.filter((l) => l.size).sort((a, b) => b.size! - a.size!);
   const [keep, setKeep] = useState(() => new Set(shown.filter(fixed).map((l) => l.tag)));
@@ -239,7 +245,7 @@ function RemoveLanguages({ langs, size, error, onRemove, onBack }: { langs: Lang
       {error && <p role="alert">{error}</p>}
       <div className="modal-buttons">
         <button onClick={onBack}>Back</button>
-        <button className="primary" autoFocus disabled={!removed.length} onClick={() => onRemove(removed.map((l) => l.tag))}>
+        <button className="primary" autoFocus disabled={!removed.length} onClick={() => removeLanguages(path, removed.map((l) => l.tag)).then(onQueued, (e: Error) => setError(failure(e)))}>
           Remove
         </button>
       </div>
@@ -270,8 +276,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
         onQueued?.();
         onClose();
       },
-      (e: Error) =>
-        setFailed(e instanceof ApiError && e.body.error === "not enough space" ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.` : e.message),
+      (e: Error) => setFailed(failure(e)),
     );
   const sized = langs.languages.length > 0 && langs.languages[0].size !== null;
   const held = langs.languages.filter((l) => l.size).sort((a, b) => b.size! - a.size!);
@@ -283,7 +288,16 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
   if (picking && info)
     return (
       <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
-        <RemoveLanguages langs={langs} size={langs.packing === "zstd" ? info.size : null} error={failed} onRemove={(tags) => queue(removeLanguages(target.path, tags))} onBack={() => setPicking(false)} />
+        <RemoveLanguages
+          path={target.path}
+          langs={langs}
+          size={langs.packing === "zstd" ? info.size : null}
+          onQueued={() => {
+            onQueued?.();
+            onClose();
+          }}
+          onBack={() => setPicking(false)}
+        />
       </Modal>
     );
   return (
@@ -347,12 +361,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
           </>
         )}
         {removable && (
-          <button
-            onClick={() => {
-              setFailed(null);
-              setPicking(true);
-            }}
-          >
+          <button onClick={() => setPicking(true)}>
             Remove languages…
           </button>
         )}

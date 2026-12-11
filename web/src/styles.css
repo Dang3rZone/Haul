@@ -800,6 +800,19 @@ p.update {
   padding: 8px 0;
 }
 
+/* A Languages row's buttons: Remove languages…, or Put back above Confirm. */
+.copy.trim {
+  grid-template-columns: minmax(0, 1fr) 90px 150px;
+}
+
+.copy .actions button {
+  width: 100%;
+}
+
+.copy .actions button + button {
+  margin-top: 6px;
+}
+
 .copy .note {
   display: block;
   color: var(--muted);

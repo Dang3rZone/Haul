@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { App } from "../../web/src/App";
-import type { Drive, Game, Leftover } from "../../web/src/api";
+import type { Drive, Game, Languages, Leftover, Task } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
@@ -38,11 +38,19 @@ const games: Game[] = [
 let posts: string[];
 let left: Leftover[];
 let cleanReply: Response | undefined;
+let extra: Game[];
+let langs: Record<string, Languages>;
+let asked: string[];
+let tasks: Task[];
 
 beforeEach(() => {
   posts = [];
   left = [];
   cleanReply = undefined;
+  extra = [];
+  langs = {};
+  asked = [];
+  tasks = [];
   window.history.replaceState(null, "", "/#view=reclaim");
   stubFetch((url, init) => {
     if (init?.method === "POST") {
@@ -52,11 +60,18 @@ beforeEach(() => {
         left = left.filter((l) => !url.endsWith(l.titleId));
         return reply({});
       }
+      // Confirm's task deletes the shelf, and ends before the dock's next poll.
+      if (url.startsWith("/api/files/languages/confirm")) tasks = [{ id: 1, from: "/data/.Plain.languages", to: null, kind: "delete", state: "done", done: 0, total: 0, error: null }];
       return reply({ id: 1 }, 202);
     }
     if (url === "/api/drives") return reply({ drives });
-    if (url === "/api/games") return reply({ games });
-    if (url === "/api/tasks") return reply({ tasks: [] });
+    if (url === "/api/games") return reply({ games: [...games, ...extra] });
+    if (url === "/api/tasks") return reply({ tasks });
+    if (url.startsWith("/api/files/languages?")) {
+      const path = new URL(url, "http://haul").searchParams.get("path")!;
+      asked.push(path);
+      return langs[path];
+    }
     if (url === "/api/leftovers") return reply({ leftovers: left });
     if (url.startsWith("/api/size")) return reply({ size: 40 * GB });
     if (url.startsWith("/api/loader")) return reply({ registered: false });
@@ -145,4 +160,66 @@ test("a leftover Haul couldn't delete says why", async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Delete what's left of Stardew" }));
   expect(await screen.findByText("not a leftover")).toBeTruthy();
+});
+
+const lang = (tag: string, name: string, size: number | null, extra: Partial<Languages["languages"][0]> = {}) => ({ tag, name, declared: true, size, default: false, ...extra });
+
+test("Reclaim lists what removing languages frees, counts it in the chips and opens the same dialog", async () => {
+  extra = [
+    game("usb0", "folder", "Cyberpunk", "PPSA03331", "/mnt/usb0/Cyberpunk", null, { packing: "zstd" }),
+    game("internal", "folder", "Plain", "PPSA07777", "/data/Plain", null, { packing: "plain" }),
+    // Only the default and the console's language have files: nothing to remove.
+    game("internal", "folder", "Kept", "PPSA08888", "/data/Kept", null, { packing: "plain" }),
+    // Never asked: LZ4 languages can't be listed yet.
+    game("internal", "folder", "Lz4", "PPSA09990", "/data/Lz4", null, { packing: "lz4" }),
+  ];
+  langs = {
+    "/mnt/usb0/Cyberpunk": {
+      languages: [lang("en-US", "English", 5 * GB, { default: true }), lang("fr-FR", "French", 5 * GB), lang("de-DE", "German", 5 * GB), lang("ja-JP", "Japanese", 5 * GB), lang("it-IT", "Italian", 0)],
+      packing: "zstd",
+      console: "de-DE",
+      shelf: null,
+    },
+    "/data/Plain": { languages: [lang("en-US", "English", GB, { default: true }), lang("fr-FR", "French", 0)], packing: "plain", console: "de-DE", shelf: { languages: ["fr-FR"], size: GB } },
+    "/data/Kept": { languages: [lang("en-US", "English", GB, { default: true }), lang("de-DE", "German", GB)], packing: "plain", console: "de-DE", shelf: null },
+  };
+  render(<App />);
+  await screen.findByText("Languages");
+  await waitFor(() => expect(screen.queryByText(/^Checking/)).toBeNull());
+  const rows = () => Array.from(document.querySelectorAll(".dupe")).pop()!.querySelectorAll(".copy");
+  expect(Array.from(rows(), (r) => r.textContent)).toEqual([
+    "Cyberpunk PPSA03331USB 1 › root, 2 languages to remove10.0 GBRemove languages…",
+    "Plain PPSA07777Internal › data, French removed, waiting for Confirm1.0 GBPut backConfirm",
+  ]);
+  expect(asked.sort()).toEqual(["/data/Kept", "/data/Plain", "/mnt/usb0/Cyberpunk"]);
+  await screen.findAllByText("40.0 GB");
+  expect(chips()).toEqual(["All196.0 GB", "Internal56.0 GB", "USB 1140.0 GB"]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove languages from Cyberpunk" }));
+  const dialog = screen.getByRole("dialog", { name: "Remove languages: Cyberpunk" });
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 10.0 GB once you confirm. Needs about 30.0 GB free on this drive while it works.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Put back Plain's languages" }));
+  expect(posts).toEqual([`/api/files/languages/remove?path=${encodeURIComponent("/mnt/usb0/Cyberpunk")}&remove=fr-FR%2Cja-JP`, `/api/files/languages/restore?path=${encodeURIComponent("/data/Plain")}`]);
+});
+
+test("Confirm in Reclaim asks for the game's languages again once its task ends", async () => {
+  extra = [game("internal", "folder", "Plain", "PPSA07777", "/data/Plain", null, { packing: "plain" })];
+  langs = { "/data/Plain": { languages: [lang("en-US", "English", GB, { default: true })], packing: "plain", console: null, shelf: { languages: ["fr-FR"], size: GB } } };
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Confirm Plain's removed languages" }));
+  langs["/data/Plain"] = { ...langs["/data/Plain"], shelf: null };
+  await waitFor(() => expect(asked).toEqual(["/data/Plain", "/data/Plain"]));
+  await waitFor(() => expect(screen.queryByText("Languages")).toBeNull());
+  expect(posts).toEqual([`/api/files/languages/confirm?path=${encodeURIComponent("/data/Plain")}`]);
+});
+
+test("a shelf whose game is gone is a leftover, deleted with Confirm", async () => {
+  left = [{ titleId: "", name: "Gone", drive: "internal", kind: "languages", size: GB, path: "/data/Gone" }];
+  render(<App />);
+  await screen.findByText("Leftovers");
+  expect(Array.from(Array.from(document.querySelectorAll(".dupe")).pop()!.querySelectorAll(".copy"), (r) => r.textContent)).toEqual([" Removed languages of a deleted game1.0 GBDelete"].map((t) => "Gone" + t));
+  fireEvent.click(screen.getByRole("button", { name: "Delete what's left of Gone" }));
+  await waitFor(() => expect(posts).toEqual([`/api/files/languages/confirm?path=${encodeURIComponent("/data/Gone")}`]));
 });

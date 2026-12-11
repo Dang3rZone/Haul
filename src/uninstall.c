@@ -19,6 +19,7 @@
 #include "loader.h"
 #include "log.h"
 #include "meta.h"
+#include "repack.h"
 #include "running.h"
 #include "tree.h"
 
@@ -283,6 +284,7 @@ api_leftovers(struct MHD_Connection *conn, const drives_t *drives) {
     add_folders(drives, &s, drives->drive[i].apps, &body, &sep);
     add_folders(drives, &s, drives->drive[i].appmeta, &body, &sep);
   }
+  repack_orphans(drives, &body, &sep);
   strbuf_append(&body, "]}");
   done(&s);
   return http_send_json(conn, MHD_HTTP_OK, &body);
