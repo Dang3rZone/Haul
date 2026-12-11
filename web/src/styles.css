@@ -838,9 +838,14 @@ p.update {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
   animation: fade 0.2s ease both;
-  /* Its own layer: the PS5 browser drew the scroll bars of the columns behind over it. */
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
+}
+
+/* The PS5 browser draws scroll bars over a dialog whatever its layer, so the areas behind stop scrolling (their
+ * scroll position stays). */
+.dialog-open .sidebar,
+.dialog-open .columns,
+.dialog-open .entries {
+  overflow: hidden;
 }
 
 @keyframes fade {

@@ -152,9 +152,16 @@ export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste
   );
 }
 
-/** A small centred dialog that closes on Esc or a click outside. */
+/** A small centred dialog that closes on Esc or a click outside. While one is open the page gets `dialog-open`,
+ * which stops the scrolling areas behind it: the PS5 browser draws their scroll bars over any dialog. */
 export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   useClose(onClose);
+  useEffect(() => {
+    document.documentElement.classList.add("dialog-open");
+    return () => {
+      if (!document.querySelector(".backdrop")) document.documentElement.classList.remove("dialog-open");
+    };
+  }, []);
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
       <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
