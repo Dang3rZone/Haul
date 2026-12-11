@@ -14,7 +14,9 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/games.c | game scan, sizes, icons |
 | src/meta.c | the param.json, param.sfo, app.pkg and .pkg header readers |
 | src/files.c | Files view: listing, folder sizes, viewer, downloads |
-| src/lang.c | the languages a game declares and which of its files name one (Info's language sizes) |
+| src/lang.c | the languages a game declares and which of its files name one (Info's language sizes, the files a removal drops) |
+| src/repack.c | removing a zstd game's languages: new packs, the shelf, Put back and Confirm |
+| src/zpak.c | reads and checks ampr_zstd.index, CRC-32 |
 | src/actions.c | Files actions: new folder, rename, delete, copy, move |
 | src/download.c | file and folder (tar) downloads with Range support |
 | src/pins.c | pinned destination folders for Files |
@@ -23,7 +25,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/loader.c | asks the console's game loader which games it registered |
 | src/uninstall.c | clean uninstall: the last copy of a registered game takes its tile, app folder and appmeta with it. Reclaim's leftovers of games that are gone |
 | src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
-| src/tasks.c | the task queue (move, copy, delete, upload) and its worker |
+| src/tasks.c | the task queue (move, copy, delete, upload, languages) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
 | web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |

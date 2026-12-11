@@ -1,6 +1,7 @@
 #pragma once
 
 #include <microhttpd.h>
+#include <stdint.h>
 
 #include "drives.h"
 
@@ -8,7 +9,7 @@ enum MHD_Result api_move(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_tasks(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_task_cancel(struct MHD_Connection *conn, const drives_t *drives);
 
-enum { TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD };
+enum { TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD, TASK_LANGUAGES, TASK_RESTORE };
 
 /* Queues a move or copy of `src` into the folder `root` (as `name`, or its own name), after checking
  * the name, clashes and space. Drive ids decide whether bytes are copied. Answers the request. */
@@ -17,6 +18,10 @@ enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *s
 /* Queues deleting `path` (a file or a whole folder) unless another task is using it, with `uninstall` a clean
  * uninstall too (see uninstall.h). Answers the request. */
 enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall);
+/* Queues removing the languages `drop` from the game folder `game` (TASK_LANGUAGES, with `need` bytes free on
+ * the drive `drive`) or putting back its shelf (TASK_RESTORE), see repack.h. Answers the request. */
+enum MHD_Result tasks_queue_languages(struct MHD_Connection *conn, int kind, const char *game, const char *shelf, uint64_t drop,
+                                      unsigned long long need, const char *drive);
 /* GET /api/files/upload: whether an upload may start, checked before any data is sent. */
 enum MHD_Result api_upload_check(struct MHD_Connection *conn, const drives_t *drives);
 /* POST /api/files/upload: streams the body into a hidden temp and renames it into place once complete.
@@ -31,5 +36,6 @@ int tasks_valid_name(const char *name);
 int tasks_busy(const char *path, int changes);
 /* Removes the hidden .haul-<task id> copies an interrupted move or copy left behind (Haul relaunched
  * mid-move, a crash, rest mode, a pulled drive): any in the scan roots, and the one listed in
- * /data/haul/temp. Call at start, before any task can run. Returns how many. */
+ * /data/haul/temp. Puts back a languages removal stopped mid-swap first (repack.h). Call at start, before any
+ * task can run. Returns how many. */
 size_t tasks_clean_leftovers(void);
