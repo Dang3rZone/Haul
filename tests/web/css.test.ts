@@ -47,6 +47,19 @@ test("sidebar sections keep their height and a gap above Report a bug, so a long
   expect(getComputedStyle(document.querySelector(".folders")!).marginBottom).toBe("26px");
 });
 
+// On the PS5 and phones a tall dialog ran off the screen with its buttons, since the backdrop doesn't scroll, and
+// the columns' scroll bars were drawn over it.
+test("dialogs scroll within the screen, Remove languages' list scrolls on its own, and the backdrop has its own layer", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  document.body.innerHTML = `<div class="backdrop"><div class="modal"><div class="langs"><label><input type="checkbox" checked></label></div></div></div>`;
+  const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+  // jsdom turns vh into px (its window is 768 px high).
+  expect([style(".modal").maxHeight, style(".modal").overflowY]).toEqual([`${(innerHeight * 78) / 100}px`, "auto"]);
+  expect([style(".langs").maxHeight, style(".langs").overflowY]).toEqual([`${(innerHeight * 30) / 100}px`, "auto"]);
+  expect(style(".backdrop").transform).toBe("translateZ(0px)");
+  expect(style(".langs input").backgroundImage).toMatch(/^url\("data:image\/svg\+xml/);
+});
+
 // A package's game name line came before its size in the row, so the size dropped to a third line.
 test("a Files row keeps its size beside the name when a game name line follows", () => {
   document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
