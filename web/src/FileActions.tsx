@@ -1,6 +1,20 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
-import { fetchFolderInfo, fetchLanguages, gameFile, onPs5, type FileEntry, type FolderInfo, type Languages, type Pin } from "./api";
+import {
+  ApiError,
+  confirmLanguages,
+  fetchFolderInfo,
+  fetchLanguages,
+  gameFile,
+  onPs5,
+  removeLanguages,
+  restoreLanguages,
+  type FileEntry,
+  type FolderInfo,
+  type Language,
+  type Languages,
+  type Pin,
+} from "./api";
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
@@ -183,12 +197,57 @@ export function DownloadFrame() {
   );
 }
 
+/** Picks the languages a zstd game keeps (#172): ticked ones stay, and the default and the console's always do. */
+function RemoveLanguages({ langs, size, error, onRemove, onBack }: { langs: Languages; size: number | null; error: string | null; onRemove: (tags: string[]) => void; onBack: () => void }) {
+  const fixed = (l: Language) => l.default || l.tag === langs.console;
+  const shown = langs.languages.filter((l) => l.size).sort((a, b) => b.size! - a.size!);
+  const [keep, setKeep] = useState(() => new Set(shown.filter(fixed).map((l) => l.tag)));
+  const removed = shown.filter((l) => !keep.has(l.tag));
+  const frees = removed.reduce((n, l) => n + l.size!, 0);
+  const toggle = (tag: string) =>
+    setKeep((old) => {
+      const next = new Set(old);
+      if (!next.delete(tag)) next.add(tag);
+      return next;
+    });
+  return (
+    <>
+      <h2>Remove languages</h2>
+      <p>Ticked languages stay. The default and the console's language always do.</p>
+      <div className="langs">
+        {shown.map((l) => (
+          <label key={l.tag}>
+            <input type="checkbox" checked={keep.has(l.tag)} disabled={fixed(l)} onChange={() => toggle(l.tag)} />
+            {`${l.name} (${l.tag})`}
+            <span>{formatBytes(l.size!)}</span>
+          </label>
+        ))}
+      </div>
+      <p>
+        {removed.length ? `Frees ${formatBytes(frees)} once you confirm.` : "Untick the languages to remove."}
+        {size !== null && ` Needs about ${formatBytes(size - frees)} free on this drive while it works.`}
+      </p>
+      <p>Until you confirm or put them back, the game can crash if a removed language is picked in its settings.</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="modal-buttons">
+        <button onClick={onBack}>Back</button>
+        <button className="primary" autoFocus disabled={!removed.length} onClick={() => onRemove(removed.map((l) => l.tag))}>
+          Remove
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** A folder's size, file count and game (with a game folder's languages), measured when opened, or a game file's
- * size and game. Only reads, so it works in /user/app too. */
-export function InfoDialog({ target, onClose }: { target: Selected; onClose: () => void }) {
+ * size and game. Only reads, so it works in /user/app too. A zstd game's languages can be removed from here, and
+ * removed ones confirmed or put back. */
+export function InfoDialog({ target, onClose, onQueued }: { target: Selected; onClose: () => void; onQueued?: () => void }) {
   const [info, setInfo] = useState<FolderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [langs, setLangs] = useState<Languages>({ languages: [], lz4: false });
+  const [langs, setLangs] = useState<Languages>({ languages: [], lz4: false, zstd: false, console: null, shelf: null });
+  const [picking, setPicking] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     fetchFolderInfo(target.path).then(setInfo, (e: Error) => setError(e.message));
   }, [target.path]);
@@ -197,6 +256,27 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
   useEffect(() => {
     if (game && target.entry.folder) fetchLanguages(target.path).then(setLangs, () => {});
   }, [game, target.entry.folder, target.path]);
+  const queue = (call: Promise<unknown>) =>
+    call.then(
+      () => {
+        onQueued?.();
+        onClose();
+      },
+      (e: Error) =>
+        setFailed(e instanceof ApiError && e.body.error === "not enough space" ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.` : e.message),
+    );
+  const sized = langs.languages.length > 0 && langs.languages[0].size !== null;
+  const removable = langs.zstd && !langs.shelf && sized && langs.languages.some((l) => l.size && !l.default && l.tag !== langs.console);
+  const named = (tag: string) => {
+    const l = langs.languages.find((l) => l.tag === tag);
+    return l ? `${l.name} (${tag})` : tag;
+  };
+  if (picking && info)
+    return (
+      <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
+        <RemoveLanguages langs={langs} size={info.size} error={failed} onRemove={(tags) => queue(removeLanguages(target.path, tags))} onBack={() => setPicking(false)} />
+      </Modal>
+    );
   return (
     <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
       <h2>{target.entry.name}</h2>
@@ -244,9 +324,32 @@ export function InfoDialog({ target, onClose }: { target: Selected; onClose: () 
                 ))}
             </>
           )}
+          {langs.shelf && (
+            <>
+              <dt>Removed</dt>
+              <dd>{langs.shelf.languages.map(named).join(", ")}</dd>
+            </>
+          )}
         </dl>
       )}
+      {failed && <p role="alert">{failed}</p>}
       <div className="modal-buttons">
+        {langs.shelf && (
+          <>
+            <button onClick={() => queue(restoreLanguages(target.path))}>Put back</button>
+            <button onClick={() => queue(confirmLanguages(target.path))}>{`Confirm, frees ${formatBytes(langs.shelf.size)}`}</button>
+          </>
+        )}
+        {removable && (
+          <button
+            onClick={() => {
+              setFailed(null);
+              setPicking(true);
+            }}
+          >
+            Remove languages…
+          </button>
+        )}
         <button className="primary" onClick={onClose} autoFocus>
           Close
         </button>

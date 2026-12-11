@@ -71,9 +71,11 @@ export function useTasks(onFinished: () => void, uploading = false) {
 
 type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => void };
 
-/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data" or "Delete Game". */
+/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data", "Delete Game" or "Remove languages Game". */
 const title = (task: Task) =>
-  task.kind === "delete" || !task.to
+  task.kind === "remove languages" || task.kind === "put back languages"
+    ? `${task.kind[0].toUpperCase()}${task.kind.slice(1)} ${baseName(task.from)}`
+    : task.kind === "delete" || !task.to
     ? `Delete ${baseName(task.from)}`
     : `${task.kind === "copy" ? "Copy " : task.kind === "upload" ? "Upload " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
 
