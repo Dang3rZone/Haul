@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import { Files } from "../../web/src/Files";
@@ -25,10 +25,14 @@ let sending: Promise<void> | null;
 let aborted: number;
 let languages: Language[];
 let lz4: boolean;
+let zstd: boolean;
+let shelf: { languages: string[]; size: number } | null;
 
 beforeEach(() => {
   languages = [];
   lz4 = false;
+  zstd = false;
+  shelf = null;
   posts = [];
   postHeaders = [];
   requested = [];
@@ -60,6 +64,7 @@ beforeEach(() => {
       posts.push(url);
       postHeaders.push(init.headers);
       if (/^\/api\/files\/(copy|move)/.test(url) && path === "/data/Game" && !params.get("name")) return reply({ error: "exists", suggestion: "Game (2)" }, 409);
+      if (url.startsWith("/api/files/languages/remove") && params.get("remove") === "ko-KR") return reply({ error: "not enough space", need: 2 * GB, free: GB }, 507);
       return reply(url.startsWith("/api/files/mkdir") ? { path: "/data/Backups" } : { id: 1 }, url.includes("mkdir") ? 201 : 202);
     }
     if (url === "/api/drives") return reply({ drives: [] });
@@ -72,7 +77,7 @@ beforeEach(() => {
           ? { size: GB, files: 1, game: { titleId: "PPSA07632", name: "Saros.exfat", version: null } }
           : { size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null },
       );
-    if (url.startsWith("/api/files/languages")) return reply({ languages, lz4 });
+    if (url.startsWith("/api/files/languages")) return reply({ languages, lz4, zstd, console: "de-DE", shelf });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -311,11 +316,12 @@ test("after queueing, the dock says what a copy or delete is doing", async () =>
   tasks = [
     { id: 1, kind: "copy", from: "/data/Game", to: "/mnt/usb0/Game", state: "running", done: 1, total: 4, error: null },
     { id: 2, kind: "delete", from: "/data/notes.txt", to: null, state: "queued", done: 0, total: 0, error: null },
+    { id: 3, kind: "remove languages", from: "/data/Game", to: "/data/.Game.languages", state: "queued", done: 0, total: 9, error: null },
   ];
   fireEvent.click(action("Delete"));
   fireEvent.click(within(screen.getByRole("dialog", { name: "Delete notes.txt" })).getByRole("button", { name: "Delete" }));
   const dock = await screen.findByRole("region", { name: "Moves" });
-  expect(Array.from(dock.querySelectorAll(".task-title")).map((t) => t.textContent)).toEqual(["Delete notes.txt", "Copy Game → /mnt/usb0"]);
+  expect(Array.from(dock.querySelectorAll(".task-title")).map((t) => t.textContent)).toEqual(["Remove languages Game", "Delete notes.txt", "Copy Game → /mnt/usb0"]);
 });
 
 test("one click selects a file, and double click, Enter or View opens it", async () => {
@@ -452,6 +458,71 @@ test("Info says an LZ4 game's languages can't be listed yet", async () => {
   languages = [{ tag: "en-US", name: "English", declared: true, size: 0, default: true }];
   lz4 = true;
   expect(await gameInfoRows()).toEqual(["Languages: can't list LZ4 packs yet"]);
+});
+
+const zstdLanguages: Language[] = [
+  { tag: "en-US", name: "English", declared: true, size: GB / 2, default: true },
+  { tag: "fr-FR", name: "French", declared: true, size: GB, default: false },
+  { tag: "de-DE", name: "German", declared: true, size: GB / 4, default: false },
+  { tag: "ko-KR", name: "Korean", declared: false, size: GB / 2, default: false },
+  { tag: "it-IT", name: "Italian", declared: true, size: 0, default: false },
+];
+
+test("Remove languages keeps the ticked ones, starting with the default and the console's, which can't be unticked", async () => {
+  languages = zstdLanguages;
+  zstd = true;
+  await gameInfoRows();
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
+  const boxes = within(dialog).getAllByRole("checkbox") as HTMLInputElement[];
+  expect(boxes.map((b) => [b.parentElement!.firstChild!.nextSibling!.textContent, b.checked, b.disabled])).toEqual([
+    ["French (fr-FR)", false, false],
+    ["English (en-US)", true, true],
+    ["Korean (ko-KR)", false, false],
+    ["German (de-DE)", true, true],
+  ]);
+  // Game is 3 GB: what's left of it has to fit while the packs are written again.
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm. Needs about 1.5 GB free on this drive while it works.");
+  fireEvent.click(boxes[2]);
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.0 GB once you confirm. Needs about 2.0 GB free on this drive while it works.");
+  expect(within(dialog).getByText(/can crash if a removed language is picked/)).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(posts).toEqual(["/api/files/languages/remove?path=%2Fdata%2FGame&remove=fr-FR"]);
+});
+
+test("Remove languages says when the new packs don't fit, and stays open", async () => {
+  languages = zstdLanguages;
+  zstd = true;
+  await gameInfoRows();
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /French/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("Not enough space: needs 2.0 GB, 1.0 GB free.");
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /Korean/ }));
+  expect((within(dialog).getByRole("button", { name: "Remove" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("removed languages show in Info with Put back and Confirm, and can't be removed again meanwhile", async () => {
+  languages = zstdLanguages;
+  zstd = true;
+  shelf = { languages: ["fr-FR", "pt-BR"], size: 30 * GB };
+  expect((await gameInfoRows()).at(-1)).toBe("Removed: French (fr-FR), pt-BR");
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  expect(within(dialog).queryByRole("button", { name: "Remove languages…" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm, frees 30.0 GB" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(action("Info"));
+  fireEvent.click(await screen.findByRole("button", { name: "Put back" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(posts).toEqual(["/api/files/languages/confirm?path=%2Fdata%2FGame", "/api/files/languages/restore?path=%2Fdata%2FGame"]);
+});
+
+test("Info offers no removal for a game whose packs aren't zstd", async () => {
+  languages = zstdLanguages;
+  await gameInfoRows();
+  expect(screen.queryByRole("button", { name: "Remove languages…" })).toBeNull();
 });
 
 test("Info reads a package or disk image as one game file, without a file count, and stays off for other files", async () => {

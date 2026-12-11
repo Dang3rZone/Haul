@@ -361,7 +361,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
           onSubmit={(name) => upload(dialog.dest, dialog.file, name)}
         />
       )}
-      {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} />}
+      {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} onQueued={onQueued} />}
       {dialog?.kind === "delete" && (
         <ConfirmDelete
           name={dialog.target.entry.name}

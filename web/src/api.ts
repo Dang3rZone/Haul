@@ -47,7 +47,7 @@ export type Task = {
   /** Null for a delete. */
   to: string | null;
   /** For an upload, from is the file name. */
-  kind?: "move" | "copy" | "delete" | "upload";
+  kind?: "move" | "copy" | "delete" | "upload" | "remove languages" | "put back languages";
   state: "queued" | "running" | "done" | "failed" | "canceled";
   done: number;
   total: number;
@@ -129,9 +129,10 @@ export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/
 /** A game folder's declared languages, plus any it holds without declaring, each with the bytes of the files that
  * name it alone, packed ones at what they take inside zstd packs (null when something below or the pack index
  * couldn't be read). Empty for a folder that declares none. `lz4` when its packs are LZ4, whose languages can't be
- * listed yet. */
+ * listed yet. `zstd` when languages can be removed (#172), `console` the console's language tag, and `shelf` the
+ * removed languages kept aside until Confirm or Put back. */
 export type Language = { tag: string; name: string; declared: boolean; size: number | null; default: boolean };
-export type Languages = { languages: Language[]; lz4: boolean };
+export type Languages = { languages: Language[]; lz4: boolean; zstd: boolean; console: string | null; shelf: { languages: string[]; size: number } | null };
 export const fetchLanguages = (path: string) => getJson<Languages>(withPath("/api/files/languages", path));
 async function fetchPlain(url: string) {
   const response = await fetch(url);
@@ -212,6 +213,10 @@ export const renameItem = (path: string, name: string) => post("rename", { path,
 export const deleteItem = (path: string, uninstall = false) => post("delete", uninstall ? { path, uninstall: "1" } : { path });
 /** Copies, or moves when `cut`. */
 export const pasteItem = (cut: boolean, path: string, dest: string, name?: string) => post(cut ? "move" : "copy", name ? { path, dest, name } : { path, dest });
+/** Queues removing a zstd game's languages, putting them back, or deleting them for good (Confirm). */
+export const removeLanguages = (path: string, tags: string[]) => post("languages/remove", { path, remove: tags.join(",") });
+export const restoreLanguages = (path: string) => post("languages/restore", { path });
+export const confirmLanguages = (path: string) => post("languages/confirm", { path });
 /** Uploads `file` into the folder `dir`. Haul checks it first, so a refusal comes before any data is sent.
  * `onStart` runs once Haul accepted it, while the data is sent. With `tar`, the file is a tar of the folder
  * `name` (see tarFolder), unpacked as it arrives. */

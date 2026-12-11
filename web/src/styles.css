@@ -1338,6 +1338,24 @@ button.danger.solid svg {
   color: var(--copper-hi);
 }
 
+/* Remove languages: a row per language, its box, name and size. */
+.langs label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.langs input {
+  width: 22px;
+  height: 22px;
+  margin: 0 12px 0 0;
+}
+
+.langs span {
+  margin-left: auto;
+  color: var(--muted);
+}
+
 .modal-buttons {
   display: flex;
   justify-content: flex-end;
