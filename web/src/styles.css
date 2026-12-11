@@ -840,6 +840,14 @@ p.update {
   animation: fade 0.2s ease both;
 }
 
+/* The PS5 browser draws scroll bars over a dialog whatever its layer, so the areas behind stop scrolling (their
+ * scroll position stays). */
+.dialog-open .sidebar,
+.dialog-open .columns,
+.dialog-open .entries {
+  overflow: hidden;
+}
+
 @keyframes fade {
   from {
     opacity: 0;
@@ -1283,6 +1291,10 @@ button.danger.solid svg {
   border: 1px solid var(--line-hi);
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.9), inset 0 3px 0 var(--copper);
   animation: rise 0.25s var(--ease) both;
+  /* The backdrop doesn't scroll, so a tall dialog scrolls itself (focus moves bring buttons into view). */
+  max-height: 78vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal h2 {
@@ -1338,17 +1350,46 @@ button.danger.solid svg {
   color: var(--copper-hi);
 }
 
-/* Remove languages: a row per language, its box, name and size. */
+/* Remove languages: a row per language, its box, name and size. The list scrolls on its own so Back and Remove
+ * stay on screen, with room for the focus ring. */
+.langs {
+  max-height: 30vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0 -6px;
+  padding: 2px 6px;
+}
+
 .langs label {
   display: flex;
   align-items: center;
   min-height: 44px;
 }
 
+/* The browser's own box is tiny and grey on the PS5: a rounded box, copper with a check mark when ticked. */
 .langs input {
-  width: 22px;
-  height: 22px;
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
   margin: 0 12px 0 0;
+  border: 2px solid var(--steel);
+  border-radius: 6px;
+  background: var(--bg) center / 16px no-repeat;
+  cursor: pointer;
+}
+
+.langs input:checked {
+  border-color: var(--copper);
+  background-color: var(--copper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a1120' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
+}
+
+.langs input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .langs span {

@@ -417,8 +417,11 @@ test("Info measures a folder and names its game, with a busy state while it runs
   const rows = Array.from(dialog.querySelectorAll("dt"), (dt) => `${dt.textContent}: ${dt.nextElementSibling!.textContent}`);
   expect(rows).toEqual(["Game: Astro Bot", "Title ID: PPSA05555", "Version: v01.002.000", "Size: 3.0 GB", "Files: 1234"]);
   expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
+  // The areas behind stop scrolling while it's open (css.test.ts checks the rules).
+  expect(document.documentElement.classList.contains("dialog-open")).toBe(true);
   fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.documentElement.classList.contains("dialog-open")).toBe(false);
 });
 
 /** Opens Info on the game folder and reads its rows once the languages are in. */
