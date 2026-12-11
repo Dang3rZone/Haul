@@ -241,7 +241,7 @@ afterAll(() => server.stop());
 
 test("removing a language writes the packs and ampr_emu.index again without its files and keeps the old ones aside", async () => {
   const before = await languages(game);
-  expect([before.zstd, before.console, before.shelf]).toEqual([true, "de-DE", null]);
+  expect([before.packing, before.console, before.shelf]).toEqual(["zstd", "de-DE", null]);
   expect(await run("remove", game, "fr-FR")).toMatchObject({ kind: "remove languages", state: "done" });
 
   const kept = Object.fromEntries(packed.filter(([p]) => !/fr/.test(p)));
@@ -318,4 +318,45 @@ test("a start after a stop mid-swap puts the game back", async () => {
   expect(files(at("data/Crash Game"))).toEqual(before);
   expect(existsSync(at("data/.Crash Game.languages"))).toBe(false);
   expect(existsSync(at("data/haul/languages"))).toBe(false);
+});
+
+/** A plain dump folder: loose files only. */
+function makePlain(dir: string) {
+  write(`${dir}/sce_sys/param.json`, JSON.stringify({ localizedParameters: { defaultLanguage: "en-US", "en-US": {}, "fr-FR": {}, "de-DE": {} } }));
+  write(`${dir}/eboot.bin`, "eboot");
+  write(`${dir}/audio/fr/a.bnk`, "french voice");
+  write(`${dir}/audio/en/a.bnk`, "english voice");
+  write(`${dir}/lang_fr_text.bin`, "french text");
+  write(`${dir}/lang_en_text.bin`, "english text");
+}
+
+test("a plain folder's language files move into the shelf, with no temp and no space needed, and back", async () => {
+  const plain = "data/Plain Game";
+  makePlain(plain);
+  const before = files(at(plain));
+  expect((await languages(plain)).packing).toBe("plain");
+  expect(await run("remove", plain, "fr-FR")).toMatchObject({ kind: "remove languages", state: "done", total: 0 });
+  expect(Object.keys(files(at(plain))).sort()).toEqual(["audio/en/a.bnk", "eboot.bin", "lang_en_text.bin", "sce_sys/param.json"]);
+  expect(Object.keys(files(at("data/.Plain Game.languages"))).sort()).toEqual([".haul-languages", "audio/fr/a.bnk", "lang_fr_text.bin"]);
+  expect(readdirSync(at("data")).filter((n) => n.startsWith(".haul-"))).toEqual([]);
+  expect((await post("files/delete", { path: at(plain) })).status).toBe(409);
+  expect(await run("restore", plain)).toMatchObject({ state: "done" });
+  expect(files(at(plain))).toEqual(before);
+  expect(existsSync(at("data/.Plain Game.languages"))).toBe(false);
+});
+
+test("a plain folder holding ampr_ files, an LZ4 game and games under user/ can't be trimmed", async () => {
+  makePlain("data/Emu Game");
+  write("data/Emu Game/ampr_emu.index", "index");
+  makePlain("data/Lz4 Game");
+  write("data/Lz4 Game/ampr_assets.index", "");
+  for (const dir of ["data/Emu Game", "data/Lz4 Game"]) {
+    expect((await post("files/languages/remove", { path: at(dir), remove: "fr-FR" })).status).toBe(400);
+  }
+  // Installs live under user/, which Haul never changes.
+  for (const dir of ["user/app/PPSA01111", "mnt/usb0/user/app/PPSA02222"]) {
+    makePlain(dir);
+    expect((await post("files/languages/remove", { path: at(dir), remove: "fr-FR" })).status).toBe(403);
+    expect(existsSync(at(`${dir}/audio/fr/a.bnk`))).toBe(true);
+  }
 });

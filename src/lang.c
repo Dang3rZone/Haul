@@ -509,8 +509,7 @@ api_files_languages(struct MHD_Connection *conn, const drives_t *drives) {
     strbuf_appendf(&body, ",\"default\":%s}", (int)l == def ? "true" : "false");
     first = 0;
   }
-  strbuf_appendf(&body, "],\"lz4\":%s,\"zstd\":%s,\"console\":", lz4 ? "true" : "false",
-                 !strcmp(games_folder_packing(path), "zstd") ? "true" : "false");
+  strbuf_appendf(&body, "],\"packing\":\"%s\",\"console\":", games_folder_packing(path));
   if(console) strbuf_appendf(&body, "\"%s\"", langs[__builtin_ctzll(console)].tag);
   else strbuf_append(&body, "null");
   /* Languages removed but kept aside until Confirm or Put back. */

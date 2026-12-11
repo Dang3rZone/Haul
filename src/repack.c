@@ -1,7 +1,9 @@
-/* Removing languages from a zstd packed game folder (#172): the packs written again without the languages'
- * files, a fresh ampr_emu.index, and the shelf that keeps the old files until Confirm or Put back. */
+/* Removing languages from a game folder: a zstd game's packs written again without the languages' files and a
+ * fresh ampr_emu.index (#172), a plain folder's files only moved (#164), and the shelf that keeps the old files
+ * until Confirm or Put back. */
 #include "repack.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -430,23 +432,24 @@ repack_recover(void) {
   if(!strrchr(game, '/') || !restore(game)) clear_state();
 }
 
-/* Moves the old packs and the dropped loose files into the shelf, then the new packs into the game folder. */
+/* Moves the old packs (`indexes` index files, 0 for a plain folder, and `volumes`) and the dropped loose files into
+ * the shelf, then the new packs into the game folder. */
 static const char *
-swap(const char *game, const zpak_t *z, const lang_drop_t *d, const char *temp, int emu, uint64_t drop) {
+swap(const char *game, uint32_t volumes, const lang_drop_t *d, const char *temp, int indexes, uint64_t drop) {
   char shelf[PATH_MAX], from[PATH_MAX], to[PATH_MAX], tags[512];
-  static const char *indexes[] = {"ampr_zstd.index", "ampr_emu.index"};
+  static const char *index[] = {"ampr_zstd.index", "ampr_emu.index"};
   int failed = 0;
 
   if(shelf_path(game, shelf)) return "path too long";
   if(note_state(game)) return "Haul's state could not be saved";
   mkdir(shelf, 0777);
-  for(int i = 0; i < 1 + emu; i++) failed |= join(from, game, indexes[i]) || join(to, shelf, indexes[i]) || rename(from, to);
-  for(uint32_t v = 0; v < z->volumes; v++) failed |= volume_name(from, game, v) || volume_name(to, shelf, v) || rename(from, to);
+  for(int i = 0; i < indexes; i++) failed |= join(from, game, index[i]) || join(to, shelf, index[i]) || rename(from, to);
+  for(uint32_t v = 0; v < volumes; v++) failed |= volume_name(from, game, v) || volume_name(to, shelf, v) || rename(from, to);
   for(size_t i = 0; i < d->n && !failed; i++) {
     if(!d->files[i].packed) failed |= join(from, game, d->files[i].path) || join(to, shelf, d->files[i].path) || move_file(from, to);
   }
-  for(int i = 0; i < 1 + emu && !failed; i++) failed |= join(from, temp, indexes[i]) || join(to, game, indexes[i]) || rename(from, to);
-  for(uint32_t v = 0; !failed && !volume_name(from, temp, v) && tree_exists(from); v++) {
+  for(int i = 0; i < indexes && !failed; i++) failed |= join(from, temp, index[i]) || join(to, game, index[i]) || rename(from, to);
+  for(uint32_t v = 0; indexes && !failed && !volume_name(from, temp, v) && tree_exists(from); v++) {
     failed |= volume_name(to, game, v) || rename(from, to);
   }
   lang_tags(drop, tags, sizeof(tags));
@@ -469,16 +472,45 @@ repack_remove(const char *game, uint64_t drop, const char *temp, int (*step)(voi
   int emu = 0;
 
   if(lang_drop(game, drop, &d)) return "the game's files could not be read";
-  if(join(path, game, "ampr_zstd.index") || zpak_open(path, &z, 1)) {
-    lang_drop_free(&d);
-    return "the pack index failed its checks";
+  if(!temp) err = swap(game, 0, &d, NULL, 0, drop);
+  else if(join(path, game, "ampr_zstd.index") || zpak_open(path, &z, 1)) err = "the pack index failed its checks";
+  else {
+    if(!(err = write_packs(game, &z, &d, temp, step, ctx)) && !(err = write_emu(game, &d, temp, &emu))) {
+      err = swap(game, z.volumes, &d, temp, 1 + emu, drop);
+    }
+    zpak_close(&z);
   }
-  if(!(err = write_packs(game, &z, &d, temp, step, ctx)) && !(err = write_emu(game, &d, temp, &emu))) {
-    err = swap(game, &z, &d, temp, emu, drop);
-  }
-  zpak_close(&z);
   lang_drop_free(&d);
   return err;
+}
+
+/* True when the folder `game` holds an ampr_ file: LZ4 packs, or an index that a plain folder's removal would leave
+ * disagreeing with its files. */
+static int
+has_ampr(const char *game) {
+  DIR *dir = opendir(game);
+  struct dirent *e;
+  int found = !dir;
+
+  while(dir && !found && (e = readdir(dir))) found = !strncmp(e->d_name, "ampr_", 5);
+  if(dir) closedir(dir);
+  return found;
+}
+
+/* The space the new packs need: the volumes less the dropped chunks, and both indexes at most their old size.
+ * Returns -1 when the index fails its checks. */
+static int
+pack_need(const char *game, unsigned long long dropped, uint64_t *need) {
+  char file[PATH_MAX];
+  struct stat st;
+  zpak_t z;
+
+  if(join(file, game, "ampr_zstd.index") || zpak_open(file, &z, 1)) return -1;
+  for(uint64_t v = 0; v < z.volumes; v++) *need += zpak_le(z.b + z.volumes_off + v * 8, 8);
+  *need = *need - (dropped < *need ? dropped : *need) + z.size;
+  if(!join(file, game, "ampr_emu.index") && !lstat(file, &st)) *need += (uint64_t)st.st_size;
+  zpak_close(&z);
+  return 0;
 }
 
 /* Checks a request's game folder: on a game drive, a folder, not running and not used by a task. */
@@ -499,15 +531,15 @@ enum MHD_Result
 api_languages_remove(struct MHD_Connection *conn, const drives_t *drives) {
   const char *path = ARG("path");
   uint64_t drop = lang_mask(ARG("remove")), need = 0;
-  char drive[16], file[PATH_MAX], shelf[PATH_MAX];
+  char drive[16], shelf[PATH_MAX];
   enum MHD_Result answer;
   lang_drop_t d;
-  struct stat st;
-  zpak_t z;
+  int zstd, bad;
 
   if(check_game(conn, drives, path, drive, &answer)) return answer;
   if(!drop) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad languages");
-  if(strcmp(games_folder_packing(path), "zstd")) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "only zstd packed games");
+  zstd = !strcmp(games_folder_packing(path), "zstd");
+  if(!zstd && has_ampr(path)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "only zstd packed games and plain folders");
   if(shelf_path(path, shelf)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "path too long");
   if(tree_exists(shelf)) return http_send_error(conn, MHD_HTTP_CONFLICT, "confirm or put back the removed languages first");
   if(lang_drop(path, drop, &d)) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "the game's files could not be read");
@@ -519,16 +551,10 @@ api_languages_remove(struct MHD_Connection *conn, const drives_t *drives) {
     lang_drop_free(&d);
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "nothing to remove");
   }
-  if(join(file, path, "ampr_zstd.index") || zpak_open(file, &z, 1)) {
-    lang_drop_free(&d);
-    return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the pack index failed its checks");
-  }
-  /* The new packs: the volumes less the dropped chunks, and both indexes at most their old size. */
-  for(uint64_t v = 0; v < z.volumes; v++) need += zpak_le(z.b + z.volumes_off + v * 8, 8);
-  need = need - (d.packed < need ? d.packed : need) + z.size;
-  if(!join(file, path, "ampr_emu.index") && !lstat(file, &st)) need += (uint64_t)st.st_size;
-  zpak_close(&z);
+  /* A plain folder's files are only renamed into the shelf, so it needs no space. */
+  bad = zstd && pack_need(path, d.packed, &need);
   lang_drop_free(&d);
+  if(bad) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "the pack index failed its checks");
   return tasks_queue_languages(conn, TASK_LANGUAGES, path, shelf, drop, need, drive);
 }
 
