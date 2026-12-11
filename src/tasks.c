@@ -250,6 +250,11 @@ run_languages(task_t *t) {
     err = repack_restore(t->src);
     return finish(t, err ? FAILED : DONE, err);
   }
+  /* A plain folder's files are only renamed into the shelf: no temp and no space needed. */
+  if(strcmp(games_folder_packing(t->src), "zstd")) {
+    err = repack_remove(t->src, t->drop, NULL, repack_step, t);
+    return finish(t, err ? FAILED : DONE, err);
+  }
   if(free_space(t->src) < t->need) return finish(t, FAILED, "not enough space");
   if(snprintf(temp, sizeof(temp), "%.*s/" TEMP_PREFIX "%u", (int)(strrchr(t->src, '/') - t->src), t->src, t->id) >= (int)sizeof(temp)) {
     return finish(t, FAILED, "path too long");

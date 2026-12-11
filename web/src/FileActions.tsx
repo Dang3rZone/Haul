@@ -204,7 +204,8 @@ export function DownloadFrame() {
   );
 }
 
-/** Picks the languages a zstd game keeps (#172): ticked ones stay, and the default and the console's always do. */
+/** Picks the languages a game keeps (#172, #164): ticked ones stay, and the default and the console's always do.
+ * `size` is the game's size when the removal rewrites packs and so needs space, else null. */
 function RemoveLanguages({ langs, size, error, onRemove, onBack }: { langs: Languages; size: number | null; error: string | null; onRemove: (tags: string[]) => void; onBack: () => void }) {
   const fixed = (l: Language) => l.default || l.tag === langs.console;
   const shown = langs.languages.filter((l) => l.size).sort((a, b) => b.size! - a.size!);
@@ -247,12 +248,12 @@ function RemoveLanguages({ langs, size, error, onRemove, onBack }: { langs: Lang
 }
 
 /** A folder's size, file count and game (with a game folder's languages), measured when opened, or a game file's
- * size and game. Only reads, so it works in /user/app too. A zstd game's languages can be removed from here, and
+ * size and game. Only reads, so it works in /user/app too. A zstd or plain game's languages can be removed here, and
  * removed ones confirmed or put back. */
 export function InfoDialog({ target, onClose, onQueued }: { target: Selected; onClose: () => void; onQueued?: () => void }) {
   const [info, setInfo] = useState<FolderInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [langs, setLangs] = useState<Languages>({ languages: [], lz4: false, zstd: false, console: null, shelf: null });
+  const [langs, setLangs] = useState<Languages>({ languages: [], packing: "plain", console: null, shelf: null });
   const [picking, setPicking] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -273,7 +274,8 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
         setFailed(e instanceof ApiError && e.body.error === "not enough space" ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.` : e.message),
     );
   const sized = langs.languages.length > 0 && langs.languages[0].size !== null;
-  const removable = langs.zstd && !langs.shelf && sized && langs.languages.some((l) => l.size && !l.default && l.tag !== langs.console);
+  const held = langs.languages.filter((l) => l.size).sort((a, b) => b.size! - a.size!);
+  const removable = langs.packing !== "lz4" && !langs.shelf && sized && held.some((l) => !l.default && l.tag !== langs.console);
   const named = (tag: string) => {
     const l = langs.languages.find((l) => l.tag === tag);
     return l ? `${l.name} (${tag})` : tag;
@@ -281,7 +283,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
   if (picking && info)
     return (
       <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
-        <RemoveLanguages langs={langs} size={info.size} error={failed} onRemove={(tags) => queue(removeLanguages(target.path, tags))} onBack={() => setPicking(false)} />
+        <RemoveLanguages langs={langs} size={langs.packing === "zstd" ? info.size : null} error={failed} onRemove={(tags) => queue(removeLanguages(target.path, tags))} onBack={() => setPicking(false)} />
       </Modal>
     );
   return (
@@ -319,16 +321,13 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
             <>
               <dt>Languages</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{langs.lz4 ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared`}</dd>
-              {langs.languages
-                .filter((l) => l.size)
-                .sort((a, b) => b.size! - a.size!)
-                .map((l) => (
-                  <Fragment key={l.tag}>
-                    <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}${l.declared ? "" : ", not declared"}`}</dt>
-                    <dd>{formatBytes(l.size!)}</dd>
-                  </Fragment>
-                ))}
+              <dd>{langs.packing === "lz4" ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared${held.length ? "" : ", none with files left"}`}</dd>
+              {held.map((l) => (
+                <Fragment key={l.tag}>
+                  <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}${l.declared ? "" : ", not declared"}`}</dt>
+                  <dd>{formatBytes(l.size!)}</dd>
+                </Fragment>
+              ))}
             </>
           )}
           {langs.shelf && (

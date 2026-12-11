@@ -112,8 +112,7 @@ test("lists the declared languages with the bytes of the files that name each on
         { tag: "fr-FR", name: "French", declared: true, size: 110, default: false },
         { tag: "ja-JP", name: "Japanese", declared: true, size: 300, default: false },
       ],
-      lz4: false,
-      zstd: false,
+      packing: "plain",
       console: null,
       shelf: null,
     },
@@ -121,7 +120,7 @@ test("lists the declared languages with the bytes of the files that name each on
 });
 
 test("a folder that declares no languages has none, and only game drives are walked", async () => {
-  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [], lz4: false, zstd: false, console: null, shelf: null } });
+  expect(await languages("mnt/usb0/homebrew")).toEqual({ status: 200, body: { languages: [], packing: "plain", console: null, shelf: null } });
   expect((await languages("mnt")).status).toBe(403);
   expect((await languages(`${game}/French.prx`)).status).toBe(400);
 });
@@ -162,8 +161,7 @@ test("a code in a file name counts when the same name holds another code, declar
 test("an LZ4 game's languages can't be listed yet", async () => {
   expect((await languages("data/Lz4 Game")).body).toEqual({
     languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], declared: true, size: 0, default: tag === "en-US" })),
-    lz4: true,
-    zstd: false,
+    packing: "lz4",
     console: null,
     shelf: null,
   });

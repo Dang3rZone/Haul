@@ -7,6 +7,9 @@ export type Drive = {
   free: number;
 };
 
+/** How a game folder's files are packed. */
+export type Packing = "plain" | "lz4" | "zstd";
+
 export type Game = {
   drive: string;
   kind: "folder" | "image" | "package" | "payload" | "installed";
@@ -22,7 +25,7 @@ export type Game = {
   /** PS4 packages only: true for a game update. */
   update?: boolean;
   /** Folders only: how the game's files are packed. */
-  packing?: "plain" | "lz4" | "zstd";
+  packing?: Packing;
   /** True when a loader mounted this copy: the one its tile uses. */
   mounted?: boolean;
 };
@@ -128,11 +131,11 @@ export type FolderInfo = { size: number | null; files: number | null; game: { ti
 export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/api/files/info", path));
 /** A game folder's declared languages, plus any it holds without declaring, each with the bytes of the files that
  * name it alone, packed ones at what they take inside zstd packs (null when something below or the pack index
- * couldn't be read). Empty for a folder that declares none. `lz4` when its packs are LZ4, whose languages can't be
- * listed yet. `zstd` when languages can be removed (#172), `console` the console's language tag, and `shelf` the
- * removed languages kept aside until Confirm or Put back. */
+ * couldn't be read). Empty for a folder that declares none. Its `packing`: LZ4 languages can't be listed yet, zstd
+ * and plain ones can be removed (#172, #164). `console` is the console's language tag, and `shelf` the removed
+ * languages kept aside until Confirm or Put back. */
 export type Language = { tag: string; name: string; declared: boolean; size: number | null; default: boolean };
-export type Languages = { languages: Language[]; lz4: boolean; zstd: boolean; console: string | null; shelf: { languages: string[]; size: number } | null };
+export type Languages = { languages: Language[]; packing: Packing; console: string | null; shelf: { languages: string[]; size: number } | null };
 export const fetchLanguages = (path: string) => getJson<Languages>(withPath("/api/files/languages", path));
 async function fetchPlain(url: string) {
   const response = await fetch(url);

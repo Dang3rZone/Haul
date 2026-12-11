@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import { Files } from "../../web/src/Files";
-import type { FileEntry, Language, Listing } from "../../web/src/api";
+import type { FileEntry, Language, Listing, Packing } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
 
 const GB = 1024 ** 3;
@@ -24,14 +24,12 @@ let uploads: { url: string; body: string }[];
 let sending: Promise<void> | null;
 let aborted: number;
 let languages: Language[];
-let lz4: boolean;
-let zstd: boolean;
+let packing: Packing;
 let shelf: { languages: string[]; size: number } | null;
 
 beforeEach(() => {
   languages = [];
-  lz4 = false;
-  zstd = false;
+  packing = "plain";
   shelf = null;
   posts = [];
   postHeaders = [];
@@ -77,7 +75,7 @@ beforeEach(() => {
           ? { size: GB, files: 1, game: { titleId: "PPSA07632", name: "Saros.exfat", version: null } }
           : { size: 3 * GB, files: 1234, game: path === "/data/Game" ? { titleId: "PPSA05555", name: "Astro Bot", version: "01.002.000" } : null },
       );
-    if (url.startsWith("/api/files/languages")) return reply({ languages, lz4, zstd, console: "de-DE", shelf });
+    if (url.startsWith("/api/files/languages")) return reply({ languages, packing, console: "de-DE", shelf });
     if (url.startsWith("/api/files/read")) return new Response("hi");
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -459,7 +457,7 @@ test("Info says a game folder's language sizes are unknown when its walk couldn'
 
 test("Info says an LZ4 game's languages can't be listed yet", async () => {
   languages = [{ tag: "en-US", name: "English", declared: true, size: 0, default: true }];
-  lz4 = true;
+  packing = "lz4";
   expect(await gameInfoRows()).toEqual(["Languages: can't list LZ4 packs yet"]);
 });
 
@@ -473,7 +471,7 @@ const zstdLanguages: Language[] = [
 
 test("Remove languages keeps the ticked ones, starting with the default and the console's, which can't be unticked", async () => {
   languages = zstdLanguages;
-  zstd = true;
+  packing = "zstd";
   await gameInfoRows();
   const dialog = screen.getByRole("dialog", { name: "Info: Game" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
@@ -496,7 +494,7 @@ test("Remove languages keeps the ticked ones, starting with the default and the 
 
 test("Remove languages says when the new packs don't fit, and stays open", async () => {
   languages = zstdLanguages;
-  zstd = true;
+  packing = "zstd";
   await gameInfoRows();
   const dialog = screen.getByRole("dialog", { name: "Info: Game" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
@@ -509,7 +507,7 @@ test("Remove languages says when the new packs don't fit, and stays open", async
 
 test("removed languages show in Info with Put back and Confirm, and can't be removed again meanwhile", async () => {
   languages = zstdLanguages;
-  zstd = true;
+  packing = "zstd";
   shelf = { languages: ["fr-FR", "pt-BR"], size: 30 * GB };
   expect((await gameInfoRows()).at(-1)).toBe("Removed: French (fr-FR), pt-BR");
   const dialog = screen.getByRole("dialog", { name: "Info: Game" });
@@ -522,9 +520,27 @@ test("removed languages show in Info with Put back and Confirm, and can't be rem
   expect(posts).toEqual(["/api/files/languages/confirm?path=%2Fdata%2FGame", "/api/files/languages/restore?path=%2Fdata%2FGame"]);
 });
 
-test("Info offers no removal for a game whose packs aren't zstd", async () => {
+test("Remove languages in a plain folder needs no free space", async () => {
   languages = zstdLanguages;
   await gameInfoRows();
+  const dialog = screen.getByRole("dialog", { name: "Info: Game" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm.");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(posts).toEqual(["/api/files/languages/remove?path=%2Fdata%2FGame&remove=fr-FR%2Cko-KR"]);
+});
+
+test("Info offers no removal for an LZ4 game", async () => {
+  languages = zstdLanguages;
+  packing = "lz4";
+  await gameInfoRows();
+  expect(screen.queryByRole("button", { name: "Remove languages…" })).toBeNull();
+});
+
+test("Info says when no language has files left", async () => {
+  languages = zstdLanguages.map((l) => ({ ...l, size: 0 }));
+  expect(await gameInfoRows()).toEqual(["Languages: 4 declared, none with files left"]);
   expect(screen.queryByRole("button", { name: "Remove languages…" })).toBeNull();
 });
 
