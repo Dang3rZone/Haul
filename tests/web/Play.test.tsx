@@ -131,6 +131,8 @@ test("asks before closing the running game: Back keeps it, Close and play swaps"
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Play Forza Horizon 5" }));
   const confirm = await screen.findByRole("dialog", { name: "Close Metaphor" });
+  // Not drawn inside the card, which would hold it in the card and under the next one.
+  expect(confirm.closest("li")).toBeNull();
   expect(within(confirm).getByRole("heading").textContent).toBe("Close Metaphor?");
   expect(within(confirm).getByText("Metaphor is running. Playing Forza Horizon 5 closes it, and anything not saved is lost.")).toBeTruthy();
   fireEvent.click(within(confirm).getByRole("button", { name: "Back" }));

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
 import {
   ApiError,
@@ -153,7 +154,8 @@ export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste
 }
 
 /** A small centred dialog that closes on Esc or a click outside. While one is open the page gets `dialog-open`,
- * which stops the scrolling areas behind it: the PS5 browser draws their scroll bars over any dialog. */
+ * which stops the scrolling areas behind it: the PS5 browser draws their scroll bars over any dialog. It's drawn
+ * at the end of the page, so one opened from a card isn't held inside the card or covered by the next one. */
 export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
   useClose(onClose);
   useEffect(() => {
@@ -162,12 +164,13 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
       if (!document.querySelector(".modal")) document.documentElement.classList.remove("dialog-open");
     };
   }, []);
-  return (
+  return createPortal(
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
       <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
