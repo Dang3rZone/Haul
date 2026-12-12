@@ -252,7 +252,7 @@ games_list(const drives_t *drives, strbuf_t *body) {
   }
   for(size_t i = 0; i < drives->count; i++) scan_installed(body, &sep, &d[i], d[0].appmeta);
   strbuf_free(&reply);
-  strbuf_append(body, "]}");
+  strbuf_appendf(body, "],\"loader\":%s}", loader ? "true" : "false");
 }
 
 enum MHD_Result

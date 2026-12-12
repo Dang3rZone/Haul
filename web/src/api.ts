@@ -63,7 +63,7 @@ export type Task = {
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly body: { error?: string; suggestion?: string; need?: number; free?: number },
+    readonly body: { error?: string; suggestion?: string; need?: number; free?: number; titleId?: string },
   ) {
     super(body.error ?? String(status));
   }
@@ -82,10 +82,14 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeURIComponent(path)}`;
 
 export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives);
-export const fetchGames = () => getJson<{ games: Game[] }>("/api/games").then((r) => r.games);
+/** `loader` is true when a game loader answered for this listing. */
+export const fetchGames = () => getJson<{ games: Game[]; loader?: boolean }>("/api/games").then((r) => ({ games: r.games, loader: r.loader === true }));
 /** The game the console runs: the copy when it's pinned down, else every copy with the title ID. */
 export type Running = { titleId: string | null; path?: string | null; installed?: boolean };
 export const fetchRunning = () => getJson<Running>("/api/running");
+/** Starts a game by its title ID. 409 `{error: "another game is running", titleId}` unless `replace`, which closes it. */
+export const play = (titleId: string, replace = false) =>
+  getJson<{ started: boolean }>(`/api/play?id=${encodeURIComponent(titleId)}${replace ? "&replace=1" : ""}`, { method: "POST" });
 
 /** The server's rule for which listed copy runs, so the cards match what it refuses. */
 export function isRunning(game: Game, running: Running | null) {

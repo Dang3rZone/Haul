@@ -9,6 +9,7 @@ import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
+import { PlayGame } from "./Play";
 import { Reclaim } from "./Reclaim";
 import { RestoreDialog } from "./RestoreDialog";
 import { Report } from "./Report";
@@ -153,6 +154,7 @@ function useLanguages(games: Game[], wanted: boolean) {
 export function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [games, setGames] = useState<Game[]>([]);
+  const [loader, setLoader] = useState(false);
   const [start] = useState(readPlace);
   const [driveId, setDriveId] = useState<string | null>(start.drive);
   const [folder, setFolder] = useState<string | null>(start.folder);
@@ -180,9 +182,10 @@ export function App() {
 
   const load = useCallback(() => {
     Promise.all([fetchDrives(), fetchGames()])
-      .then(([loadedDrives, loadedGames]) => {
+      .then(([loadedDrives, { games: loadedGames, loader: answering }]) => {
         setDrives(loadedDrives);
         setGames(loadedGames);
+        setLoader(answering);
         setDriveId((current) => (loadedDrives.some((d) => d.id === current) ? current : (loadedDrives[0]?.id ?? null)));
       })
       .catch((e: Error) => setError(e.message));
@@ -484,6 +487,7 @@ export function App() {
                   alsoOn={alsoOn(game)}
                   index={i}
                   running={isRunning(game, running)}
+                  play={game.kind === "installed" && <PlayGame game={game} games={games} running={running} onLog={setReporting} />}
                   onMove={() => setMoving(game)}
                   onDelete={() => setDeleting(game)}
                 />
@@ -504,6 +508,10 @@ export function App() {
           size={moving.size ?? sizes[moving.path] ?? undefined}
           onMeasure={moving.size === null && !(moving.path in sizes) ? () => measure(moving.path) : undefined}
           drives={drives}
+          games={games}
+          running={running}
+          loader={loader}
+          onRefresh={load}
           inUse={tasks.some((t) => (t.state === "queued" || t.state === "running") && ((t.kind !== "copy" && t.from === moving.path) || t.to === moving.path))}
           onClose={() => setMoving(null)}
           onLog={(search) => {
