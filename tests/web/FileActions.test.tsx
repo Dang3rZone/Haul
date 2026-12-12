@@ -483,9 +483,9 @@ test("Remove languages keeps the ticked ones, starting with the default and the 
     ["German (de-DE)", true, true],
   ]);
   // Game is 3 GB: what's left of it has to fit while the packs are written again.
-  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm. Needs about 1.5 GB free on this drive while it works.");
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm. Start the game once before you do. Needs about 1.5 GB free on this drive while it works.");
   fireEvent.click(boxes[2]);
-  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.0 GB once you confirm. Needs about 2.0 GB free on this drive while it works.");
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.0 GB once you confirm. Start the game once before you do. Needs about 2.0 GB free on this drive while it works.");
   expect(within(dialog).getByText(/can crash if a removed language is picked/)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -512,6 +512,7 @@ test("removed languages show in Info with Put back and Confirm, and can't be rem
   expect((await gameInfoRows()).at(-1)).toBe("Removed: French (fr-FR), pt-BR");
   const dialog = screen.getByRole("dialog", { name: "Info: Game" });
   expect(within(dialog).queryByRole("button", { name: "Remove languages…" })).toBeNull();
+  within(dialog).getByText("Start the game once, then Confirm.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Confirm, frees 30.0 GB" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.click(action("Info"));
@@ -525,7 +526,7 @@ test("Remove languages in a plain folder needs no free space", async () => {
   await gameInfoRows();
   const dialog = screen.getByRole("dialog", { name: "Info: Game" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove languages…" }));
-  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm.");
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 1.5 GB once you confirm. Start the game once before you do.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(posts).toEqual(["/api/files/languages/remove?path=%2Fdata%2FGame&remove=fr-FR%2Cko-KR"]);
@@ -538,9 +539,9 @@ test("Info offers no removal for an LZ4 game", async () => {
   expect(screen.queryByRole("button", { name: "Remove languages…" })).toBeNull();
 });
 
-test("Info says when no language has files left", async () => {
+test("Info says when no language has files of its own", async () => {
   languages = zstdLanguages.map((l) => ({ ...l, size: 0 }));
-  expect(await gameInfoRows()).toEqual(["Languages: 4 declared, none with files left"]);
+  expect(await gameInfoRows()).toEqual(["Languages: 4 declared, none in files of their own"]);
   expect(screen.queryByRole("button", { name: "Remove languages…" })).toBeNull();
 });
 

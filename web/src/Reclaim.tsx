@@ -20,6 +20,10 @@ type Props = {
   onQueued: () => void;
 };
 
+/** Removing languages can crash a game, so Reclaim only suggests it where the win is real, not for an app's
+ * few MB of locale files. Info still offers it. */
+const MIN_TRIM = 100 * 1024 * 1024;
+
 /** A copy with why it has to stay, or null when it's free to go. */
 type Copy = { game: Game; why: string | null };
 
@@ -68,10 +72,11 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
     const frees = langs.shelf ? langs.shelf.size : removable.reduce((sum, l) => sum + l.size!, 0);
     const named = (tag: string) => langs.languages.find((l) => l.tag === tag)?.name ?? tag;
     const note = langs.shelf
-      ? `${langs.shelf.languages.map(named).join(", ")} removed, waiting for Confirm`
+      ? `${langs.shelf.languages.map(named).join(", ")} removed. Start the game once, then Confirm.`
       : `${removable.length} ${removable.length === 1 ? "language" : "languages"} to remove`;
-    return langs.shelf || frees > 0 ? [{ game, langs, frees, note }] : [];
+    return langs.shelf || frees >= MIN_TRIM ? [{ game, langs, frees, note }] : [];
   });
+  trims.sort((a, b) => b.frees - a.frees);
   const free = titles.flat().filter((c) => !c.why);
   const freeOn = (id: string | null) => free.filter((c) => !id || c.game.drive === id);
   const leftOn = (id: string | null) => leftovers.filter((l) => !id || l.drive === id);

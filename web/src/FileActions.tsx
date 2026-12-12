@@ -238,7 +238,7 @@ export function RemoveLanguages({ path, langs, size, onQueued, onBack }: { path:
         ))}
       </div>
       <p>
-        {removed.length ? `Frees ${formatBytes(frees)} once you confirm.` : "Untick the languages to remove."}
+        {removed.length ? `Frees ${formatBytes(frees)} once you confirm. Start the game once before you do.` : "Untick the languages to remove."}
         {size !== null && ` Needs about ${formatBytes(size - frees)} free on this drive while it works.`}
       </p>
       <p>Until you confirm or put them back, the game can crash if a removed language is picked in its settings.</p>
@@ -335,7 +335,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
             <>
               <dt>Languages</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{langs.packing === "lz4" ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared${held.length ? "" : ", none with files left"}`}</dd>
+              <dd>{langs.packing === "lz4" ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared${held.length ? "" : ", none in files of their own"}`}</dd>
               {held.map((l) => (
                 <Fragment key={l.tag}>
                   <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}${l.declared ? "" : ", not declared"}`}</dt>
@@ -352,6 +352,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
           )}
         </dl>
       )}
+      {langs.shelf && <p>Start the game once, then Confirm.</p>}
       {failed && <p role="alert">{failed}</p>}
       <div className="modal-buttons">
         {langs.shelf && (
