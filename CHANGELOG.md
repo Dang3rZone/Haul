@@ -2,6 +2,22 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.7.1] - 2026-12-12
+
+### Added
+- Remove languages works on plain game folders. Their language files only move aside, so it needs no free space. A plain folder holding pack files is refused.
+- Reclaim lists the games whose languages free at least 100 MB, biggest first, with Remove languages, and the games with removed languages waiting, with Put back and Confirm. Both count in the drive chips.
+- Removed languages whose game folder is gone show under Leftovers, and Delete there confirms them.
+- Remove languages, Info and Reclaim say to start the game once before Confirm.
+
+### Changed
+- GET /api/files/languages answers `packing` (plain, zstd or lz4) instead of `lz4` and `zstd`.
+- Info says "none in files of their own" when no language has files.
+- The README shows what Haul does today.
+
+### Fixed
+- The checkboxes in Remove languages no longer stretch over each other.
+
 ## [0.7.0] - 2026-12-11
 
 ### Added

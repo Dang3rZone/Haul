@@ -1,11 +1,11 @@
-Haul 0.7.0 by Dang3rZone
+Haul 0.7.1 by Dang3rZone
 
-Free up space by removing the languages you don't use from your zstd packed games.
+Remove the languages you don't use from plain game folders too, and find them all in Reclaim.
 
-- Open Info on a game folder to see which languages it has and how much space each one takes
-- For zstd packed games, Remove languages keeps only the ones you tick. Your default and console languages always stay
-- The old files are kept aside until you press Confirm, so Put back can undo it in seconds if the game misbehaves
-- Moves that turn into copies now check for space first, and a delete that leaves files behind says so
-- The list view now fits a phone's screen
+- Remove languages now works on plain game folders as well as zstd packed ones
+- Reclaim lists the games where removing languages frees at least 100 MB, biggest first, and the ones waiting for you to confirm
+- Start the game once before you press Confirm. Until then Put back undoes it in seconds
+- Removed languages whose game folder is gone now show under Leftovers
+- The checkboxes in Remove languages no longer overlap
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
