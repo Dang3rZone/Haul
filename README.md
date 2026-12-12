@@ -3,8 +3,8 @@
 </p>
  
 <p align="center">
-  <b>Every game on your jailbroken PS5, in one place.</b><br>
-  See what's on each drive and move games safely between internal storage, M.2 and USB.<br>
+  <b>A game storage and file manager for your jailbroken PS5.</b><br>
+  See what's on each drive, move games safely between internal storage, M.2 and USB, back them up to your PC and win back space.<br>
   by <a href="https://github.com/Dang3rZone">Dang3rZone</a>
 </p>
  
@@ -17,19 +17,25 @@
 > **Public beta.** Haul works on my console, but yours may have a setup I haven't seen. If something looks wrong, open **Report a bug** at the bottom of Haul's sidebar, copy the report and paste it into a [new issue](https://github.com/Dang3rZone/Haul/issues/new/choose).
 
 <p align="center">
-  <img src="docs/screenshots/games.png" alt="Games: every game on every drive" width="32%">
-  <img src="docs/screenshots/haul-to.png" alt="Haul to: pick a drive and the game moves there" width="32%">
-  <img src="docs/screenshots/files.png" alt="Files: browse, copy, move and download" width="32%">
+  <img src="docs/screenshots/games.png" alt="Games: every game on every drive" width="48%">
+  <img src="docs/screenshots/reclaim.png" alt="Reclaim: duplicates, languages and leftovers you can remove" width="48%">
+  <img src="docs/screenshots/haul-to.png" alt="Haul to: pick a drive and the game moves there" width="48%">
+  <img src="docs/screenshots/files.png" alt="Files: browse, copy, move and download" width="48%">
 </p>
  
 ## What it does
  
 - **All your games in one place.** Game folders, packages (`.pkg`), disk images (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games and packages show their real name, title ID, version and icon.
 - **Move games safely.** Pick a game, pick a drive, done. Haul checks there's room first, shows the progress and lets you cancel at any time.
-- **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete or download to your PC with resume. Pin the folders you use most and paste into them with one press.
+- **Win back space.** Sort by size to see where your space went. Reclaim lists what can go: spare copies of the same game (one copy always stays), what deleted games left behind, and languages you don't use.
+- **Remove unused languages.** Many games carry voices in a dozen languages, sometimes several GB each. Pick the ones to keep and Haul removes the rest from plain and zstd packed game folders. The removed files wait aside until you confirm, and Put back brings them back at any time before that.
+- **Delete games cleanly.** Deleting a game in Games or Reclaim also removes its home screen tile and what the console kept for it. Your saves always stay.
+- **Back up to your PC.** From your phone or PC, download a game as one file and put it back later with Restore. Folders come down as one `.tar`, packages and images as themselves.
+- **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload or download with resume. Pin the folders you use most and paste into them with one press.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
 - **Find things fast.** Search by name or title ID, switch between grid and list, and Haul remembers where you were when you refresh.
-- **Know when to update.** Haul tells you when a new version is out.
+- **Stay up to date.** Haul tells you when a new version is out, updates in one press through your payload manager and shows what's new.
+- **Report bugs easily.** Report a bug gives you a report to paste into an issue, and its Log shows Haul's log next to the console's.
  
 ## Your games stay safe
  
@@ -37,7 +43,9 @@
 - It checks the free space before starting, counting the extra room thousands of small files really take on a drive. Files of 4 GB or more can't go to a FAT32 drive, so Haul stops before the copy starts.
 - Before you move a game a loader registered, Haul warns you that its tile will stop working until the loader registers it again.
 - Installed games are never moved, because the console keeps track of where their files are.
-- Apart from its own Media tab tile, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives. System folders are never touched.
+- The game you're playing can't be moved, renamed, trimmed or deleted until you close it.
+- Saves are never deleted, whatever you remove.
+- Apart from its own Media tab tile and cleaning up after games you delete, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives. System folders are never touched.
  
 ## Get started
  
@@ -61,10 +69,15 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
 - **Games added by a loader:** after you move one, its tile stops working until the loader registers it again from its new place.
 - **Installed games** show up under Installed but can't be moved. A game a loader mounted shows once, where its files are.
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
+- **Removed languages** still show in the game's own settings. Picking one can crash the game until you press Put back, so pick a language you kept. Removing them from a zstd packed game rewrites its packs, which needs about the kept size free on that drive for a while.
+- **What can't be trimmed:** `.pkg` files and disk images. LZ4 packed games come later.
  
 ## On the way
  
-- A Reclaim space view: biggest games, duplicates and leftovers
+- Play a game from its panel
+- When each game was last played
+- Search every drive at once
+- Faster transfers
 - Spanish, and any language you'd like to add
  
 ## Build from source
