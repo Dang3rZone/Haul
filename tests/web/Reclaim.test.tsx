@@ -164,14 +164,18 @@ test("a leftover Haul couldn't delete says why", async () => {
 
 const lang = (tag: string, name: string, size: number | null, extra: Partial<Languages["languages"][0]> = {}) => ({ tag, name, declared: true, size, default: false, ...extra });
 
-test("Reclaim lists what removing languages frees, counts it in the chips and opens the same dialog", async () => {
+test("Reclaim lists what removing languages frees, biggest first, counts it in the chips and opens the same dialog", async () => {
   extra = [
+    // An app's few MB of locale files aren't worth suggesting.
+    game("internal", "folder", "Small", "PPSA05555", "/data/Small", null, { packing: "plain" }),
     game("usb0", "folder", "Cyberpunk", "PPSA03331", "/mnt/usb0/Cyberpunk", null, { packing: "zstd" }),
     game("internal", "folder", "Plain", "PPSA07777", "/data/Plain", null, { packing: "plain" }),
     // Only the default and the console's language have files: nothing to remove.
     game("internal", "folder", "Kept", "PPSA08888", "/data/Kept", null, { packing: "plain" }),
     // Never asked: LZ4 languages can't be listed yet.
     game("internal", "folder", "Lz4", "PPSA09990", "/data/Lz4", null, { packing: "lz4" }),
+    // Last here, first in Reclaim.
+    game("internal", "folder", "Big", "PPSA06666", "/data/Big", null, { packing: "plain" }),
   ];
   langs = {
     "/mnt/usb0/Cyberpunk": {
@@ -181,6 +185,8 @@ test("Reclaim lists what removing languages frees, counts it in the chips and op
       shelf: null,
     },
     "/data/Plain": { languages: [lang("en-US", "English", GB, { default: true }), lang("fr-FR", "French", 0)], packing: "plain", console: "de-DE", shelf: { languages: ["fr-FR"], size: GB } },
+    "/data/Big": { languages: [lang("en-US", "English", GB, { default: true }), lang("fr-FR", "French", 20 * GB)], packing: "plain", console: null, shelf: null },
+    "/data/Small": { languages: [lang("en-US", "English", GB, { default: true }), lang("fr-FR", "French", 99 * 1024 * 1024)], packing: "plain", console: null, shelf: null },
     "/data/Kept": { languages: [lang("en-US", "English", GB, { default: true }), lang("de-DE", "German", GB)], packing: "plain", console: "de-DE", shelf: null },
   };
   render(<App />);
@@ -188,16 +194,17 @@ test("Reclaim lists what removing languages frees, counts it in the chips and op
   await waitFor(() => expect(screen.queryByText(/^Checking/)).toBeNull());
   const rows = () => Array.from(document.querySelectorAll(".dupe")).pop()!.querySelectorAll(".copy");
   expect(Array.from(rows(), (r) => r.textContent)).toEqual([
+    "Big PPSA06666Internal › data, 1 language to remove20.0 GBRemove languages…",
     "Cyberpunk PPSA03331USB 1 › root, 2 languages to remove10.0 GBRemove languages…",
-    "Plain PPSA07777Internal › data, French removed, waiting for Confirm1.0 GBPut backConfirm",
+    "Plain PPSA07777Internal › data, French removed. Start the game once, then Confirm.1.0 GBPut backConfirm",
   ]);
-  expect(asked.sort()).toEqual(["/data/Kept", "/data/Plain", "/mnt/usb0/Cyberpunk"]);
-  await screen.findAllByText("40.0 GB");
-  expect(chips()).toEqual(["All196.0 GB", "Internal56.0 GB", "USB 1140.0 GB"]);
+  expect(asked.sort()).toEqual(["/data/Big", "/data/Kept", "/data/Plain", "/data/Small", "/mnt/usb0/Cyberpunk"]);
+  // Big's 20 GB and Plain's 1 GB on Internal, Cyberpunk's 10 GB on USB 1, once every size is in.
+  await waitFor(() => expect(chips()).toEqual(["All225.0 GB", "Internal76.0 GB", "USB 1149.0 GB"]));
 
   fireEvent.click(screen.getByRole("button", { name: "Remove languages from Cyberpunk" }));
   const dialog = screen.getByRole("dialog", { name: "Remove languages: Cyberpunk" });
-  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 10.0 GB once you confirm. Needs about 30.0 GB free on this drive while it works.");
+  expect(within(dialog).getByText(/^Frees/).textContent).toBe("Frees 10.0 GB once you confirm. Start the game once before you do. Needs about 30.0 GB free on this drive while it works.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Put back Plain's languages" }));
