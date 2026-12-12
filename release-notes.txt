@@ -1,11 +1,10 @@
-Haul 0.7.1 by Dang3rZone
+Haul 0.8.0 by Dang3rZone
 
-Remove the languages you don't use from plain game folders too, and find them all in Reclaim.
+Start your games right from Haul.
 
-- Remove languages now works on plain game folders as well as zstd packed ones
-- Reclaim lists the games where removing languages frees at least 100 MB, biggest first, and the ones waiting for you to confirm
-- Start the game once before you press Confirm. Until then Put back undoes it in seconds
-- Removed languages whose game folder is gone now show under Leftovers
-- The checkboxes in Remove languages no longer overlap
+- Press Play on an installed game's card, or in the Haul to panel of a game your loader runs
+- If another game is running, Haul asks first, since closing it loses anything not saved
+- Just moved a game? Its panel waits for your loader and shows Play as soon as it's ready
+- If a game won't start, Haul says why and links to its console log
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

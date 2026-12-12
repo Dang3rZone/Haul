@@ -2,6 +2,18 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.8.0] - 2026-12-12
+
+### Added
+- Play starts a game from Haul for whoever is signed in on the console. An installed game has it on its card, and the copy a loader mounted has it in its Haul to panel. Another copy's panel says which one the home screen plays.
+- Play asks before it closes a game that's already running.
+- A copy no loader has picked up yet, like one just moved, waits in its panel and shows Play once the loader lists it.
+- A game that won't start says why, with the console's code and a link to its console log.
+- POST /api/play, and `loader` in GET /api/games.
+
+### Fixed
+- Closing a dialog over the Haul to panel no longer leaves the page's lists unable to scroll.
+
 ## [0.7.1] - 2026-12-12
 
 ### Added
