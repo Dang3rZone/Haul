@@ -10,6 +10,7 @@
  
 <p align="center">
   <a href="https://github.com/Dang3rZone/Haul/releases/latest"><img src="https://img.shields.io/github/v/release/Dang3rZone/Haul?color=b87333" alt="Latest release"></a>
+  <a href="#get-started"><img src="https://img.shields.io/badge/tested%20on%20PS5%20firmware-13.00-b87333" alt="Tested on PS5 firmware 13.00"></a>
   <a href="https://github.com/Dang3rZone/Haul/releases"><img src="https://img.shields.io/github/downloads/Dang3rZone/Haul/total?color=b87333" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dang3rZone/Haul" alt="License"></a>
 </p>

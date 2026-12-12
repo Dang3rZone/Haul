@@ -27,6 +27,10 @@ test("after an update the notes show once, without the tag's title line, and Got
   expect(text).toBe(notes.slice(notes.indexOf("\n") + 1).trim());
   expect(text).not.toContain("by Dang3rZone");
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Got it" }));
+  expect(dialog.querySelector(".notes")!.nextElementSibling!.textContent).toBe(
+    "If Haul saved you some space, a star on GitHub helps other people find it. github.com/Dang3rZone/Haul",
+  );
+  expect(screen.getByRole("link", { name: "github.com/Dang3rZone/Haul" }).getAttribute("href")).toBe("https://github.com/Dang3rZone/Haul");
   expect(screen.getByRole("link", { name: "All releases" }).getAttribute("href")).toBe("https://github.com/Dang3rZone/Haul/releases");
   fireEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(screen.queryByRole("dialog")).toBeNull();
