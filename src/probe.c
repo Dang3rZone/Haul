@@ -9,10 +9,6 @@
 #include <string.h>
 #include <time.h>
 
-#ifdef __PROSPERO__
-#include <ps5/kernel.h>
-#endif
-
 #include "http.h"
 #include "json.h"
 
@@ -39,14 +35,8 @@ int sceLncUtilInitialize(void);
 int sceLncUtilLaunchApp(const char *id, const char *argv[], launch_param_t *param);
 int sceSystemServiceLaunchApp(const char *id, const char *argv[], launch_param_t *param);
 
-/* Looked up at runtime, so a library Haul's process lacks answers an error instead of stopping Haul. */
-static void *
-user_fn(const char *name) {
-  uint32_t handle;
-
-  if(kernel_dynlib_handle(-1, "libSceUserService.sprx", &handle)) return 0;
-  return (void *)kernel_dynlib_dlsym(-1, handle, name);
-}
+int sceUserServiceInitialize(void *param);
+int sceUserServiceGetForegroundUser(uint32_t *user);
 #endif
 
 enum MHD_Result
@@ -69,14 +59,8 @@ api_probe_launch(struct MHD_Connection *conn, const drives_t *drives) {
     if(user) {
       param.user = strtoul(user, 0, 16);
     } else {
-      int (*init_user)(void *) = user_fn("sceUserServiceInitialize");
-      int (*get_user)(uint32_t *) = user_fn("sceUserServiceGetForegroundUser");
-
-      if(!init_user || !get_user) {
-        return http_send_error(conn, MHD_HTTP_NOT_IMPLEMENTED, "sceUserService not resolved, pass user=");
-      }
-      user_init = init_user(0);
-      user_code = get_user(&param.user);
+      user_init = sceUserServiceInitialize(0);
+      user_code = sceUserServiceGetForegroundUser(&param.user);
     }
     clock_gettime(CLOCK_MONOTONIC, &start);
     code = launch(id, 0, &param);
