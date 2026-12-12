@@ -2,7 +2,8 @@ import notes from "../../release-notes.txt?raw";
 import { Modal } from "./FileActions";
 
 const KEY = "haul.seen";
-const RELEASES = "https://github.com/Dang3rZone/Haul/releases";
+const REPO = "https://github.com/Dang3rZone/Haul";
+const RELEASES = `${REPO}/releases`;
 
 /** The running version's notes: release-notes.txt is also its tag message, so they match the GitHub release.
  * Its first line ("Haul X by Dang3rZone") is the tag's title, which the dialog's own title replaces. */
@@ -32,6 +33,12 @@ export function WhatsNew({ version, onClose }: { version: string; onClose: () =>
     <Modal label={`What's new in Haul ${version}`} onClose={close}>
       <h2>What's new in Haul {version}</h2>
       <p className="notes">{body}</p>
+      <p className="now">
+        If Haul saved you some space, a star on GitHub helps other people find it.{" "}
+        <a href={REPO} target="_blank" rel="noopener noreferrer">
+          github.com/Dang3rZone/Haul
+        </a>
+      </p>
       <div className="modal-buttons">
         <a className="credit" href={RELEASES} target="_blank" rel="noopener noreferrer">
           All releases
