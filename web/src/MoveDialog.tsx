@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
-import { ApiError, baseName, moveItem, onPs5, parentOf, rootName, type Drive, type Game } from "./api";
+import { ApiError, baseName, moveItem, onPs5, parentOf, rootName, type Drive, type Game, type Running } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { DOWNLOAD_FRAME } from "./FileActions";
+import { PlayGame } from "./Play";
 
 type Props = {
   game: Game;
   size: number | undefined;
   drives: Drive[];
+  /** Every game listed, for the copies of this one and the running game's name. */
+  games: Game[];
+  running: Running | null;
+  /** A game loader answered the last listing. */
+  loader: boolean;
+  /** Lists the games again, while Play waits for the loader to pick a copy up. */
+  onRefresh: () => void;
   /** A queued or running task will change or delete the game, so it can't be downloaded now. */
   inUse?: boolean;
   /** Given while the game's size isn't known yet: measures it ahead of the size queue. */
@@ -62,7 +70,7 @@ export function Destination({ drive, root, fromDrive, size, busy = false, onPick
 }
 
 /** The "Haul to" panel. Closes on Esc, on a click outside it, or with the close button. */
-export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMoved, onClose, onLog }: Props) {
+export function MoveDialog({ game, size, drives, games, running, loader, onRefresh, inUse = false, onMeasure, onMoved, onClose, onLog }: Props) {
   // No destination can be picked before Haul knows whether the game fits.
   const [measuring, setMeasuring] = useState(!!onMeasure);
   const [dest, setDest] = useState<string | null>(null);
@@ -106,6 +114,7 @@ export function MoveDialog({ game, size, drives, inUse = false, onMeasure, onMov
             <h2>{game.name}</h2>
             {current && <p className="now">Now in {placeLabel(current, here)}</p>}
             <LoaderWarning path={game.path} />
+            <PlayGame game={game} games={games} running={running} onLog={onLog} panel={{ drives, loader, onRefresh }} />
           </div>
           <button className="icon" onClick={onClose} aria-label="Close">
             <X aria-hidden="true" />

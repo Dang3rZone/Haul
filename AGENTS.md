@@ -3,7 +3,7 @@
 Instructions for coding agents working on Haul. Read this first, then DESIGN.md.
 
 ## What this is
-Haul is a game storage manager for jailbroken PS5 consoles. A small C payload serves a React UI on port 8910, opened from the Haul tile in the Media tab or from any browser on the network. It lists the games on every drive and moves them between drives safely. It doesn't run, install or patch games. Nothing else.
+Haul is a game storage manager for jailbroken PS5 consoles. A small C payload serves a React UI on port 8910, opened from the Haul tile in the Media tab or from any browser on the network. It lists the games on every drive and moves them between drives safely, and starts a game the way its home screen tile does. It doesn't install or patch games. Nothing else.
 
 ## Layout
 | Path | What |
@@ -27,8 +27,9 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
 | src/tasks.c | the task queue (move, copy, delete, upload, languages) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
+| src/play.c | Play: starts a game by its title ID for the signed-in user |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
-| web/src | the UI: App, GameCard, MoveDialog, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |
+| web/src | the UI: App, GameCard, MoveDialog, Play, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |
 | tests/api, tests/web | API tests against the Linux build, UI tests (fetch stubbed with tests/web/stub.ts) |
 | DESIGN.md | the contract: API, paths, moves, known limits |
 

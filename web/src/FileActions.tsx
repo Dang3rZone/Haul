@@ -159,7 +159,7 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
   useEffect(() => {
     document.documentElement.classList.add("dialog-open");
     return () => {
-      if (!document.querySelector(".backdrop")) document.documentElement.classList.remove("dialog-open");
+      if (!document.querySelector(".modal")) document.documentElement.classList.remove("dialog-open");
     };
   }, []);
   return (

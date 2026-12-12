@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { iconUrl, type Game } from "./api";
 import { formatBytes } from "./format";
 
@@ -32,10 +32,10 @@ const initials = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join("");
 
-/** alsoOn: where the other copies of this title ID are, with their versions. */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; onMove: () => void; onDelete: () => void };
+/** alsoOn: where the other copies of this title ID are, with their versions. play: an install's Play button. */
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void };
 
-export function GameCard({ game, size, place, alsoOn = [], index, running = false, onMove, onDelete }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete }: Props) {
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -74,7 +74,9 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           )}
         </dl>
       </div>
-      {/* Installed games are tracked by the console's own database, so their files are never moved or deleted. */}
+      {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
+          They get Play instead, which other copies have in their Haul to panel. */}
+      {play}
       {game.kind !== "installed" && (
         <>
           <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>

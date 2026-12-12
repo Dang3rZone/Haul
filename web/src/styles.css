@@ -578,10 +578,6 @@ p.update {
   color: var(--steel);
 }
 
-.game.installed .info {
-  padding-bottom: 14px;
-}
-
 .playing {
   font-size: 12px;
   font-weight: 700;
@@ -746,6 +742,11 @@ p.update {
 .grid .haul.delete {
   right: 12px;
   left: calc(50% + 4px);
+}
+
+/* An install's Play has the bottom row to itself. */
+.grid .installed .haul {
+  right: 12px;
 }
 
 .haul.delete,
