@@ -823,9 +823,14 @@ p.update {
   margin-top: 6px;
 }
 
-.copy .note {
+.copy .note,
+.dupe > .name .played {
   display: block;
   color: var(--muted);
+}
+
+.dupe > .name .played {
+  font-weight: 400;
 }
 
 .copy .why {

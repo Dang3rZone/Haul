@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownWideNarrow, FolderTree, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
+import { ArrowDownWideNarrow, FolderTree, History, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
 import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Pin, type Running, type Task, type Update } from "./api";
 import { formatBytes } from "./format";
@@ -282,14 +282,22 @@ export function App() {
     return group.includes(game) ? group.filter((g) => g !== game).map((g) => placeOf(g) + (g.version ? ` v${g.version}` : "")) : [];
   };
   const sizeOf = (game: Game) => game.size ?? sizes[game.path];
+  // The console's time text sorts like the time, and "~" sorts after any of it (localeCompare wouldn't).
+  const playedKey = (game: Game) => game.lastPlayed || "~";
   const onDrive = games.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
   const inWhere = onDrive.filter((g) => !folder || inFolder(g, folder));
   const visible = inWhere
     .filter((g) => !kind || g.kind === kind)
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
-    // By size, games still being measured (or unreadable) go last. Equal sizes keep the name order.
-    .sort((a, b) => (sort === "size" && (sizeOf(b) ?? -1) - (sizeOf(a) ?? -1)) || a.name.localeCompare(b.name));
+    // By size, games still being measured (or unreadable) go last. By last played, the oldest first and games the
+    // console has no time for last. Ties keep the name order.
+    .sort(
+      (a, b) =>
+        (sort === "size" && (sizeOf(b) ?? -1) - (sizeOf(a) ?? -1)) ||
+        (sort === "played" && +(playedKey(a) > playedKey(b)) - +(playedKey(a) < playedKey(b))) ||
+        a.name.localeCompare(b.name),
+    );
   const closeDelete = () => {
     setDeleting(null);
     setDeleteError(null);
@@ -449,8 +457,11 @@ export function App() {
                   </button>
                 )}
                 <div className="layout-toggle">
-                  <button aria-pressed={sort === "size"} aria-label="Sort by size" onClick={() => setSort(sort ? null : "size")}>
+                  <button aria-pressed={sort === "size"} aria-label="Sort by size" onClick={() => setSort(sort === "size" ? null : "size")}>
                     <ArrowDownWideNarrow aria-hidden="true" />
+                  </button>
+                  <button aria-pressed={sort === "played"} aria-label="Sort by last played" onClick={() => setSort(sort === "played" ? null : "played")}>
+                    <History aria-hidden="true" />
                   </button>
                 </div>
                 <div className="layout-toggle">

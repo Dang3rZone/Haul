@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { cleanLeftover, confirmLanguages, fetchLeftovers, isNewer, isRunning, restoreLanguages, trimmable, type Drive, type Game, type Languages, type Leftover, type Running } from "./api";
 import { shoulder } from "./close";
 import { Modal, RemoveLanguages } from "./FileActions";
-import { formatBytes } from "./format";
+import { formatBytes, playedAgo } from "./format";
 
 type Props = {
   drives: Drive[];
@@ -125,6 +125,7 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
           <li key={copies[0].game.titleId} className="dupe">
             <p className="name">
               {copies[0].game.name} <span className="title-id">{copies[0].game.titleId}</span>
+              {copies[0].game.lastPlayed && <span className="played">Last played {playedAgo(copies[0].game.lastPlayed).toLowerCase()}</span>}
             </p>
             <ul>
               {copies.map(({ game, why }) => {

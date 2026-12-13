@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { iconUrl, type Game } from "./api";
-import { formatBytes } from "./format";
+import { formatBytes, playedAgo } from "./format";
 
 const KIND = { folder: "Folder", image: "Image", package: "PKG", payload: "Payload", installed: "Installed" } as const;
 const IMAGE: Record<string, string> = { exfat: "exFAT", ffpkg: "FFPKG", ffpfs: "FFPFS", ffpfsc: "FFPFSC" };
@@ -66,6 +66,12 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           )}
           <dt>Size</dt>
           <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
+          {game.lastPlayed && (
+            <>
+              <dt>Last played</dt>
+              <dd className="played">{playedAgo(game.lastPlayed)}</dd>
+            </>
+          )}
           {alsoOn.length > 0 && (
             <>
               <dt>Also on</dt>
