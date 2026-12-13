@@ -167,6 +167,32 @@ svg {
   min-height: 44px;
 }
 
+.quit {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  min-height: 44px;
+}
+
+.quit svg {
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+}
+
+.quit-confirm {
+  margin-top: 8px;
+}
+
+.quit-confirm p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.quit-confirm button + button {
+  margin-left: 8px;
+}
+
 .credit {
   margin: 0 4px;
   line-height: 44px;
