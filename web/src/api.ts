@@ -104,6 +104,11 @@ export const fetchSize = (path: string) => getJson<{ size: number | null }>(with
 export const iconUrl = (game: Game) => withPath("/api/icon", game.path) + (game.kind === "image" && game.titleId ? `&id=${game.titleId}` : "");
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
 export const fileUrl = (path: string) => withPath("/api/files/read", path);
+/** Names (and game names) matching a search on every game drive: /data, the other drives except their user/
+ * folder, and every drive's installs. `more` when only the first 200 came back. */
+export type SearchResult = { path: string; drive: string; folder: boolean; title: string | null };
+export type Found = { results: SearchResult[]; more: boolean };
+export const searchDrives = (q: string) => getJson<Found>(`/api/files/search?q=${encodeURIComponent(q)}`);
 
 /** A file's text for the viewer. Errors come back as JSON with an "error" field. */
 export async function fetchText(path: string) {

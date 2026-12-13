@@ -57,6 +57,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/icon", api_icon, 1},
   {MHD_HTTP_METHOD_GET, "/api/files", api_files, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/info", api_files_info, 1},
+  {MHD_HTTP_METHOD_GET, "/api/files/search", api_files_search, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/languages", api_files_languages, 1},
   {MHD_HTTP_METHOD_GET, "/api/files/read", api_files_read, 0},
   {MHD_HTTP_METHOD_GET, "/api/files/download", api_files_download, 1},

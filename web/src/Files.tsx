@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2, Search } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, pasteItem, renameItem, setPinned, uploadFile, type FileEntry, type Listing, type Pin } from "./api";
+import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, parentOf, pasteItem, renameItem, searchDrives, setPinned, uploadFile, type FileEntry, type Found, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
@@ -38,6 +38,10 @@ type Props = {
   onPins?: (pins: Pin[]) => void;
 };
 
+/** The search box: typed in `path`, over that folder or (with `every`) every drive, whose results come on Enter. */
+type Search = { path: string; text: string; every: boolean; found: Found | "searching" | null };
+const blank = (path: string): Search => ({ path, text: "", every: false, found: null });
+
 type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading, jump = 0, pins = [], onPins }: Props) {
@@ -49,7 +53,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
   const [clipboard, setClipboard] = useState<Clip | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [search, setSearch] = useState({ path: "", text: "" });
+  const [search, setSearch] = useState(blank(""));
   const strip = useRef<HTMLDivElement>(null);
 
   // Only answered on game drives; elsewhere the column just shows no size.
@@ -69,28 +73,30 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
     }
   }
 
-  // Opens the root, then each folder on the way to `start`, stopping at the first that fails.
+  /** Opens the root, then each folder on the way to `target`, stopping at the first that fails. */
+  async function openTo(target: string | null, current = () => true) {
+    setSelected(null);
+    try {
+      const opened = [await fetchFiles(undefined)];
+      const { root } = opened[0];
+      if (target && target.indexOf(root) === 0) {
+        for (const part of target.slice(root.length).split("/").filter(Boolean)) {
+          const listing = await fetchFiles(join(opened[opened.length - 1].path, part)).catch(() => null);
+          if (!listing) break;
+          opened.push(listing);
+        }
+      }
+      if (!current()) return;
+      setColumns(opened);
+      opened.slice(1).forEach((listing) => loadSize(listing.path));
+    } catch (e) {
+      if (current()) setError(`Could not open /: ${(e as Error).message}`);
+    }
+  }
+
   useEffect(() => {
     let current = true;
-    setSelected(null);
-    (async () => {
-      try {
-        const opened = [await fetchFiles(undefined)];
-        const { root } = opened[0];
-        if (start && start.indexOf(root) === 0) {
-          for (const part of start.slice(root.length).split("/").filter(Boolean)) {
-            const listing = await fetchFiles(join(opened[opened.length - 1].path, part)).catch(() => null);
-            if (!listing) break;
-            opened.push(listing);
-          }
-        }
-        if (!current) return;
-        setColumns(opened);
-        opened.slice(1).forEach((listing) => loadSize(listing.path));
-      } catch (e) {
-        if (current) setError(`Could not open /: ${(e as Error).message}`);
-      }
-    })();
+    openTo(start, () => current);
     return () => {
       current = false;
     };
@@ -126,9 +132,21 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
   const last = columns[columns.length - 1];
   // The search belongs to the folder it was typed in, so opening or leaving a folder clears it, before that folder shows.
   const lastPath = last ? last.path : "";
-  if (search.path !== lastPath) setSearch({ path: lastPath, text: "" });
-  const text = search.text;
-  const query = text.trim().toLowerCase();
+  if (search.path !== lastPath) setSearch(blank(lastPath));
+  const { text, every, found } = search;
+  const query = every ? "" : text.trim().toLowerCase();
+
+  async function searchEvery() {
+    if (!text.trim()) return;
+    const done = (found: Found | null) => setSearch((s) => (s.path === lastPath && s.every && s.text === text ? { ...s, found } : s));
+    setSearch({ ...search, found: "searching" });
+    try {
+      done(await searchDrives(text.trim()));
+    } catch (e) {
+      done(null);
+      setError(`Could not search every drive: ${(e as Error).message}`);
+    }
+  }
   const matches = (entry: FileEntry) => entry.name.toLowerCase().includes(query) || (!!entry.title && entry.title.toLowerCase().includes(query));
 
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
@@ -185,7 +203,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
 
   const up = () => setColumns((cols) => (cols.length > 1 ? cols.slice(0, -1) : cols));
   // Back clears the search first, then cancels a pending copy or move, then goes up a column. Dialogs on top close before any.
-  useBack(() => (text ? (setSearch({ path: lastPath, text: "" }), true) : clipboard ? (setClipboard(null), true) : columns.length > 1 && (up(), true)));
+  useBack(() => (text ? (setSearch(blank(lastPath)), true) : clipboard ? (setClipboard(null), true) : columns.length > 1 && (up(), true)));
 
   // Keep the newest column in view.
   useEffect(() => {
@@ -212,11 +230,20 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
           <input
             type="search"
             placeholder="Search by name or game"
-            aria-label="Search this folder"
+            aria-label={every ? "Search every drive" : "Search this folder"}
             value={text}
-            onChange={(e) => setSearch({ path: lastPath, text: e.target.value })}
+            onChange={(e) => setSearch({ ...search, text: e.target.value, found: null })}
+            onKeyDown={(e) => every && e.key === "Enter" && searchEvery()}
           />
         </label>
+        <div className="layout-toggle scope">
+          <button aria-pressed={!every} onClick={() => setSearch({ ...search, every: false, found: null })}>
+            This folder
+          </button>
+          <button aria-pressed={every} onClick={() => setSearch({ ...search, every: true, found: null })}>
+            Every drive
+          </button>
+        </div>
       </header>
       <ActionBar
         selected={selected}
@@ -240,7 +267,40 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       {error && <p role="alert">{error}</p>}
 
       <div className="columns" ref={strip}>
-        {columns.map((col, depth) => {
+        {every && found ? (
+          <div className="column results" aria-label="Every drive">
+            <div className="column-head">
+              <span className="column-name">Every drive</span>
+              <span className="column-meta">{found === "searching" ? "Searching…" : `${found.more ? "First " : ""}${found.results.length} found`}</span>
+            </div>
+            {found !== "searching" && (
+              <ul className="entries">
+                {found.results.map((r) => (
+                  <li key={r.path}>
+                    <button className={r.folder ? "row" : "row file"} onClick={() => {
+                        // Clears the results even when the pick is in the folder already open.
+                        setSearch(blank(lastPath));
+                        openTo(r.folder ? r.path : parentOf(r.path));
+                      }}>
+                      {r.folder ? <Folder aria-hidden="true" /> : <File aria-hidden="true" />}
+                      <span className="entry-name">{r.path.slice(r.path.lastIndexOf("/") + 1)}</span>
+                      {r.title && (
+                        <span className="entry-title">
+                          <Gamepad2 aria-hidden="true" />
+                          {r.title}
+                        </span>
+                      )}
+                      <span className="entry-size">{r.drive}</span>
+                      <span className="entry-path">{parentOf(r.path)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {found !== "searching" && !found.results.length && <p className="column-empty">Nothing on any drive matches the search.</p>}
+          </div>
+        ) : (
+          columns.map((col, depth) => {
           const next = columns[depth + 1];
           const size = sizes[col.path];
           const shown = query && col === last ? col.entries.filter(matches) : col.entries;
@@ -303,7 +363,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
               {shown.length === 0 && col.entries.length > 0 && <p className="column-empty">Nothing here matches the search.</p>}
             </div>
           );
-        })}
+          })
+        )}
       </div>
       {viewing && <Viewer path={viewing.path} entry={viewing.entry} onClose={() => setViewing(null)} />}
       {dialog?.kind === "mkdir" && last && (
