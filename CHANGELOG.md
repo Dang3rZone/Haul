@@ -2,6 +2,18 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.0] - 2026-12-13
+
+Haul is out of beta.
+
+### Added
+- Games show how long you played them, read from the console's own records, and Sort by time played puts the least played first. It only counts play on this console since the game was installed, and games run from a folder or image through a loader show none.
+- Quit Haul at the bottom of the sidebar stops Haul, so it doesn't sit in memory while you play. It waits while a move or copy runs.
+- `playTime` in GET /api/games, and POST /api/quit.
+
+### Fixed
+- Last played now uses the date you really played a game. A game a loader only registered no longer shows one.
+
 ## [0.8.2] - 2026-12-13
 
 ### Added

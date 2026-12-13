@@ -1,9 +1,10 @@
-Haul 0.8.2 by Dang3rZone
+Haul 1.0.0 by Dang3rZone
 
-See when you last played each game.
+Haul is out of beta.
 
-- Every game card now says when you last played it, straight from your console's own records
-- Sort by last played to find the games you haven't touched in months, the easiest space to win back
-- Reclaim's duplicates show it too
+- Every game card now shows how long you played it, and you can sort by time played
+- Time played comes from your console's own counter. It only counts play on this console since the game was installed, so earlier hours don't show, and games run through a loader from a folder or image show none
+- Last played now uses the date you really played, so games a loader only registered no longer show one
+- Quit Haul at the bottom of the sidebar stops Haul when you're done, so it doesn't sit in memory while you play
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Dang3rZone/Haul" alt="License"></a>
 </p>
  
-> **Public beta.** Haul works on my console, but yours may have a setup I haven't seen. If something looks wrong, open **Report a bug** at the bottom of Haul's sidebar, copy the report and paste it into a [new issue](https://github.com/Dang3rZone/Haul/issues/new/choose).
+> Something looks wrong? Open **Report a bug** at the bottom of Haul's sidebar, copy the report and paste it into a [new issue](https://github.com/Dang3rZone/Haul/issues/new/choose).
 
 <p align="center">
   <img src="docs/screenshots/games.png" alt="Games: every game on every drive" width="48%">
@@ -34,7 +34,9 @@
 - **Back up to your PC.** From your phone or PC, download a game as one file and put it back later with Restore. Folders come down as one `.tar`, packages and images as themselves.
 - **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload or download with resume. Pin the folders you use most and paste into them with one press.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
-- **Find things fast.** Search by name or title ID, switch between grid and list, and Haul remembers where you were when you refresh.
+- **Play from Haul.** Start an installed game, or the copy a loader mounted, from its card or panel.
+- **See what you play.** Each game shows when you last played it and for how long. Sort by either to find what you haven't touched in months.
+- **Find things fast.** Search by name or title ID, or search every drive at once in Files. Switch between grid and list, and Haul remembers where you were when you refresh.
 - **Stay up to date.** Haul tells you when a new version is out, updates in one press through your payload manager and shows what's new.
 - **Report bugs easily.** Report a bug gives you a report to paste into an issue, and its Log shows Haul's log next to the console's.
  
@@ -60,7 +62,7 @@ The Haul tile shows up in the Media tab the first time Haul runs. Payloads don't
 
 If your payload manager takes custom sources (Settings, Manage Sources, Add Source), add `https://github.com/Dang3rZone/Haul/releases/latest/download/payloads.json`. It then offers every new Haul as an update, and with autoload on it starts Haul again after every reboot.
  
-Haul has no login. While it runs, anyone on your network can open it, so only use it on a network you trust. To stop Haul, restart the console.
+Haul has no login. While it runs, anyone on your network can open it, so only use it on a network you trust. To stop Haul, press **Quit Haul** at the bottom of the sidebar.
 
 Tested on an original PS5 on firmware 13.00. If it runs on your model and firmware, tell me in an [issue](https://github.com/Dang3rZone/Haul/issues).
  
@@ -71,14 +73,11 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
 - **Installed games** show up under Installed but can't be moved. A game a loader mounted shows once, where its files are.
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
 - **Removed languages** still show in the game's own settings. Picking one can crash the game until you press Put back, so pick a language you kept. Removing them from a zstd packed game rewrites its packs, which needs about the kept size free on that drive for a while.
+- **Time played** comes from the console's own counter for whoever is signed in. It only counts play on this console since the game was installed, and games run from a folder or image through a loader show none.
 - **What can't be trimmed:** `.pkg` files and disk images. LZ4 packed games come later.
  
 ## On the way
  
-- Play a game from its panel
-- When each game was last played
-- Search every drive at once
-- Faster transfers
 - Spanish, and any language you'd like to add
  
 ## Build from source
