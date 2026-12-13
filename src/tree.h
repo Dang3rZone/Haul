@@ -2,8 +2,8 @@
 
 #include <sys/stat.h>
 
-/* Called for each entry of a walk. `path` is only valid during the call. Return 0 to go on, or a positive
- * value to stop the walk. */
+/* Called for each entry of a walk. `path` is only valid during the call. Return 0 to go on, a negative value
+ * to go on without going into this folder, or a positive value to stop the walk. */
 typedef int (*tree_visit_t)(const char *path, const struct stat *st, void *ctx);
 
 /* Walks `root` and everything below it without recursion (threads have a small stack): breadth first,

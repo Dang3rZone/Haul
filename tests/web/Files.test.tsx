@@ -35,6 +35,7 @@ const listings: Record<string, Listing> = {
 };
 let requested: string[];
 let sizeRequests: string[];
+let searched: string[];
 const contents: Record<string, string> = {
   "/user/docs/app.json": '{"numberOfSplitFiles":1}',
   "/user/docs/notes.txt": "hello world",
@@ -44,6 +45,7 @@ const contents: Record<string, string> = {
 beforeEach(() => {
   requested = [];
   sizeRequests = [];
+  searched = [];
   stubFetch((url) => {
     const path = new URL(url, "http://x").searchParams.get("path") ?? "/";
     if (url === "/api/drives") return reply({ drives: [] });
@@ -55,6 +57,16 @@ beforeEach(() => {
     if (url.startsWith("/api/files/info")) {
       sizeRequests.push(path);
       return path.startsWith("/user") ? reply({ size: 3 * 1024 ** 3 }) : reply({ error: "not on a game drive" }, 403);
+    }
+    if (url.startsWith("/api/files/search")) {
+      searched.push(new URL(url, "http://x").searchParams.get("q")!);
+      return reply({
+        results: [
+          { path: "/user/app/PPSA01111", drive: "Internal", folder: true, title: "Leftover Game" },
+          { path: "/user/docs/notes.txt", drive: "USB 1", folder: false, title: null },
+        ],
+        more: true,
+      });
     }
     if (url.startsWith("/api/files")) {
       requested.push(path);
@@ -137,6 +149,26 @@ test("search filters the open folder by file or game name, and opening or leavin
   expect(rows("/user/docs")).toHaveLength(5);
   fireEvent.click(screen.getByRole("button", { name: "Up" }));
   expect(rows("/user")).toHaveLength(3);
+});
+
+test("Every drive searches on Enter, lists each result with its drive, and opens the folder it's in", async () => {
+  await openFiles();
+  fireEvent.click(await screen.findByRole("button", { name: "user" }));
+  await screen.findByLabelText("/user", { selector: ".column" });
+  fireEvent.click(screen.getByRole("button", { name: "Every drive" }));
+  const box = screen.getByRole("searchbox", { name: "Search every drive" });
+  fireEvent.change(box, { target: { value: " notes " } });
+  expect(rows("/user")).toHaveLength(3);
+  expect(searched).toEqual([]);
+  fireEvent.keyDown(box, { key: "Enter" });
+  expect(await within(await screen.findByLabelText("Every drive", { selector: ".column" })).findByText("First 2 found")).toBeTruthy();
+  expect(searched).toEqual(["notes"]);
+  expect(rows("Every drive")).toEqual(["PPSA01111Leftover GameInternal/user/app", "notes.txtUSB 1/user/docs"]);
+  fireEvent.click(screen.getByRole("button", { name: /notes\.txt/ }));
+  await screen.findByLabelText("/user/docs", { selector: ".column" });
+  expect(crumbs()).toEqual(["/", "user", "docs"]);
+  expect(screen.queryByLabelText("Every drive", { selector: ".column" })).toBeNull();
+  expect(screen.getByRole("button", { name: "This folder" }).getAttribute("aria-pressed")).toBe("true");
 });
 
 test("arrow keys move between folders, Right opens and Left goes back", async () => {

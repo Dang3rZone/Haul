@@ -61,11 +61,12 @@ tree_walk(const char *root, tree_visit_t visit, void (*leave)(const char *path),
   list_t folders = {0}, names = {0};
   char *path = malloc(PATH_MAX);
   struct stat st;
-  int ret = 0, stop = 0;
+  int ret = 0, stop = 0, v;
 
   if(!path) return -1;
   if(lstat(root, &st)) ret = -1;
-  else if((stop = visit(root, &st, ctx)) || (S_ISDIR(st.st_mode) && push(&folders, root))) ret = stop ? stop : -1;
+  else if((v = visit(root, &st, ctx)) > 0) ret = stop = v;
+  else if(!v && S_ISDIR(st.st_mode) && push(&folders, root)) ret = stop = -1;
   /* `folders` is the queue: everything before i has been read, and it keeps them all for `leave`. */
   for(size_t i = 0; !stop && i < folders.count; i++) {
     size_t len = strlen(folders.items[i]);
@@ -78,8 +79,8 @@ tree_walk(const char *root, tree_visit_t visit, void (*leave)(const char *path),
       }
       snprintf(path, PATH_MAX, "%s/%s", folders.items[i], names.items[n]);
       if(lstat(path, &st)) ret = -1;
-      else if((stop = visit(path, &st, ctx))) ret = stop;
-      else if(S_ISDIR(st.st_mode) && push(&folders, path)) ret = stop = -1;
+      else if((v = visit(path, &st, ctx)) > 0) ret = stop = v;
+      else if(!v && S_ISDIR(st.st_mode) && push(&folders, path)) ret = stop = -1;
     }
     clear(&names);
   }

@@ -256,6 +256,77 @@ api_files_info(struct MHD_Connection *conn, const drives_t *drives) {
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 
+#define SEARCH_MAX 200
+
+typedef struct {
+  const char *query;
+  const char *root;  /* the walk's own top, which isn't a result */
+  const char *skip;  /* the drive's user/ folder, which the console manages, or NULL */
+  const char *drive;
+  strbuf_t *body;
+  int count;
+} search_t;
+
+static int
+contains(const char *text, const char *query) {
+  size_t len = strlen(query);
+
+  for(; *text; text++) {
+    if(!strncasecmp(text, query, len)) return 1;
+  }
+  return 0;
+}
+
+/* Skips the console's user/ folder and Haul's .haul- temps. Stops at SEARCH_MAX + 1 to tell there are more. */
+static int
+search_visit(const char *path, const struct stat *st, void *ctx) {
+  search_t *s = ctx;
+  const char *name = strrchr(path, '/') + 1;
+  char id[16], title_id[16], title[META_NAME_MAX];
+  int folder = S_ISDIR(st->st_mode);
+
+  if((s->skip && !strcmp(path, s->skip)) || !strncmp(name, ".haul-", 6)) return -1;
+  if(!strcmp(path, s->root)) return 0;
+  title[0] = 0;
+  games_title_id(name, id);
+  if(folder && id[0]) find_game(path, name, title_id, title, NULL);
+  if(!contains(name, s->query) && !(title[0] && contains(title, s->query))) return 0;
+  if(s->count++ == SEARCH_MAX) return 1;
+  strbuf_append(s->body, s->count > 1 ? ",{\"path\":" : "{\"path\":");
+  strbuf_append_json_string(s->body, path);
+  strbuf_append(s->body, ",\"drive\":");
+  strbuf_append_json_string(s->body, s->drive);
+  strbuf_appendf(s->body, ",\"folder\":%s,\"title\":", folder ? "true" : "false");
+  if(title[0]) strbuf_append_json_string(s->body, title);
+  else strbuf_append(s->body, "null");
+  strbuf_append(s->body, "}");
+  return 0;
+}
+
+/* Names (and game names) matching `q` on every game drive: /data, and every other drive except its user/
+ * folder. One tree walk per drive, so it takes as long as listing them all, and the first SEARCH_MAX results. */
+enum MHD_Result
+api_files_search(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *q = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "q");
+  strbuf_t body = {0};
+  search_t s = {q, NULL, NULL, NULL, &body, 0};
+
+  if(!q || !q[0] || strlen(q) > 255) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad search");
+  strbuf_append(&body, "{\"results\":[");
+  for(size_t i = 0; i < drives->count && s.count <= SEARCH_MAX; i++) {
+    const drive_t *d = &drives->drive[i];
+    char user[PATH_MAX];
+
+    if(snprintf(user, sizeof(user), "%s/user", d->roots[0]) >= (int)sizeof(user)) continue;
+    s.root = d->roots[0];
+    s.skip = strcmp(d->id, "internal") ? user : NULL;
+    s.drive = d->label;
+    tree_walk(s.root, search_visit, NULL, &s);
+  }
+  strbuf_appendf(&body, "],\"more\":%s}", s.count > SEARCH_MAX ? "true" : "false");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
 /* Files anywhere (regular files only, like the viewer), folders only on game drives since the whole tree
  * is walked. */
 enum MHD_Result
