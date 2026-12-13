@@ -7,8 +7,7 @@ import { startServer, type Server } from "./server";
 
 let server: Server;
 let root: string;
-const DB = "system_data/priv/mms/appinfo.db";
-const APP_DB = "system_data/priv/mms/app.db";
+const DB = "system_data/priv/mms/app.db";
 const USER = "394294359"; // 0x17807457, the signed-in user
 
 function file(path: string, content: string | Buffer = "") {
@@ -28,31 +27,25 @@ beforeAll(async () => {
   file("data/homebrew/Folder/sce_sys/param.json", param("PPSA01111"));
   file("data/homebrew/Never/sce_sys/param.json", param("PPSA02222"));
   file("data/homebrew/PPSA03333.pkg");
-  // The console's own table, big enough for interior pages, with rows that spill into overflow pages.
+  // The signed-in user's table, big enough for interior pages, with rows that spill into overflow pages, and columns
+  // in another order than the console's. Then another user's table.
   mkdirSync(dirname(join(root, DB)), { recursive: true });
   const db = new DatabaseSync(join(root, DB));
-  db.exec("CREATE TABLE tbl_version(version INT); CREATE TABLE tbl_appinfo(titleId TEXT NOT NULL,metaDataId TEXT,key INT NOT NULL,val,PRIMARY KEY(titleId, metaDataId, key));");
-  const add = db.prepare("INSERT INTO tbl_appinfo VALUES (?, ?, ?, ?)");
+  db.exec(`CREATE TABLE tbl_version(version INT);
+    CREATE TABLE tbl_iconinfo_0${USER}("playedTimeOnConsole" INTEGER DEFAULT 0, note TEXT DEFAULT 'a, b', titleId TEXT NOT NULL,
+      lastAccessTime TEXT, lastPlayedDate TEXT, PRIMARY KEY(titleId));
+    CREATE TABLE tbl_iconinfo_0394294358(titleId TEXT, playedTimeOnConsole INTEGER, lastPlayedDate TEXT);`);
+  const add = db.prepare(`INSERT INTO tbl_iconinfo_0${USER} VALUES (?, ?, ?, ?, ?)`);
   // One transaction: a commit per row syncs the disk each time, which took over 10 s on CI.
   db.exec("BEGIN");
-  for (let i = 0; i < 3000; i++) {
-    const id = `CUSA${String(i).padStart(5, "0")}`;
-    add.run(id, "prior:internal:0", "AGE_LEVEL", "x".repeat(i % 50 ? 40 : 6000));
-    add.run(id, "prior:internal:0", "#_size", i * 1000);
-  }
-  add.run("PPSA01111", "prior", "#_last_access_time", "2026-11-27 18:01:41.970");
-  add.run("PPSA01111", "prior:internal:0", "#_last_access_time_17807457", "2026-11-27 18:01:41.970");
-  add.run("PPSA03333", "prior", "#_last_access_time", "2026-12-13 10:41:39.971");
-  add.run("PPSA02222", "prior", "#_last_access_time_17807457", "2026-12-01 09:00:00.000");
+  for (let i = 0; i < 3000; i++) add.run(0, "x".repeat(i % 50 ? 40 : 6000), `CUSA${String(i).padStart(5, "0")}`, "2026-11-01 08:00:00.000", null);
+  add.run(52403, null, "PPSA01111", "2026-11-27 18:20:00.000", "2026-11-27 18:01:41.970");
+  add.run(7200, null, "PPSA03333", "2026-12-13 10:41:39.971", "2026-12-13 10:32:40.847");
+  // Registered but never played: the console only touched its access time.
+  add.run(0, null, "PPSA02222", "2026-12-10 09:40:29.950", null);
   db.exec("COMMIT");
+  db.exec("INSERT INTO tbl_iconinfo_0394294358 VALUES ('PPSA02222', 999, '2026-12-01 09:00:00.000')");
   db.close();
-  // Time played per user, columns in another order than the console's, and another user's table.
-  const app = new DatabaseSync(join(root, APP_DB));
-  app.exec(`CREATE TABLE tbl_iconinfo_0${USER}("playedTimeOnConsole" INTEGER DEFAULT 0, note TEXT DEFAULT 'a, b', titleId TEXT NOT NULL, PRIMARY KEY(titleId));
-    CREATE TABLE tbl_iconinfo_0394294358(titleId TEXT, playedTimeOnConsole INTEGER);
-    INSERT INTO tbl_iconinfo_0${USER} VALUES (52403, NULL, 'PPSA01111'), (0, NULL, 'PPSA03333'), (7200, NULL, 'PPSA02222');
-    INSERT INTO tbl_iconinfo_0394294358 VALUES ('PPSA03333', 999);`);
-  app.close();
   server = await startServer(root, { HAUL_USER: USER });
 });
 
@@ -61,14 +54,15 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("each game has when the console last played it, from its app database", async () => {
-  expect(await lastPlayed()).toEqual({ PPSA01111: "2026-11-27 18:01:41.970", PPSA02222: null, PPSA03333: "2026-12-13 10:41:39.971" });
+test("each game has when the signed-in user last played it, and a game only registered has none", async () => {
+  expect(await lastPlayed()).toEqual({ PPSA01111: "2026-11-27 18:01:41.970", PPSA02222: null, PPSA03333: "2026-12-13 10:32:40.847" });
 });
 
 test("each game has how long the signed-in user played it, and nothing when nobody is signed in", async () => {
-  expect(await playTime()).toEqual({ PPSA01111: 52403, PPSA02222: 7200, PPSA03333: null });
+  expect(await playTime()).toEqual({ PPSA01111: 52403, PPSA02222: null, PPSA03333: 7200 });
   const nobody = await startServer(root, { HAUL_USER: "0" });
   expect(await playTime(nobody)).toEqual({ PPSA01111: null, PPSA02222: null, PPSA03333: null });
+  expect(Object.values(Object.fromEntries((await games(nobody)).map((g) => [g.titleId, g.lastPlayed ?? null])))).toEqual([null, null, null]);
   await nobody.stop();
 });
 
