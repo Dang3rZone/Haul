@@ -167,17 +167,34 @@ svg {
   min-height: 44px;
 }
 
+/* Quieter than Report a bug: small muted text, red when pointed at or focused. */
 .quit {
   display: flex;
   align-items: center;
-  margin-top: 8px;
+  align-self: flex-start;
   min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.quit:hover,
+.quit:focus {
+  color: var(--danger);
+  background: none;
+}
+
+.quit:focus {
+  outline-color: var(--danger);
 }
 
 .quit svg {
-  width: 18px;
-  height: 18px;
-  margin-right: 8px;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: 0;
 }
 
 .quit-confirm {
