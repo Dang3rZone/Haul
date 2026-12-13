@@ -17,5 +17,7 @@ typedef int (*sqlite_row_t)(const sqlite_value_t *cols, int count, void *ctx);
 
 /* Reads every row of `table` in the SQLite database file at `path`, read-only, with no SQLite library: the
  * console's own databases (#107). Rows too big for their page (they go on in overflow pages) are skipped.
- * Returns 0, or -1 when the file can't be read, isn't a database or has no such table. */
-int sqlite_rows(const char *path, const char *table, sqlite_row_t row, void *ctx);
+ * With `names` (NULL-terminated), `at` gets each name's column index from the table's CREATE TABLE, or -1, since
+ * the column order can differ between firmwares. Returns 0, or -1 when the file can't be read, isn't a database
+ * or has no such table. */
+int sqlite_rows(const char *path, const char *table, const char *const *names, int *at, sqlite_row_t row, void *ctx);

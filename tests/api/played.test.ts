@@ -8,6 +8,8 @@ import { startServer, type Server } from "./server";
 let server: Server;
 let root: string;
 const DB = "system_data/priv/mms/appinfo.db";
+const APP_DB = "system_data/priv/mms/app.db";
+const USER = "394294359"; // 0x17807457, the signed-in user
 
 function file(path: string, content: string | Buffer = "") {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -15,8 +17,10 @@ function file(path: string, content: string | Buffer = "") {
 }
 
 const param = (id: string) => `{ "titleId": "${id}", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "${id}" } } }`;
-const games = async () => (await (await fetch(server.base + "/api/games")).json()).games as { titleId: string; lastPlayed?: string }[];
+type Played = { titleId: string; lastPlayed?: string; playTime?: number };
+const games = async (s = server) => (await (await fetch(s.base + "/api/games")).json()).games as Played[];
 const lastPlayed = async () => Object.fromEntries((await games()).map((g) => [g.titleId, g.lastPlayed ?? null]));
+const playTime = async (s = server) => Object.fromEntries((await games(s)).map((g) => [g.titleId, g.playTime ?? null]));
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-played-"));
@@ -42,7 +46,14 @@ beforeAll(async () => {
   add.run("PPSA02222", "prior", "#_last_access_time_17807457", "2026-12-01 09:00:00.000");
   db.exec("COMMIT");
   db.close();
-  server = await startServer(root);
+  // Time played per user, columns in another order than the console's, and another user's table.
+  const app = new DatabaseSync(join(root, APP_DB));
+  app.exec(`CREATE TABLE tbl_iconinfo_0${USER}("playedTimeOnConsole" INTEGER DEFAULT 0, note TEXT DEFAULT 'a, b', titleId TEXT NOT NULL, PRIMARY KEY(titleId));
+    CREATE TABLE tbl_iconinfo_0394294358(titleId TEXT, playedTimeOnConsole INTEGER);
+    INSERT INTO tbl_iconinfo_0${USER} VALUES (52403, NULL, 'PPSA01111'), (0, NULL, 'PPSA03333'), (7200, NULL, 'PPSA02222');
+    INSERT INTO tbl_iconinfo_0394294358 VALUES ('PPSA03333', 999);`);
+  app.close();
+  server = await startServer(root, { HAUL_USER: USER });
 });
 
 afterAll(async () => {
@@ -52,6 +63,13 @@ afterAll(async () => {
 
 test("each game has when the console last played it, from its app database", async () => {
   expect(await lastPlayed()).toEqual({ PPSA01111: "2026-11-27 18:01:41.970", PPSA02222: null, PPSA03333: "2026-12-13 10:41:39.971" });
+});
+
+test("each game has how long the signed-in user played it, and nothing when nobody is signed in", async () => {
+  expect(await playTime()).toEqual({ PPSA01111: 52403, PPSA02222: 7200, PPSA03333: null });
+  const nobody = await startServer(root, { HAUL_USER: "0" });
+  expect(await playTime(nobody)).toEqual({ PPSA01111: null, PPSA02222: null, PPSA03333: null });
+  await nobody.stop();
 });
 
 test("a database that can't be read leaves the games without it", async () => {

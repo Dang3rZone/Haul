@@ -1,3 +1,6 @@
+const SORTS = ["size", "played", "time"] as const;
+type Sort = (typeof SORTS)[number] | null;
+
 /** Where the user is, kept in the URL hash so a refresh (or a bookmark) lands in the same place. */
 export type Place = {
   view: "games" | "files" | "reclaim";
@@ -6,8 +9,8 @@ export type Place = {
   q: string;
   /** The What filter: a game kind, or null for all. */
   kind: string | null;
-  /** Games order: by name, "size" for biggest first, or "played" for the longest not played first. */
-  sort: "size" | "played" | null;
+  /** Games order: by name, "size" for biggest first, "played" for the longest not played first, or "time" for the least played first. */
+  sort: Sort;
   path: string | null;
 };
 
@@ -20,7 +23,7 @@ export function readPlace(): Place {
     folder: params.get("folder"),
     q: params.get("q") ?? "",
     kind: params.get("kind"),
-    sort: params.get("sort") === "size" || params.get("sort") === "played" ? (params.get("sort") as "size" | "played") : null,
+    sort: SORTS.find((s) => s === params.get("sort")) ?? null,
     path: params.get("path"),
   };
 }

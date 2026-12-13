@@ -82,7 +82,7 @@ static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
             const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update, const char *packing,
             int mounted, const played_t *played) {
-  const char *last = title_id[0] ? played_last(played, title_id) : NULL;
+  const played_entry_t *p = title_id[0] ? played_find(played, title_id) : NULL;
 
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
@@ -101,10 +101,11 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   if(update) strbuf_append(body, ",\"update\":true");
   if(packing) strbuf_appendf(body, ",\"packing\":\"%s\"", packing);
   if(mounted) strbuf_append(body, ",\"mounted\":true");
-  if(last) {
+  if(p && p->when[0]) {
     strbuf_append(body, ",\"lastPlayed\":");
-    strbuf_append_json_string(body, last);
+    strbuf_append_json_string(body, p->when);
   }
+  if(p && p->seconds) strbuf_appendf(body, ",\"playTime\":%llu", p->seconds);
   strbuf_append(body, "}");
   *sep = ",";
 }

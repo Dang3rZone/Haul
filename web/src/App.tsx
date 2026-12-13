@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownWideNarrow, FolderTree, History, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
+import { ArrowDownWideNarrow, FolderTree, History, Hourglass, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
 import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Pin, type Running, type Task, type Update } from "./api";
 import { formatBytes } from "./format";
@@ -290,12 +290,13 @@ export function App() {
   const visible = inWhere
     .filter((g) => !kind || g.kind === kind)
     .filter((g) => !query || g.name.toLowerCase().includes(query) || g.titleId?.toLowerCase().includes(query))
-    // By size, games still being measured (or unreadable) go last. By last played, the oldest first and games the
-    // console has no time for last. Ties keep the name order.
+    // By size, games still being measured (or unreadable) go last. By last played, the oldest first, and by time
+    // played, the least first, with games the console has no time for last. Ties keep the name order.
     .sort(
       (a, b) =>
         (sort === "size" && (sizeOf(b) ?? -1) - (sizeOf(a) ?? -1)) ||
         (sort === "played" && +(playedKey(a) > playedKey(b)) - +(playedKey(a) < playedKey(b))) ||
+        (sort === "time" && (a.playTime || Infinity) - (b.playTime || Infinity)) ||
         a.name.localeCompare(b.name),
     );
   const closeDelete = () => {
@@ -462,6 +463,9 @@ export function App() {
                   </button>
                   <button aria-pressed={sort === "played"} aria-label="Sort by last played" onClick={() => setSort(sort === "played" ? null : "played")}>
                     <History aria-hidden="true" />
+                  </button>
+                  <button aria-pressed={sort === "time"} aria-label="Sort by time played" onClick={() => setSort(sort === "time" ? null : "time")}>
+                    <Hourglass aria-hidden="true" />
                   </button>
                 </div>
                 <div className="layout-toggle">
