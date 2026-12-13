@@ -156,4 +156,5 @@ Deliberate gaps, so nobody fixes them by accident.
 - One task at a time, and the history is lost when Haul restarts.
 - A running delete can't be cancelled, nor can Put back.
 - A folder tar is streamed straight from disk, and a download already running isn't stopped by a task that starts after it. If the folder changes meanwhile, a resume restarts from zero (its ETag changes) and a file that shrank is padded with zeros. Only folders and regular files go in the tar, links are skipped.
+- Transfer speed is the network's (measured 13 Dec, #78): a download to a PC on a gigabit cable ran at about 105 MB/s, the link's own limit, and one to a laptop on Wi-Fi at 18 to 23 MB/s, uploads at about 13 MB/s. The drives are faster: a 4 GB copy from internal storage to USB 1 on the console took 23 s (about 187 MB/s). So nothing in Haul is tuned further.
 - No login. Haul is a LAN tool and anyone on the network can use it, but web pages from other sites can't.
