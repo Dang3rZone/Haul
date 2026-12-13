@@ -303,8 +303,8 @@ search_visit(const char *path, const struct stat *st, void *ctx) {
   return 0;
 }
 
-/* Names (and game names) matching `q` on every game drive: /data, and every other drive except its user/
- * folder. One tree walk per drive, so it takes as long as listing them all, and the first SEARCH_MAX results. */
+/* Names (and game names) matching `q` on every game drive: /data, every other drive except its user/ folder,
+ * and each drive's installs (user/app). It takes as long as walking them all, and stops after SEARCH_MAX. */
 enum MHD_Result
 api_files_search(struct MHD_Connection *conn, const drives_t *drives) {
   const char *q = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "q");
@@ -315,13 +315,16 @@ api_files_search(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_append(&body, "{\"results\":[");
   for(size_t i = 0; i < drives->count && s.count <= SEARCH_MAX; i++) {
     const drive_t *d = &drives->drive[i];
+    const char *tops[2] = {d->roots[0], d->apps};
     char user[PATH_MAX];
 
     if(snprintf(user, sizeof(user), "%s/user", d->roots[0]) >= (int)sizeof(user)) continue;
-    s.root = d->roots[0];
-    s.skip = strcmp(d->id, "internal") ? user : NULL;
     s.drive = d->label;
-    tree_walk(s.root, search_visit, NULL, &s);
+    for(int j = 0; j < 2 && s.count <= SEARCH_MAX; j++) {
+      s.root = tops[j];
+      s.skip = !j && strcmp(d->id, "internal") ? user : NULL;
+      tree_walk(s.root, search_visit, NULL, &s);
+    }
   }
   strbuf_appendf(&body, "],\"more\":%s}", s.count > SEARCH_MAX ? "true" : "false");
   return http_send_json(conn, MHD_HTTP_OK, &body);

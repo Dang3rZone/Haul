@@ -23,7 +23,10 @@ beforeAll(async () => {
   file("data/homebrew/PPSA01234/sce_sys/param.json", '{ "titleId": "PPSA01234", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Metaphor" } } }');
   file("data/notes/metaphor-save.txt");
   file("mnt/usb0/games/Metaphor.exfat");
-  file("mnt/usb0/user/app/PPSA01234/metaphor.bin");
+  file("user/app/PPSA01234/app.pkg");
+  file("user/appmeta/PPSA01234/param.json", '{ "titleId": "PPSA01234", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Metaphor" } } }');
+  file("mnt/usb0/user/app/PPSA05555/metaphor.bin");
+  file("mnt/usb0/user/appmeta/PPSA05555/metaphor.png");
   file("mnt/usb0/.haul-7/Metaphor.exfat");
   for (let i = 0; i < 205; i++) file(`mnt/usb0/many/clip${i}.mp4`);
   server = await startServer(root);
@@ -34,14 +37,16 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-test("finds names and game names on every drive, case-insensitive, with each one's drive", async () => {
+test("finds names and game names on every drive and in its installs, case-insensitive, with each one's drive", async () => {
   const { status, body } = await search("METAPHOR");
   expect(status).toBe(200);
   expect(body).toEqual({
     results: [
       { path: join(root, "data/homebrew/PPSA01234"), drive: "Internal", folder: true, title: "Metaphor" },
       { path: join(root, "data/notes/metaphor-save.txt"), drive: "Internal", folder: false, title: null },
+      { path: join(root, "user/app/PPSA01234"), drive: "Internal", folder: true, title: "Metaphor" },
       { path: join(root, "mnt/usb0/games/Metaphor.exfat"), drive: "USB 1", folder: false, title: null },
+      { path: join(root, "mnt/usb0/user/app/PPSA05555/metaphor.bin"), drive: "USB 1", folder: false, title: null },
     ],
     more: false,
   });
