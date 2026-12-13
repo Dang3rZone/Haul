@@ -32,8 +32,8 @@ int sceUserServiceGetForegroundUser(uint32_t *user);
 
 /* The signed-in user, asked at every launch since Haul can start at boot before anyone signs in. 0 when
  * nobody is: a game started for no user opens and closes at once. */
-static uint32_t
-foreground_user(void) {
+unsigned
+play_user(void) {
   uint32_t user;
 
   sceUserServiceInitialize(0); /* answers "already initialized" after the first call */
@@ -48,9 +48,11 @@ launch(const char *title_id, uint32_t user) {
   return (uint32_t)sceLncUtilLaunchApp(title_id, 0, &param);
 }
 #else
-static uint32_t
-foreground_user(void) {
-  return 1;
+unsigned
+play_user(void) {
+  const char *user = getenv("HAUL_USER");
+
+  return user ? (unsigned)strtoul(user, 0, 10) : 1;
 }
 
 /* The tests' stand-in: notes the title ID in the file HAUL_LAUNCH names, and answers HAUL_LAUNCH_CODE (hex). */
@@ -115,7 +117,7 @@ api_play(struct MHD_Connection *conn, const drives_t *drives) {
   if(running.title_id[0] && !replacing) {
     return answer(conn, MHD_HTTP_CONFLICT, id, "another game is running", running.title_id);
   }
-  if(!(user = foreground_user())) return answer(conn, MHD_HTTP_CONFLICT, id, "nobody is signed in", 0);
+  if(!(user = play_user())) return answer(conn, MHD_HTTP_CONFLICT, id, "nobody is signed in", 0);
   code = launch(id, user);
   /* A positive answer is the new app's ID. With another game running the call answers an error, yet the
    * console closes that game and starts this one. */

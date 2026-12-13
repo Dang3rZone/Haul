@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -155,7 +156,56 @@ walk(const db_t *db, unsigned root, sqlite_row_t row, void *ctx) {
 typedef struct {
   const char *table;
   unsigned root;
+  const char *const *names;
+  int *at;
 } find_t;
+
+/* Fills `at` with the index of each of `names` among the column definitions of a CREATE TABLE statement: the
+ * comma-separated parts of its outer parentheses up to the first table constraint. Quoted names and strings
+ * are skipped whole. */
+static void
+columns(const char *sql, size_t len, const char *const *names, int *at) {
+  static const char *const constraints[] = {"CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN"};
+  const char *p = memchr(sql, '(', len), *end = sql + len;
+  int index = 0, depth = 1, start = 1;
+
+  for(int n = 0; names[n]; n++) at[n] = -1;
+  if(!p) return;
+  for(p++; p < end && depth > 0; p++) {
+    if(start && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') {
+      const char *name = p, *close;
+      size_t n;
+
+      start = 0;
+      if(*p == '"' || *p == '`' || *p == '[') {
+        close = memchr(p + 1, *p == '[' ? ']' : *p, (size_t)(end - p - 1));
+        if(!close) return;
+        name = p + 1;
+        n = (size_t)(close - name);
+        p = close;
+      } else {
+        for(n = 0; p + n < end && (p[n] == '_' || (p[n] | 32) - 'a' < 26u || p[n] - '0' < 10u); n++);
+        for(size_t c = 0; c < sizeof(constraints) / sizeof(constraints[0]); c++) {
+          if(n == strlen(constraints[c]) && !strncasecmp(name, constraints[c], n)) return;
+        }
+        if(!n) continue;
+        p += n - 1;
+      }
+      for(int k = 0; names[k]; k++) {
+        if(strlen(names[k]) == n && !strncmp(name, names[k], n)) at[k] = index;
+      }
+    } else if(*p == '\'') {
+      const char *close = memchr(p + 1, '\'', (size_t)(end - p - 1));
+      if(!close) return;
+      p = close;
+    } else if(*p == '(') depth++;
+    else if(*p == ')') depth--;
+    else if(*p == ',' && depth == 1) {
+      index++;
+      start = 1;
+    }
+  }
+}
 
 /* sqlite_schema rows: type, name, tbl_name, rootpage, sql. */
 static int
@@ -167,12 +217,14 @@ find_table(const sqlite_value_t *cols, int count, void *ctx) {
      cols[1].type != SQLITE_TEXT || cols[1].len != len || memcmp(cols[1].text, f->table, len) || cols[3].type != SQLITE_INT)
     return 0;
   f->root = cols[3].i > 0 && cols[3].i <= 0xffffffffLL ? (unsigned)cols[3].i : 0;
+  if(f->names) columns(count > 4 && cols[4].type == SQLITE_TEXT ? cols[4].text : "", count > 4 && cols[4].type == SQLITE_TEXT ? cols[4].len : 0,
+                       f->names, f->at);
   return 1;
 }
 
 int
-sqlite_rows(const char *path, const char *table, sqlite_row_t row, void *ctx) {
-  find_t f = {table, 0};
+sqlite_rows(const char *path, const char *table, const char *const *names, int *at, sqlite_row_t row, void *ctx) {
+  find_t f = {table, 0, names, at};
   db_t db = {0};
   unsigned char *data;
   struct stat st;

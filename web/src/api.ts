@@ -32,6 +32,8 @@ export type Game = {
   mounted?: boolean;
   /** When the console last played this title, in its own UTC text ("2026-11-27 18:01:41.970"), when it has. */
   lastPlayed?: string;
+  /** Seconds the signed-in user played this title, when the console has any. */
+  playTime?: number;
 };
 
 export type FileEntry = {

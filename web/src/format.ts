@@ -11,6 +11,12 @@ export function formatBytes(bytes: number): string {
   return unit === 0 ? `${value} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
 }
 
+/** Time played in hours and minutes: "45m", "14h 33m". */
+export function playedFor(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
 /** How long ago the console's UTC time text was, in whole days: "Today", "Yesterday", "16 days ago", then months and years. */
 export function playedAgo(text: string, now = Date.now()): string {
   const days = Math.floor((now - Date.parse(text.replace(" ", "T") + "Z")) / 86400000);
