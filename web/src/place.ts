@@ -6,8 +6,8 @@ export type Place = {
   q: string;
   /** The What filter: a game kind, or null for all. */
   kind: string | null;
-  /** Games order: by name, or "size" for biggest first. */
-  sort: "size" | null;
+  /** Games order: by name, "size" for biggest first, or "played" for the longest not played first. */
+  sort: "size" | "played" | null;
   path: string | null;
 };
 
@@ -20,7 +20,7 @@ export function readPlace(): Place {
     folder: params.get("folder"),
     q: params.get("q") ?? "",
     kind: params.get("kind"),
-    sort: params.get("sort") === "size" ? "size" : null,
+    sort: params.get("sort") === "size" || params.get("sort") === "played" ? (params.get("sort") as "size" | "played") : null,
     path: params.get("path"),
   };
 }

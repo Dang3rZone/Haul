@@ -10,3 +10,12 @@ export function formatBytes(bytes: number): string {
   }
   return unit === 0 ? `${value} B` : `${value.toFixed(1)} ${UNITS[unit]}`;
 }
+
+/** How long ago the console's UTC time text was, in whole days: "Today", "Yesterday", "16 days ago", then months and years. */
+export function playedAgo(text: string, now = Date.now()): string {
+  const days = Math.floor((now - Date.parse(text.replace(" ", "T") + "Z")) / 86400000);
+  if (!(days >= 1)) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 60) return `${days} days ago`;
+  return days < 730 ? `${Math.floor(days / 30)} months ago` : `${Math.floor(days / 365)} years ago`;
+}

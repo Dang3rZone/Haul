@@ -30,6 +30,8 @@ export type Game = {
   packing?: Packing;
   /** True when a loader mounted this copy: the one its tile uses. */
   mounted?: boolean;
+  /** When the console last played this title, in its own UTC text ("2026-11-27 18:01:41.970"), when it has. */
+  lastPlayed?: string;
 };
 
 export type FileEntry = {
