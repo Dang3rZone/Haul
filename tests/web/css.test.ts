@@ -91,3 +91,14 @@ test("a Games list row fits a 390 px phone", () => {
   // Version, size and Also on stay in the details' one column instead of adding columns of their own.
   document.querySelectorAll("dd").forEach((dd) => expect(getComputedStyle(dd).gridColumnStart).toBe("auto"));
 });
+
+test("Quit Haul is quieter than Report a bug: small borderless text, red when pointed at or focused, still a 44 px target", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  document.body.innerHTML = `<aside class="sidebar"><button class="report-bug"></button><button class="quit"></button></aside>`;
+  const quit = getComputedStyle(document.querySelector(".quit")!);
+  expect([quit.fontSize, quit.borderStyle, quit.minHeight, quit.alignSelf]).toEqual(["13px", "none", "44px", "flex-start"]);
+  const rules = Array.from(document.styleSheets[0].cssRules) as CSSStyleRule[];
+  const red = rules.filter((r) => /var\(--danger\)/.test(r.style?.color ?? "")).map((r) => r.selectorText).join(",");
+  expect(red).toContain(".quit:hover");
+  expect(red).toContain(".quit:focus");
+});

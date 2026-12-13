@@ -10,6 +10,7 @@ import { GameCard } from "./GameCard";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
 import { PlayGame } from "./Play";
+import { QuitButton } from "./Quit";
 import { Reclaim } from "./Reclaim";
 import { RestoreDialog } from "./RestoreDialog";
 import { Report } from "./Report";
@@ -172,6 +173,7 @@ export function App() {
   // The Report a bug dialog, with the log search it opens on ("" opens the report).
   const [reporting, setReporting] = useState<string | null>(null);
   const [version, setVersion] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [view, setView] = useState<Place["view"]>(start.view);
   const [layout, setLayout] = useLayout();
@@ -257,6 +259,12 @@ export function App() {
       </p>
     );
   }
+  if (stopped)
+    return (
+      <p role="status" className="loading">
+        Haul has stopped. Load haul.elf again to start it.
+      </p>
+    );
   if (!drives) return <p className="loading">Loading…</p>;
 
   const drive = drives.find((d) => d.id === driveId);
@@ -396,6 +404,7 @@ export function App() {
         <button className="report-bug" onClick={() => setReporting("")}>
           Report a bug
         </button>
+        <QuitButton onQuit={() => setStopped(true)} />
         {/* The running version, so a test build is told apart at a glance. With a newer release out, its notes
          * would only confuse. */}
         {version && (
