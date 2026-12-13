@@ -2,6 +2,14 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.8.2] - 2026-12-13
+
+### Added
+- Games show when you last played them, read from the console's own records, so you can spot what you haven't touched in months.
+- Sort by last played in Games puts the games you haven't played longest first.
+- Reclaim's duplicates say when the game was last played.
+- `lastPlayed` in GET /api/games.
+
 ## [0.8.1] - 2026-12-13
 
 ### Added
