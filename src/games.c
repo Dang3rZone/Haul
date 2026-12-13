@@ -14,6 +14,7 @@
 #include "http.h"
 #include "loader.h"
 #include "meta.h"
+#include "played.h"
 #include "tree.h"
 
 static const char *image_exts[] = {".exfat", ".ffpkg", ".ffpfs", ".ffpfsc"};
@@ -80,7 +81,9 @@ games_folder_packing(const char *dir) {
 static void
 append_item(strbuf_t *body, const char **sep, const char *drive, const char *kind, const char *name,
             const char *title_id, const char *path, int icon, const struct stat *st, const char *version, int dlc, int update, const char *packing,
-            int mounted) {
+            int mounted, const played_t *played) {
+  const char *last = title_id[0] ? played_last(played, title_id) : NULL;
+
   strbuf_appendf(body, "%s{\"drive\":\"%s\",\"kind\":\"%s\",\"name\":", *sep, drive, kind);
   strbuf_append_json_string(body, name);
   strbuf_append(body, ",\"titleId\":");
@@ -98,6 +101,10 @@ append_item(strbuf_t *body, const char **sep, const char *drive, const char *kin
   if(update) strbuf_append(body, ",\"update\":true");
   if(packing) strbuf_appendf(body, ",\"packing\":\"%s\"", packing);
   if(mounted) strbuf_append(body, ",\"mounted\":true");
+  if(last) {
+    strbuf_append(body, ",\"lastPlayed\":");
+    strbuf_append_json_string(body, last);
+  }
   strbuf_append(body, "}");
   *sep = ",";
 }
@@ -146,7 +153,8 @@ image_meta(const char *loader, const char *appmeta, const char *path, char *titl
 }
 
 static void
-scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, const char *loader, const char *appmeta) {
+scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root, const char *loader, const char *appmeta,
+          const played_t *played) {
   DIR *dir = opendir(root);
   struct dirent *e;
 
@@ -169,7 +177,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       if(snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", path) >= (int)sizeof(icon)) continue;
       append_item(body, sep, drive, "folder", name[0] ? name : e->d_name, title_id[0] ? title_id : "",
                   path, !stat(icon, &ist) && S_ISREG(ist.st_mode), NULL, version, 0, 0, games_folder_packing(path),
-                  loader_mounted_at(loader, path));
+                  loader_mounted_at(loader, path), played);
     } else if(S_ISREG(st.st_mode)) {
       const char *kind = games_file_kind(e->d_name);
       int package = kind && !strcmp(kind, "package"), dlc = 0, update = 0, icon = 0;
@@ -181,7 +189,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
       else if(!strcmp(kind, "image")) icon = image_meta(loader, appmeta, path, title_id, name, version);
       if(!title_id[0]) games_title_id(e->d_name, title_id);
       append_item(body, sep, drive, kind, name[0] ? name : e->d_name, title_id, path, icon, &st, version, dlc, update, NULL,
-                  loader_mounted_at(loader, path));
+                  loader_mounted_at(loader, path), played);
     }
   }
   closedir(dir);
@@ -190,7 +198,7 @@ scan_root(strbuf_t *body, const char **sep, const char *drive, const char *root,
 /* Games installed through the console (store games and FPKGs) live in <drive>/user/app/<title ID>. They're
  * listed so everything is in one place, but never moved: the console's own database points at them. */
 static void
-scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta) {
+scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const char *internal_meta, const played_t *played) {
   const char *metas[2] = {drive->appmeta, strcmp(drive->appmeta, internal_meta) ? internal_meta : NULL};
   DIR *dir = opendir(drive->apps);
   struct dirent *e;
@@ -219,7 +227,7 @@ scan_installed(strbuf_t *body, const char **sep, const drive_t *drive, const cha
       if(snprintf(meta, sizeof(meta), "%s/%s", drive->appmeta, id) >= (int)sizeof(meta)) continue;
     }
     append_item(body, sep, drive->id, "installed", name, title_id[0] ? title_id : id, path, pkg_icon || appmeta_icon(meta),
-                NULL, version, 0, 0, NULL, 0);
+                NULL, version, 0, 0, NULL, 0, played);
   }
   closedir(dir);
 }
@@ -245,12 +253,15 @@ games_list(const drives_t *drives, strbuf_t *body) {
   /* One call to the loader for the whole list, whatever the number of images. */
   const char *loader = loader_games(&reply);
   const char *sep = "";
+  played_t played;
 
+  played_read(&played);
   strbuf_append(body, "{\"games\":[");
   for(size_t i = 0; i < drives->count; i++) {
-    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(body, &sep, d[i].id, d[i].roots[r], loader, d[0].appmeta);
+    for(size_t r = 0; r < DRIVE_ROOTS; r++) scan_root(body, &sep, d[i].id, d[i].roots[r], loader, d[0].appmeta, &played);
   }
-  for(size_t i = 0; i < drives->count; i++) scan_installed(body, &sep, &d[i], d[0].appmeta);
+  for(size_t i = 0; i < drives->count; i++) scan_installed(body, &sep, &d[i], d[0].appmeta, &played);
+  played_free(&played);
   strbuf_free(&reply);
   strbuf_appendf(body, "],\"loader\":%s}", loader ? "true" : "false");
 }
