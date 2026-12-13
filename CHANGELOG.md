@@ -2,6 +2,13 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.8.1] - 2026-12-13
+
+### Added
+- Every drive, next to the Files search box, searches all your game drives at once and opens the folder of the result you pick.
+- What's new ends with a line asking for a star on GitHub, and the README shows the PS5 firmware Haul is tested on.
+- GET /api/files/search.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
