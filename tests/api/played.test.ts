@@ -29,6 +29,8 @@ beforeAll(async () => {
   const db = new DatabaseSync(join(root, DB));
   db.exec("CREATE TABLE tbl_version(version INT); CREATE TABLE tbl_appinfo(titleId TEXT NOT NULL,metaDataId TEXT,key INT NOT NULL,val,PRIMARY KEY(titleId, metaDataId, key));");
   const add = db.prepare("INSERT INTO tbl_appinfo VALUES (?, ?, ?, ?)");
+  // One transaction: a commit per row syncs the disk each time, which took over 10 s on CI.
+  db.exec("BEGIN");
   for (let i = 0; i < 3000; i++) {
     const id = `CUSA${String(i).padStart(5, "0")}`;
     add.run(id, "prior:internal:0", "AGE_LEVEL", "x".repeat(i % 50 ? 40 : 6000));
@@ -38,6 +40,7 @@ beforeAll(async () => {
   add.run("PPSA01111", "prior:internal:0", "#_last_access_time_17807457", "2026-11-27 18:01:41.970");
   add.run("PPSA03333", "prior", "#_last_access_time", "2026-12-13 10:41:39.971");
   add.run("PPSA02222", "prior", "#_last_access_time_17807457", "2026-12-01 09:00:00.000");
+  db.exec("COMMIT");
   db.close();
   server = await startServer(root);
 });
