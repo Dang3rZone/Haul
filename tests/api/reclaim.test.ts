@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { appinfo, registered } from "./appinfo";
 import { startServer, type Server } from "./server";
 
 // Leftovers in Reclaim (#48): registrations whose game is gone, empty app folders and orphan appmeta.
@@ -62,6 +63,7 @@ beforeEach(() => {
   stub(GONE);
   appmeta(GONE, "Gone Game");
   loaderReply = listing(entry(at("data/homebrew/Gone.pkg"), GONE, false));
+  appinfo(root, { [GONE]: registered(GONE) });
 });
 
 test("a registration whose game is gone is listed with its name and size, and cleaned by the uninstall call", async () => {

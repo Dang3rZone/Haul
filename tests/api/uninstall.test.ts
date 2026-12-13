@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { appinfo, registered } from "./appinfo";
 import { startServer, type Server } from "./server";
 
 // Clean uninstall (#48): a Games or Reclaim delete of the last copy of a registered game removes its stub
@@ -64,6 +65,7 @@ beforeEach(() => {
   file(`user/appmeta/${ID}/param.json`, "{}");
   file(`data/cache/${ID}/app.img`, "cache");
   loaderReply = listing(entry(at("data/homebrew/Game")));
+  appinfo(root, { [ID]: registered(ID), HAUL00001: registered("HAUL00001") });
 });
 
 test("the last copy takes its stub and appmeta with it, and a runtime path that still exists is no copy", async () => {
@@ -119,4 +121,24 @@ test("never installs, app tiles or Haul's own tile", async () => {
   expect(await lastUninstallLine()).toContain("uninstall HAUL00001: skipped, Haul's own tile");
   expect(called()).toBe("");
   expect(existsSync(at(`user/app/${ID}`))).toBe(true);
+});
+
+test("a title the console lists as installed is never uninstalled, even with no app.pkg Haul can find", async () => {
+  // A package installed over a loader's registration, on the M.2 SSD: Haul saw no install, the console's call took it.
+  appinfo(root, { [ID]: `/user/appmeta/${ID}` });
+  await remove(at("data/homebrew/Game"));
+  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: skipped, the console doesn't list it as a loader's game`);
+  expect(called()).toBe("");
+  expect(existsSync(at(`user/appmeta/${ID}`))).toBe(true);
+});
+
+test("no record of the title, or no readable appinfo.db, is never uninstalled", async () => {
+  appinfo(root, {});
+  await remove(at("data/homebrew/Game"));
+  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: skipped, the console doesn't list it as a loader's game`);
+  rmSync(at("system_data"), { recursive: true });
+  folderGame("data/homebrew/Game");
+  await remove(at("data/homebrew/Game"));
+  expect(await lastUninstallLine()).toContain(`uninstall ${ID}: skipped, the console doesn't list it as a loader's game`);
+  expect(called()).toBe("");
 });

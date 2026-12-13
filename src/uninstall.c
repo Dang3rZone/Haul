@@ -21,6 +21,7 @@
 #include "meta.h"
 #include "repack.h"
 #include "running.h"
+#include "sqlite.h"
 #include "tree.h"
 
 #ifdef __PROSPERO__
@@ -62,6 +63,40 @@ uninstall_call(const char *title_id, const char *app, const char *meta) {
 #endif
 }
 
+typedef struct {
+  const char *want; /* "/user/app/<title ID>/sce_sys" */
+  const char *title_id;
+  int registered;   /* 1 when found and it's the loader's, -1 when found and it isn't */
+} record_t;
+
+static int
+metadata_path(const sqlite_value_t *cols, int count, void *ctx) {
+  record_t *r = ctx;
+  static const char key[] = "_metadata_path";
+
+  if(count < 4 || cols[0].type != SQLITE_TEXT || cols[0].len != strlen(r->title_id) || memcmp(cols[0].text, r->title_id, cols[0].len) ||
+     cols[2].type != SQLITE_TEXT || cols[2].len != strlen(key) || memcmp(cols[2].text, key, cols[2].len))
+    return 0;
+  if(r->registered >= 0)
+    r->registered = cols[3].type == SQLITE_TEXT && cols[3].len == strlen(r->want) && !memcmp(cols[3].text, r->want, cols[3].len) ? 1 : -1;
+  return 0;
+}
+
+/* True when the console's own records say a loader registered the title: its metadata sits in its app
+ * folder's sce_sys, where an install keeps it in /user/appmeta. The console's uninstall call removes the
+ * title wherever it is installed, M.2 included, so anything else is never uninstalled. */
+static int
+loader_registered(const char *title_id) {
+  char path[PATH_MAX], want[64];
+  record_t r = {want, title_id, 0};
+
+  snprintf(want, sizeof(want), "/user/app/%s/sce_sys", title_id);
+  if(snprintf(path, sizeof(path), "%s/system_data/priv/mms/appinfo.db", drives_root_prefix()) >= (int)sizeof(path) ||
+     sqlite_rows(path, "tbl_appinfo", NULL, NULL, metadata_path, &r))
+    return 0;
+  return r.registered == 1;
+}
+
 /* Why the title must not be uninstalled, or NULL. */
 static const char *
 refusal(const drives_t *drives, const char *title_id) {
@@ -92,6 +127,7 @@ blocked(const drives_t *drives, const char *list, const strbuf_t *games, const c
   char key[32];
 
   if(why) return why;
+  if(!loader_registered(title_id)) return "the console doesn't list it as a loader's game";
   snprintf(key, sizeof(key), "\"titleId\":\"%s\"", title_id);
   return games->failed || strstr(games->data, key) || loader_copy_left(list, title_id) ? "a copy is left" : NULL;
 }
