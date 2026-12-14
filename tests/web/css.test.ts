@@ -96,6 +96,8 @@ test("a Games list row gives the name its own line with at least 180 px at any w
   expect([shown(".info"), shown(".title-line"), shown(".details"), shown(".meta"), shown(".place")]).toEqual(["block", "flex", "block", "inline", "inline"]);
   for (const dd of ["version", "size", "played", "time"]) expect(shown(`.${dd}`), dd).toBe("inline");
   expect([shown("dt"), shown(".also")]).toEqual(["none", "block"]);
+  // Copies elsewhere say what they are, since the labels are hidden.
+  expect(getComputedStyle(document.querySelector(".also")!, "::before").content).toBe('"Also on "');
 });
 
 test("a game card lays out every part on its own: the list row's wrappers are no boxes there", () => {

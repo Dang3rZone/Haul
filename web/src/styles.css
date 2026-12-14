@@ -815,8 +815,10 @@ p.update {
   color: var(--copper-hi);
 }
 
+/* Its label is hidden with the others, so the line says it itself. */
 .list .meta .also::before {
-  content: none;
+  content: "Also on ";
+  font-family: var(--body);
 }
 
 .list .haul {
