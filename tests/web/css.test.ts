@@ -76,20 +76,32 @@ test("a Files row keeps its size beside the name when a game name line follows",
 
 // The list view's fixed columns made a 390 px phone scroll sideways. jsdom skips @media and has no layout,
 // so this applies the phone rules itself and adds up a row's fixed widths.
-test("a Games list row fits a 390 px phone", () => {
-  const css = readFileSync(join(dir, "styles.css"), "utf8");
-  document.head.innerHTML = `<style>${css}${css.match(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/)![1]}</style>`;
-  document.body.innerHTML = `<ul class="games list"><li class="game"><div class="info"><dl class="meta"><dd class="version"></dd><dd class="size"></dd><dd class="also"></dd></dl></div></li></ul>`;
-  // Each column's px (a minmax counts its minimum) plus the gaps between the columns.
-  const fixed = (selector: string) => {
-    const { gridTemplateColumns, gridColumnGap } = getComputedStyle(document.querySelector(selector)!);
-    const columns = gridTemplateColumns.match(/minmax\([^)]*\)|\S+/g)!;
-    return columns.reduce((sum, column) => sum + parseFloat(column.replace("minmax(", "")), 0) + (columns.length - 1) * parseFloat(gridColumnGap);
-  };
-  // 390 px less the page's padding (32 px a side) and the row's (12 px plus a 1 px border a side).
-  expect(fixed(".game") + fixed(".info")).toBeLessThanOrEqual(300);
-  // Version, size and Also on stay in the details' one column instead of adding columns of their own.
-  document.querySelectorAll("dd").forEach((dd) => expect(getComputedStyle(dd).gridColumnStart).toBe("auto"));
+// Room for the name in a Games list row at a window width: the row's fixed columns and gaps, less the page's
+// padding (32 px a side), the row's (12 px plus a 1 px border a side) and the sidebar above 900 px.
+const css = readFileSync(join(dir, "styles.css"), "utf8");
+const phone = css.match(/@media \(max-width: 600px\) \{([\s\S]*?)\n\}/)![1];
+function listRow(width: number) {
+  document.head.innerHTML = `<style>${css}${width <= 600 ? phone : ""}</style>`;
+  document.body.innerHTML = `<ul class="games list"><li class="game"><div class="info"><div class="title-line"><span class="name"></span><span class="playing"></span></div><div class="details"><span class="place"></span><span class="title-id"></span><dl class="meta"><dt></dt><dd class="version"></dd><dd class="size"></dd><dd class="played"></dd><dd class="time"></dd><dd class="also"></dd></dl></div></div></li></ul>`;
+  const { gridTemplateColumns, gridColumnGap } = getComputedStyle(document.querySelector(".game")!);
+  const columns = gridTemplateColumns.match(/minmax\([^)]*\)|\S+/g)!;
+  const fixed = columns.reduce((sum, column) => sum + parseFloat(column.replace("minmax(", "")), 0) + (columns.length - 1) * parseFloat(gridColumnGap);
+  return width - 64 - 26 - (width > 900 ? 280 : 0) - fixed;
+}
+const shown = (selector: string) => getComputedStyle(document.querySelector(selector)!).display;
+
+test("a Games list row gives the name its own line with at least 180 px at any width (#188)", () => {
+  for (const width of [390, 600, 601, 667, 740, 900, 901, 1000, 1020, 1200, 1920]) expect(listRow(width), `${width} px`).toBeGreaterThanOrEqual(180);
+  // The name and Playing share one line, and every detail sits inline in one line under it, whatever is shown.
+  expect([shown(".info"), shown(".title-line"), shown(".details"), shown(".meta"), shown(".place")]).toEqual(["block", "flex", "block", "inline", "inline"]);
+  for (const dd of ["version", "size", "played", "time"]) expect(shown(`.${dd}`), dd).toBe("inline");
+  expect([shown("dt"), shown(".also")]).toEqual(["none", "block"]);
+});
+
+test("a game card lays out every part on its own: the list row's wrappers are no boxes there", () => {
+  document.head.innerHTML = `<style>${css}</style>`;
+  document.body.innerHTML = `<ul class="games grid"><li class="game"><div class="info"><div class="title-line"></div><div class="details"></div></div></li></ul>`;
+  expect([shown(".title-line"), shown(".details")]).toEqual(["contents", "contents"]);
 });
 
 test("Quit Haul is quieter than Report a bug: small borderless text, red when pointed at or focused, still a 44 px target", () => {

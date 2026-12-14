@@ -52,39 +52,45 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
         <span className={`kind kind-${game.kind}`}>{badge(game)}</span>
       </div>
       <div className="info">
-        <span className="name">{game.name}</span>
-        {running && <span className="playing">Playing</span>}
-        <span className="place">{place}</span>
-        <span className="title-id">{game.titleId}</span>
-        {/* Labelled rows, so a long version or size gets its own line instead of crowding the title ID. */}
-        <dl className="meta">
-          {game.version && (
-            <>
-              <dt>Version</dt>
-              <dd className="version">v{game.version}</dd>
-            </>
-          )}
-          <dt>Size</dt>
-          <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
-          {game.lastPlayed && (
-            <>
-              <dt>Last played</dt>
-              <dd className="played">{playedAgo(game.lastPlayed)}</dd>
-            </>
-          )}
-          {game.playTime && (
-            <>
-              <dt>Time played</dt>
-              <dd className="time">{playedFor(game.playTime)}</dd>
-            </>
-          )}
-          {alsoOn.length > 0 && (
-            <>
-              <dt>Also on</dt>
-              <dd className="also">{alsoOn.join(", ")}</dd>
-            </>
-          )}
-        </dl>
+        {/* In a list row the name and Playing make one line and the rest one details line under it. A card lays
+            out every part on its own, so both wrappers are display: contents there. */}
+        <div className="title-line">
+          <span className="name">{game.name}</span>
+          {running && <span className="playing">Playing</span>}
+        </div>
+        <div className="details">
+          <span className="place">{place}</span>
+          <span className="title-id">{game.titleId}</span>
+          {/* Labelled rows, so a long version or size gets its own line instead of crowding the title ID. */}
+          <dl className="meta">
+            {game.version && (
+              <>
+                <dt>Version</dt>
+                <dd className="version">v{game.version}</dd>
+              </>
+            )}
+            <dt>Size</dt>
+            <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
+            {game.lastPlayed && (
+              <>
+                <dt>Last played</dt>
+                <dd className="played">{playedAgo(game.lastPlayed)}</dd>
+              </>
+            )}
+            {game.playTime && (
+              <>
+                <dt>Time played</dt>
+                <dd className="time">{playedFor(game.playTime)}</dd>
+              </>
+            )}
+            {alsoOn.length > 0 && (
+              <>
+                <dt>Also on</dt>
+                <dd className="also">{alsoOn.join(", ")}</dd>
+              </>
+            )}
+          </dl>
+        </div>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
           They get Play instead, which other copies have in their Haul to panel. */}
