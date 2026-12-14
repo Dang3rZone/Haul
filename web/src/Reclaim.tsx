@@ -3,6 +3,7 @@ import { cleanLeftover, confirmLanguages, fetchLeftovers, isNewer, isRunning, re
 import { shoulder } from "./close";
 import { Modal, RemoveLanguages } from "./FileActions";
 import { formatBytes, playedAgo } from "./format";
+import { t } from "./i18n";
 
 type Props = {
   drives: Drive[];
@@ -72,8 +73,8 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
     const frees = langs.shelf ? langs.shelf.size : removable.reduce((sum, l) => sum + l.size!, 0);
     const named = (tag: string) => langs.languages.find((l) => l.tag === tag)?.name ?? tag;
     const note = langs.shelf
-      ? `${langs.shelf.languages.map(named).join(", ")} removed. Start the game once, then Confirm.`
-      : `${removable.length} ${removable.length === 1 ? "language" : "languages"} to remove`;
+      ? t("{languages} removed. Start the game once, then Confirm.", { languages: langs.shelf.languages.map(named).join(", ") })
+      : t(removable.length === 1 ? "{n} language to remove" : "{n} languages to remove", { n: removable.length });
     return langs.shelf || frees >= MIN_TRIM ? [{ game, langs, frees, note }] : [];
   });
   trims.sort((a, b) => b.frees - a.frees);
@@ -109,23 +110,23 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
   return (
     <>
       <header className="toolbar">
-        <h1>Reclaim</h1>
+        <h1>{t("Reclaim")}</h1>
       </header>
-      <div className="kinds" aria-label="Drives">
+      <div className="kinds" aria-label={t("Drives")}>
         {chips.map((id) => (
           <button key={id || "all"} aria-pressed={driveId === id} onClick={() => setDriveId(id)}>
-            {id ? drives.find((d) => d.id === id)!.label : "All"}
+            {id ? drives.find((d) => d.id === id)!.label : t("All")}
             <span className="count">{total(id)}</span>
           </button>
         ))}
       </div>
-      <h2 className="section-title">Duplicates</h2>
+      <h2 className="section-title">{t("Duplicates")}</h2>
       <ul className="dupes">
         {shown.map((copies) => (
           <li key={copies[0].game.titleId} className="dupe">
             <p className="name">
               {copies[0].game.name} <span className="title-id">{copies[0].game.titleId}</span>
-              {copies[0].game.lastPlayed && <span className="played">Last played {playedAgo(copies[0].game.lastPlayed).toLowerCase()}</span>}
+              {copies[0].game.lastPlayed && <span className="played">{t("Last played {when}", { when: playedAgo(copies[0].game.lastPlayed).toLowerCase() })}</span>}
             </p>
             <ul>
               {copies.map(({ game, why }) => {
@@ -135,10 +136,10 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
                     <span className="place">{placeOf(game) + (game.version ? ` v${game.version}` : "")}</span>
                     <span className="size">{typeof size === "number" ? formatBytes(size) : ""}</span>
                     {why ? (
-                      <span className="why">{why}</span>
+                      <span className="why">{t(why)}</span>
                     ) : (
-                      <button className="danger" onClick={() => onDelete(game)} aria-label={`Delete ${game.name} on ${placeOf(game)}`}>
-                        Delete
+                      <button className="danger" onClick={() => onDelete(game)} aria-label={t("Delete {name} on {place}", { name: game.name, place: placeOf(game) })}>
+                        {t("Delete")}
                       </button>
                     )}
                   </li>
@@ -150,8 +151,8 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
       </ul>
       {(shownTrims.length > 0 || checking > 0) && (
         <>
-          <h2 className="section-title">Languages</h2>
-          {checking > 0 && <p aria-busy="true">{`Checking ${checking} ${checking === 1 ? "game" : "games"}…`}</p>}
+          <h2 className="section-title">{t("Languages")}</h2>
+          {checking > 0 && <p aria-busy="true">{t(checking === 1 ? "Checking {n} game…" : "Checking {n} games…", { n: checking })}</p>}
           <ul className="dupes">
             <li className="dupe">
               <ul>
@@ -163,20 +164,20 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
                     </span>
                     <span className="size">{formatBytes(frees)}</span>
                     {isRunning(game, running) ? (
-                      <span className="why">Playing</span>
+                      <span className="why">{t("Playing")}</span>
                     ) : langs.shelf ? (
                       <span className="actions">
-                        <button onClick={() => act(game.path, restoreLanguages(game.path))} aria-label={`Put back ${game.name}'s languages`}>
-                          Put back
+                        <button onClick={() => act(game.path, restoreLanguages(game.path))} aria-label={t("Put back {name}'s languages", { name: game.name })}>
+                          {t("Put back")}
                         </button>
-                        <button className="danger" onClick={() => act(game.path, confirmLanguages(game.path))} aria-label={`Confirm ${game.name}'s removed languages`}>
-                          Confirm
+                        <button className="danger" onClick={() => act(game.path, confirmLanguages(game.path))} aria-label={t("Confirm {name}'s removed languages", { name: game.name })}>
+                          {t("Confirm")}
                         </button>
                       </span>
                     ) : (
                       <span className="actions">
-                        <button onClick={() => setPicking(game)} aria-label={`Remove languages from ${game.name}`}>
-                          Remove languages…
+                        <button onClick={() => setPicking(game)} aria-label={t("Remove languages from {name}", { name: game.name })}>
+                          {t("Remove languages…")}
                         </button>
                       </span>
                     )}
@@ -189,16 +190,16 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
       )}
       {shownLeft.length > 0 && (
         <>
-          <h2 className="section-title">Leftovers</h2>
+          <h2 className="section-title">{t("Leftovers")}</h2>
           <ul className="dupes">
             <li className="dupe">
               <ul>
                 {shownLeft.map((l) => (
                   <li key={l.titleId || l.path} className="copy leftover">
                     <span className="place">
-                      {l.name || "Unknown game"} <span className="title-id">{l.titleId}</span>
+                      {l.name || t("Unknown game")} <span className="title-id">{l.titleId}</span>
                       <span className="note">
-                        {errors[l.titleId || l.path!] || (l.kind === "registration" ? "Tile of a deleted game" : l.kind === "languages" ? "Removed languages of a deleted game" : "Left by a deleted game")}
+                        {errors[l.titleId || l.path!] || t(l.kind === "registration" ? "Tile of a deleted game" : l.kind === "languages" ? "Removed languages of a deleted game" : "Left by a deleted game")}
                       </span>
                     </span>
                     <span className="size">{formatBytes(l.size)}</span>
@@ -206,9 +207,9 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
                       className="danger"
                       disabled={cleaning !== null}
                       onClick={() => (l.path ? act(l.path, confirmLanguages(l.path)) : clean(l.titleId))}
-                      aria-label={`Delete what's left of ${l.name || l.titleId}`}
+                      aria-label={t("Delete what's left of {name}", { name: l.name || l.titleId })}
                     >
-                      {cleaning === l.titleId ? "Deleting…" : "Delete"}
+                      {cleaning === l.titleId ? t("Deleting…") : t("Delete")}
                     </button>
                   </li>
                 ))}
@@ -217,9 +218,9 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
           </ul>
         </>
       )}
-      {shown.length === 0 && shownLeft.length === 0 && shownTrims.length === 0 && checking === 0 && <p className="empty">Nothing to free here.</p>}
+      {shown.length === 0 && shownLeft.length === 0 && shownTrims.length === 0 && checking === 0 && <p className="empty">{t("Nothing to free here.")}</p>}
       {picking && languages[picking.path] && (
-        <Modal label={`Remove languages: ${picking.name}`} onClose={() => setPicking(null)}>
+        <Modal label={t("Remove languages: {name}", { name: picking.name })} onClose={() => setPicking(null)}>
           <RemoveLanguages
             path={picking.path}
             langs={languages[picking.path]}

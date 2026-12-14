@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { fetchText, fileUrl, type FileEntry } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
+import { t } from "./i18n";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 /** Bigger text files are slow to draw in the PS5 browser, so they aren't shown. */
@@ -25,7 +26,7 @@ export function Viewer({ path, entry, onClose }: Props) {
     fetchText(path)
       .then((body) => {
         if (!current) return;
-        if (body.slice(0, 8192).indexOf("\u0000") >= 0) return setError("This looks like a binary file, so there's nothing to read here.");
+        if (body.slice(0, 8192).indexOf("\u0000") >= 0) return setError(t("This looks like a binary file, so there's nothing to read here."));
         if (/\.json$/i.test(entry.name)) {
           try {
             return setText(JSON.stringify(JSON.parse(body), null, 2));
@@ -35,7 +36,7 @@ export function Viewer({ path, entry, onClose }: Props) {
         }
         setText(body);
       })
-      .catch((e: Error) => current && setError(`Could not read it: ${e.message}`));
+      .catch((e: Error) => current && setError(t("Could not read it: {error}", { error: e.message })));
     return () => {
       current = false;
     };
@@ -43,28 +44,28 @@ export function Viewer({ path, entry, onClose }: Props) {
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet viewer" role="dialog" aria-modal="true" aria-label={`View ${entry.name}`} onClick={(e) => e.stopPropagation()}>
+      <aside className="sheet viewer" role="dialog" aria-modal="true" aria-label={t("View {name}", { name: entry.name })} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
-            <p className="eyebrow">View</p>
+            <p className="eyebrow">{t("View")}</p>
             <h2>{entry.name}</h2>
             <p className="now">
               {path}
               {entry.size !== null && ` · ${formatBytes(entry.size)}`}
             </p>
           </div>
-          <button className="icon" onClick={onClose} aria-label="Close">
+          <button className="icon" onClick={onClose} aria-label={t("Close")}>
             <X aria-hidden="true" />
           </button>
         </header>
         {image ? (
           <img className="preview" src={fileUrl(path)} alt={entry.name} />
         ) : tooBig ? (
-          <p className="note">Too big to show here ({formatBytes(entry.size ?? 0)}). Up to {formatBytes(TEXT_MAX)} can be viewed.</p>
+          <p className="note">{t("Too big to show here ({size}). Up to {max} can be viewed.", { size: formatBytes(entry.size ?? 0), max: formatBytes(TEXT_MAX) })}</p>
         ) : error ? (
           <p role="alert">{error}</p>
         ) : text === null ? (
-          <p className="note">Loading…</p>
+          <p className="note">{t("Loading…")}</p>
         ) : (
           <pre className="text">{text}</pre>
         )}

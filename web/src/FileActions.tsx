@@ -19,6 +19,7 @@ import {
 import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
+import { t } from "./i18n";
 
 export type Selected = { path: string; entry: FileEntry };
 /** Copied, or cut to be moved. */
@@ -52,40 +53,40 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   const picker = useRef<HTMLInputElement>(null);
   return (
-    <div className="actions" role="toolbar" aria-label="File actions">
+    <div className="actions" role="toolbar" aria-label={t("File actions")}>
       <button onClick={onView} disabled={!isFile}>
         <Eye aria-hidden="true" />
-        View
+        {t("View")}
       </button>
       {/* Folders are measured only on game drives, the same rule as folder downloads. Game files anywhere. */}
       <button onClick={onInfo} disabled={!(isFile ? gameFile(selected!.entry.name) : selected?.entry.folder && selected.entry.downloadable)}>
         <Info aria-hidden="true" />
-        Info
+        {t("Info")}
       </button>
       {/* A plain GET the browser downloads itself, so it can pause and resume it. */}
       <form method="get" action="/api/files/download" target={DOWNLOAD_FRAME}>
         <input type="hidden" name="path" value={selected?.path ?? ""} />
         <button type="submit" disabled={!selected?.entry.downloadable}>
           <Download aria-hidden="true" />
-          Download
+          {t("Download")}
         </button>
       </form>
       <button onClick={onNewFolder} disabled={!canAdd}>
         <FolderPlus aria-hidden="true" />
-        New folder
+        {t("New folder")}
       </button>
       {/* The PS5's browser has nothing to upload from. */}
       {!onPs5() && (
         <>
           <button onClick={() => picker.current?.click()} disabled={!canAdd}>
             <Upload aria-hidden="true" />
-            Upload
+            {t("Upload")}
           </button>
           <input
             ref={picker}
             type="file"
             hidden
-            aria-label="File to upload"
+            aria-label={t("File to upload")}
             onChange={(e) => {
               const file = e.target.files?.[0];
               // Cleared, so picking the same file again (to resume it) fires again.
@@ -98,37 +99,37 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
       {/* Pins the open folder, where New folder and Paste go, as a paste destination. */}
       <button onClick={onPin} disabled={!canAdd && !pinned}>
         {pinned ? <PinOff aria-hidden="true" /> : <PinIcon aria-hidden="true" />}
-        {pinned ? "Unpin here" : "Pin here"}
+        {pinned ? t("Unpin here") : t("Pin here")}
       </button>
       <button onClick={onRename} disabled={!canChange}>
         <Pencil aria-hidden="true" />
-        Rename
+        {t("Rename")}
       </button>
       <button onClick={onCopy} disabled={!selected}>
         <Copy aria-hidden="true" />
-        Copy
+        {t("Copy")}
       </button>
       <button onClick={onCut} disabled={!canChange}>
         <Scissors aria-hidden="true" />
-        Cut
+        {t("Cut")}
       </button>
       {/* A copy stays until it's cancelled, so it can be pasted more than once. A cut goes with its paste. */}
       <span className={clipboard ? "paste-group armed" : "paste-group"}>
         <button onClick={onPaste} disabled={!canAdd || !clipboard}>
           <ClipboardPaste aria-hidden="true" />
-          {clipboard ? `Paste ${clipboard.entry.name}` : "Paste"}
+          {clipboard ? t("Paste {name}", { name: clipboard.entry.name }) : t("Paste")}
         </button>
         {clipboard && (
-          <button className="cancel-copy" onClick={onCancelCopy} aria-label={`Cancel ${clipboard.cut ? "moving" : "copying"} ${clipboard.entry.name}`} title="Cancel (Esc)">
+          <button className="cancel-copy" onClick={onCancelCopy} aria-label={clipboard.cut ? t("Cancel moving {name}", { name: clipboard.entry.name }) : t("Cancel copying {name}", { name: clipboard.entry.name })} title={t("Cancel (Esc)")}>
             <X aria-hidden="true" />
           </button>
         )}
       </span>
       <button className="danger" onClick={onDelete} disabled={!canChange}>
         <Trash2 aria-hidden="true" />
-        Delete
+        {t("Delete")}
       </button>
-      <span className="selected-name">{selected ? selected.entry.name : "Select a file or folder"}</span>
+      <span className="selected-name">{selected ? selected.entry.name : t("Select a file or folder")}</span>
     </div>
   );
 }
@@ -137,14 +138,14 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
  * gone shows as missing and can only be unpinned. Full paths, since many drives have a homebrew folder. */
 export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste: (path: string) => void; onUnpin: (path: string) => void }) {
   return (
-    <div className="actions" role="toolbar" aria-label="Pinned folders">
+    <div className="actions" role="toolbar" aria-label={t("Pinned folders")}>
       {pins.map((pin) => (
         <span key={pin.path} className="paste-group armed">
-          <button onClick={() => onPaste(pin.path)} disabled={pin.missing} title={`Paste into ${pin.path}`}>
+          <button onClick={() => onPaste(pin.path)} disabled={pin.missing} title={t("Paste into {path}", { path: pin.path })}>
             <PinIcon aria-hidden="true" />
-            {pin.missing ? `${pin.path} (missing)` : pin.path}
+            {pin.missing ? t("{path} (missing)", { path: pin.path }) : pin.path}
           </button>
-          <button className="cancel-copy" onClick={() => onUnpin(pin.path)} aria-label={`Unpin ${pin.path}`}>
+          <button className="cancel-copy" onClick={() => onUnpin(pin.path)} aria-label={t("Unpin {path}", { path: pin.path })}>
             <X aria-hidden="true" />
           </button>
         </span>
@@ -191,10 +192,10 @@ export function DownloadFrame() {
   };
   return (
     <>
-      <iframe name={DOWNLOAD_FRAME} title="Downloads" hidden onLoad={(e) => read(e.currentTarget)} />
+      <iframe name={DOWNLOAD_FRAME} title={t("Downloads")} hidden onLoad={(e) => read(e.currentTarget)} />
       {error && (
-        <Modal label="Could not download" onClose={() => setError(null)}>
-          <h2>Could not download</h2>
+        <Modal label={t("Could not download")} onClose={() => setError(null)}>
+          <h2>{t("Could not download")}</h2>
           <p role="alert">{error}</p>
           <div className="modal-buttons">
             <button className="primary" autoFocus onClick={() => setError(null)}>
@@ -209,7 +210,7 @@ export function DownloadFrame() {
 
 /** Why a queued call failed, in words. */
 const failure = (e: Error) =>
-  e instanceof ApiError && e.body.error === "not enough space" ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.` : e.message;
+  e instanceof ApiError && e.body.error === "not enough space" ? t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) }) : e.message;
 
 /** Picks the languages the game folder `path` keeps (#172, #164): ticked ones stay, and the default and the
  * console's always do. `size` is the game's size when the removal rewrites packs and so needs space, else null.
@@ -229,8 +230,8 @@ export function RemoveLanguages({ path, langs, size, onQueued, onBack }: { path:
     });
   return (
     <>
-      <h2>Remove languages</h2>
-      <p>Ticked languages stay. The default and the console's language always do.</p>
+      <h2>{t("Remove languages")}</h2>
+      <p>{t("Ticked languages stay. The default and the console's language always do.")}</p>
       <div className="langs">
         {shown.map((l) => (
           <label key={l.tag}>
@@ -241,15 +242,15 @@ export function RemoveLanguages({ path, langs, size, onQueued, onBack }: { path:
         ))}
       </div>
       <p>
-        {removed.length ? `Frees ${formatBytes(frees)} once you confirm. Start the game once before you do.` : "Untick the languages to remove."}
-        {size !== null && ` Needs about ${formatBytes(size - frees)} free on this drive while it works.`}
+        {removed.length ? t("Frees {size} once you confirm. Start the game once before you do.", { size: formatBytes(frees) }) : t("Untick the languages to remove.")}
+        {size !== null && ` ${t("Needs about {size} free on this drive while it works.", { size: formatBytes(size - frees) })}`}
       </p>
-      <p>Until you confirm or put them back, the game can crash if a removed language is picked in its settings.</p>
+      <p>{t("Until you confirm or put them back, the game can crash if a removed language is picked in its settings.")}</p>
       {error && <p role="alert">{error}</p>}
       <div className="modal-buttons">
-        <button onClick={onBack}>Back</button>
+        <button onClick={onBack}>{t("Back")}</button>
         <button className="primary" autoFocus disabled={!removed.length} onClick={() => removeLanguages(path, removed.map((l) => l.tag)).then(onQueued, (e: Error) => setError(failure(e)))}>
-          Remove
+          {t("Remove")}
         </button>
       </div>
     </>
@@ -290,7 +291,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
   };
   if (picking && info)
     return (
-      <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
+      <Modal label={t("Info: {name}", { name: target.entry.name })} onClose={onClose}>
         <RemoveLanguages
           path={target.path}
           langs={langs}
@@ -304,44 +305,44 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
       </Modal>
     );
   return (
-    <Modal label={`Info: ${target.entry.name}`} onClose={onClose}>
+    <Modal label={t("Info: {name}", { name: target.entry.name })} onClose={onClose}>
       <h2>{target.entry.name}</h2>
       {error ? (
-        <p role="alert">Could not measure it: {error}</p>
+        <p role="alert">{t("Could not measure it: {error}", { error })}</p>
       ) : !info ? (
-        <p aria-busy="true">Measuring…</p>
+        <p aria-busy="true">{t("Measuring…")}</p>
       ) : (
         <dl className="meta">
           {game && (
             <>
-              <dt>Game</dt>
+              <dt>{t("Game")}</dt>
               <dd>{game.name}</dd>
-              <dt>Title ID</dt>
+              <dt>{t("Title ID")}</dt>
               <dd>{game.titleId}</dd>
               {game.version && (
                 <>
-                  <dt>Version</dt>
+                  <dt>{t("Version")}</dt>
                   <dd>v{game.version}</dd>
                 </>
               )}
             </>
           )}
-          <dt>Size</dt>
-          <dd>{info.size === null ? "unknown" : formatBytes(info.size)}</dd>
+          <dt>{t("Size")}</dt>
+          <dd>{info.size === null ? t("unknown") : formatBytes(info.size)}</dd>
           {target.entry.folder && (
             <>
-              <dt>Files</dt>
-              <dd>{info.files === null ? "unknown" : info.files}</dd>
+              <dt>{t("Files")}</dt>
+              <dd>{info.files === null ? t("unknown") : info.files}</dd>
             </>
           )}
           {langs.languages.length > 0 && (
             <>
-              <dt>Languages</dt>
+              <dt>{t("Languages")}</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{langs.packing === "lz4" ? "can't list LZ4 packs yet" : langs.languages[0].size === null ? "unknown" : `${langs.languages.filter((l) => l.declared).length} declared${held.length ? "" : ", none in files of their own"}`}</dd>
+              <dd>{langs.packing === "lz4" ? t("can't list LZ4 packs yet") : langs.languages[0].size === null ? t("unknown") : t(held.length ? "{n} declared" : "{n} declared, none in files of their own", { n: langs.languages.filter((l) => l.declared).length })}</dd>
               {held.map((l) => (
                 <Fragment key={l.tag}>
-                  <dt>{`${l.name} (${l.tag})${l.default ? ", default" : ""}${l.declared ? "" : ", not declared"}`}</dt>
+                  <dt>{`${l.name} (${l.tag})${l.default ? t(", default") : ""}${l.declared ? "" : t(", not declared")}`}</dt>
                   <dd>{formatBytes(l.size!)}</dd>
                 </Fragment>
               ))}
@@ -349,28 +350,28 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
           )}
           {langs.shelf && (
             <>
-              <dt>Removed</dt>
+              <dt>{t("Removed")}</dt>
               <dd>{langs.shelf.languages.map(named).join(", ")}</dd>
             </>
           )}
         </dl>
       )}
-      {langs.shelf && <p>Start the game once, then Confirm.</p>}
+      {langs.shelf && <p>{t("Start the game once, then Confirm.")}</p>}
       {failed && <p role="alert">{failed}</p>}
       <div className="modal-buttons">
         {langs.shelf && (
           <>
-            <button onClick={() => queue(restoreLanguages(target.path))}>Put back</button>
-            <button onClick={() => queue(confirmLanguages(target.path))}>{`Confirm, frees ${formatBytes(langs.shelf.size)}`}</button>
+            <button onClick={() => queue(restoreLanguages(target.path))}>{t("Put back")}</button>
+            <button onClick={() => queue(confirmLanguages(target.path))}>{t("Confirm, frees {size}", { size: formatBytes(langs.shelf.size) })}</button>
           </>
         )}
         {removable && (
           <button onClick={() => setPicking(true)}>
-            Remove languages…
+            {t("Remove languages…")}
           </button>
         )}
         <button className="primary" onClick={onClose} autoFocus>
-          Close
+          {t("Close")}
         </button>
       </div>
     </Modal>
@@ -397,7 +398,7 @@ export function NamePrompt({ title, label, initial, action, error, onSubmit, onC
         {error && <p role="alert">{error}</p>}
         <div className="modal-buttons">
           <button type="button" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
           <button type="submit" className="primary" disabled={!name.trim()}>
             {action}
@@ -413,22 +414,23 @@ type ConfirmProps = { name: string; path: string; folder: boolean; size: string 
 /** Names exactly what goes before anything is deleted. */
 export function ConfirmDelete({ name, path, folder, size, lastCopy, error, onConfirm, onClose }: ConfirmProps) {
   return (
-    <Modal label={`Delete ${name}`} onClose={onClose}>
-      <h2>Delete {name}?</h2>
+    <Modal label={t("Delete {name}", { name })} onClose={onClose}>
+      <h2>{t("Delete {name}?", { name })}</h2>
       <p className="warning-text">
-        {folder ? "This folder and everything inside it" : "This file"}
-        {size ? ` (${size})` : ""} will be deleted for good. There's no bin to restore it from.
+        {folder
+          ? t(size ? "This folder and everything inside it ({size}) will be deleted for good. There's no bin to restore it from." : "This folder and everything inside it will be deleted for good. There's no bin to restore it from.", { size: size ?? "" })
+          : t(size ? "This file ({size}) will be deleted for good. There's no bin to restore it from." : "This file will be deleted for good. There's no bin to restore it from.", { size: size ?? "" })}
       </p>
       <p className="now">{path}</p>
       <LoaderWarning path={path} lastCopy={lastCopy} />
       {error && <p role="alert">{error}</p>}
       <div className="modal-buttons">
         <button onClick={onClose} autoFocus>
-          Keep it
+          {t("Keep it")}
         </button>
         <button className="danger solid" onClick={onConfirm}>
           <Trash2 aria-hidden="true" />
-          Delete
+          {t("Delete")}
         </button>
       </div>
     </Modal>

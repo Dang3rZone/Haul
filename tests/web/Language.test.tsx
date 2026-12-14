@@ -26,7 +26,7 @@ test("every text the page translates has its Spanish, and every Spanish entry is
   const translated = [...source.matchAll(/\bt\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string);
   expect(translated.length).toBeGreaterThan(100);
   // Text that is the same in both languages, so it needs no entry.
-  const same = ["Haul {name}"];
+  const same = ["Haul {name}", "Info", "Info: {name}"];
   expect(translated.filter((text) => !(text in es) && !same.includes(text))).toEqual([]);
   // Drive labels, kinds and badges reach t() through a variable, so they only appear as plain literals.
   expect(Object.keys(es).filter((text) => !source.includes(JSON.stringify(text)) && !drives.includes(JSON.stringify(text)))).toEqual([]);

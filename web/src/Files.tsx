@@ -6,6 +6,7 @@ import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
+import { t } from "./i18n";
 
 const day = (mtime: number) => new Date(mtime * 1000).toISOString().slice(0, 10);
 const join = (folder: string, name: string) => (folder === "/" ? "" : folder) + "/" + name;
@@ -69,7 +70,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       setColumns((cols) => [...cols.slice(0, depth), listing]);
       if (depth > 0) loadSize(listing.path);
     } catch (e) {
-      setError(`Could not open ${path}: ${(e as Error).message}`);
+      setError(t("Could not open {path}: {error}", { path: String(path), error: (e as Error).message }));
     }
   }
 
@@ -90,7 +91,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       setColumns(opened);
       opened.slice(1).forEach((listing) => loadSize(listing.path));
     } catch (e) {
-      if (current()) setError(`Could not open /: ${(e as Error).message}`);
+      if (current()) setError(t("Could not open {path}: {error}", { path: "/", error: (e as Error).message }));
     }
   }
 
@@ -144,25 +145,26 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       done(await searchDrives(text.trim()));
     } catch (e) {
       done(null);
-      setError(`Could not search every drive: ${(e as Error).message}`);
+      setError(t("Could not search every drive: {error}", { error: (e as Error).message }));
     }
   }
   const matches = (entry: FileEntry) => entry.name.toLowerCase().includes(query) || (!!entry.title && entry.title.toLowerCase().includes(query));
 
   const pinned = !!last && pins.some((pin) => pin.path === last.path);
-  const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(`Could not ${on ? "pin" : "unpin"} ${path}: ${e.message}`));
+  const pin = (path: string, on: boolean) => setPinned(path, on).then(onPins, (e: Error) => setError(t(on ? "Could not pin {path}: {error}" : "Could not unpin {path}: {error}", { path, error: e.message })));
 
-  /** A refused paste or upload: a name clash asks for another name, anything else is shown. */
-  function refused(e: unknown, action: string, clash: (suggestion: string) => Dialog, name?: string) {
+  /** A refused paste or upload: a name clash asks for another name, anything else is shown after `failure`
+   * ("Could not move Game"). */
+  function refused(e: unknown, failure: string, clash: (suggestion: string) => Dialog, name?: string) {
     if (e instanceof ApiError && e.body.error === "exists") {
-      setDialogError(name ? `${name} is taken there too.` : null);
+      setDialogError(name ? t("{name} is taken there too.", { name }) : null);
       return setDialog(clash(e.body.suggestion ?? ""));
     }
     closeDialog();
     setError(
       e instanceof ApiError && e.body.error === "not enough space"
-        ? `Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`
-        : `Could not ${action}: ${(e as Error).message}`,
+        ? t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) })
+        : `${failure}: ${(e as Error).message}`,
     );
   }
 
@@ -174,7 +176,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       closeDialog();
       onQueued?.();
     } catch (e) {
-      refused(e, `${clipboard.cut ? "move" : "copy"} ${clipboard.entry.name}`, (suggestion) => ({ kind: "copyas", suggestion, dest }), name);
+      refused(e, t(clipboard.cut ? "Could not move {name}" : "Could not copy {name}", { name: clipboard.entry.name }), (suggestion) => ({ kind: "copyas", suggestion, dest }), name);
     }
   }
 
@@ -189,7 +191,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       });
     } catch (e) {
       // Once the data is on its way, the task dock says how the upload ended.
-      if (!started || e instanceof ApiError) refused(e, `upload ${name ?? file.name}`, (suggestion) => ({ kind: "uploadas", suggestion, dest, file }), name);
+      if (!started || e instanceof ApiError) refused(e, t("Could not upload {name}", { name: name ?? file.name }), (suggestion) => ({ kind: "uploadas", suggestion, dest, file }), name);
     }
     if (started) {
       onUploading?.(false);
@@ -210,15 +212,15 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
   }, [columns.length]);
 
-  if (columns.length === 0) return error ? <p role="alert">{error}</p> : <p className="loading">Loading…</p>;
+  if (columns.length === 0) return error ? <p role="alert">{error}</p> : <p className="loading">{t("Loading…")}</p>;
 
   return (
-    <section className="browser" aria-label="Files">
+    <section className="browser" aria-label={t("Files")}>
       <header className="browser-bar">
-        <button className="icon" onClick={up} disabled={columns.length === 1} aria-label="Up">
+        <button className="icon" onClick={up} disabled={columns.length === 1} aria-label={t("Up")}>
           <ArrowUp aria-hidden="true" />
         </button>
-        <nav className="crumbs" aria-label="Path">
+        <nav className="crumbs" aria-label={t("Path")}>
           {columns.map((col, i) => (
             <button key={col.path} aria-current={i === columns.length - 1 ? "location" : undefined} onClick={() => setColumns(columns.slice(0, i + 1))}>
               {nameOf(col)}
@@ -229,8 +231,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
           <Search aria-hidden="true" />
           <input
             type="search"
-            placeholder="Search by name or game"
-            aria-label={every ? "Search every drive" : "Search this folder"}
+            placeholder={t("Search by name or game")}
+            aria-label={every ? t("Search every drive") : t("Search this folder")}
             value={text}
             onChange={(e) => setSearch({ ...search, text: e.target.value, found: null })}
             onKeyDown={(e) => every && e.key === "Enter" && searchEvery()}
@@ -238,10 +240,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
         </label>
         <div className="layout-toggle scope">
           <button aria-pressed={!every} onClick={() => setSearch({ ...search, every: false, found: null })}>
-            This folder
+            {t("This folder")}
           </button>
           <button aria-pressed={every} onClick={() => setSearch({ ...search, every: true, found: null })}>
-            Every drive
+            {t("Every drive")}
           </button>
         </div>
       </header>
@@ -268,10 +270,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
 
       <div className="columns" ref={strip}>
         {every && found ? (
-          <div className="column results" aria-label="Every drive">
+          <div className="column results" aria-label={t("Every drive")}>
             <div className="column-head">
-              <span className="column-name">Every drive</span>
-              <span className="column-meta">{found === "searching" ? "Searching…" : `${found.more ? "First " : ""}${found.results.length} found`}</span>
+              <span className="column-name">{t("Every drive")}</span>
+              <span className="column-meta">{found === "searching" ? t("Searching…") : t(found.more ? "First {n} found" : "{n} found", { n: found.results.length })}</span>
             </div>
             {found !== "searching" && (
               <ul className="entries">
@@ -297,7 +299,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
                 ))}
               </ul>
             )}
-            {found !== "searching" && !found.results.length && <p className="column-empty">Nothing on any drive matches the search.</p>}
+            {found !== "searching" && !found.results.length && <p className="column-empty">{t("Nothing on any drive matches the search.")}</p>}
           </div>
         ) : (
           columns.map((col, depth) => {
@@ -309,8 +311,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
               <div className="column-head">
                 <span className="column-name">{nameOf(col)}</span>
                 <span className="column-meta">
-                  {shown.length < col.entries.length && `${shown.length} of `}
-                  {col.entries.length} items
+                  {shown.length < col.entries.length ? t("{shown} of {n} items", { shown: shown.length, n: col.entries.length }) : t("{n} items", { n: col.entries.length })}
                   {depth > 0 && size !== null && ` · ${size === undefined ? "…" : formatBytes(size)}`}
                 </span>
               </div>
@@ -359,8 +360,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
                   );
                 })}
               </ul>
-              {col.entries.length === 0 && <p className="column-empty">This folder is empty.</p>}
-              {shown.length === 0 && col.entries.length > 0 && <p className="column-empty">Nothing here matches the search.</p>}
+              {col.entries.length === 0 && <p className="column-empty">{t("This folder is empty.")}</p>}
+              {shown.length === 0 && col.entries.length > 0 && <p className="column-empty">{t("Nothing here matches the search.")}</p>}
             </div>
           );
           })
@@ -369,10 +370,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       {viewing && <Viewer path={viewing.path} entry={viewing.entry} onClose={() => setViewing(null)} />}
       {dialog?.kind === "mkdir" && last && (
         <NamePrompt
-          title="New folder"
-          label="Name"
+          title={t("New folder")}
+          label={t("Name")}
           initial=""
-          action="Create"
+          action={t("Create")}
           error={dialogError}
           onClose={closeDialog}
           onSubmit={(name) =>
@@ -384,10 +385,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       )}
       {dialog?.kind === "rename" && (
         <NamePrompt
-          title={`Rename ${dialog.target.entry.name}`}
-          label="New name"
+          title={t("Rename {name}", { name: dialog.target.entry.name })}
+          label={t("New name")}
           initial={dialog.target.entry.name}
-          action="Rename"
+          action={t("Rename")}
           error={dialogError}
           onClose={closeDialog}
           onSubmit={(name) =>
@@ -402,10 +403,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       )}
       {dialog?.kind === "copyas" && clipboard && (
         <NamePrompt
-          title={`${clipboard.entry.name} is already there`}
-          label={clipboard.cut ? "Move as" : "Copy as"}
+          title={t("{name} is already there", { name: clipboard.entry.name })}
+          label={clipboard.cut ? t("Move as") : t("Copy as")}
           initial={dialog.suggestion}
-          action="Paste"
+          action={t("Paste")}
           error={dialogError}
           onClose={closeDialog}
           onSubmit={(name) => paste(dialog.dest, name)}
@@ -413,10 +414,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       )}
       {dialog?.kind === "uploadas" && (
         <NamePrompt
-          title={`${dialog.file.name} is already there`}
-          label="Upload as"
+          title={t("{name} is already there", { name: dialog.file.name })}
+          label={t("Upload as")}
           initial={dialog.suggestion}
-          action="Upload"
+          action={t("Upload")}
           error={dialogError}
           onClose={closeDialog}
           onSubmit={(name) => upload(dialog.dest, dialog.file, name)}
