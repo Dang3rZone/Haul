@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Truck } from "lucide-react";
 import { baseName, cancelTask, fetchTasks, type Task } from "./api";
 import { formatBytes } from "./format";
+import { t } from "./i18n";
 
 /** A task with its copy speed in bytes per second, once two polls have measured it. */
 type Shown = Task & { rate?: number };
@@ -75,26 +76,27 @@ type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => 
 /** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data", "Delete Game" or "Remove languages Game". */
 const title = (task: Task) =>
   task.kind === "remove languages" || task.kind === "put back languages"
-    ? `${task.kind[0].toUpperCase()}${task.kind.slice(1)} ${baseName(task.from)}`
+    ? t(task.kind === "remove languages" ? "Remove languages {name}" : "Put back languages {name}", { name: baseName(task.from) })
     : task.kind === "delete" || !task.to
-    ? `Delete ${baseName(task.from)}`
-    : `${task.kind === "copy" ? "Copy " : task.kind === "upload" ? "Upload " : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
+    ? t("Delete {name}", { name: baseName(task.from) })
+    : `${task.kind === "copy" ? `${t("Copy")} ` : task.kind === "upload" ? `${t("Upload")} ` : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
 
 /** "85.0 MB/s · 3 min left" for a running copy whose speed is known. */
 function speed(task: Shown) {
   if (!task.rate || task.total <= 0) return null;
   const left = (task.total - task.done) / task.rate;
   const min = Math.ceil(left / 60);
-  const time = left < 60 ? "under a minute" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
-  return `${formatBytes(task.rate)}/s · ${time} left`;
+  const time = left < 60 ? t("under a minute") : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+  return `${formatBytes(task.rate)}/s · ${t("{time} left", { time })}`;
 }
 
+/** English, shown through t(). */
 const STATE: Record<Task["state"], string> = { queued: "Waiting", running: "", done: "Done", failed: "Failed", canceled: "Canceled" };
 
 export function Tasks({ tasks, onCancel, onDismiss }: Props) {
   if (tasks.length === 0) return null;
   return (
-    <section className="tasks" aria-label="Moves">
+    <section className="tasks" aria-label={t("Moves")}>
       {[...tasks].reverse().map((task) => {
         const pct = task.total > 0 ? Math.floor((task.done / task.total) * 100) : 0;
         const rate = task.state === "running" && speed(task);
@@ -102,7 +104,7 @@ export function Tasks({ tasks, onCancel, onDismiss }: Props) {
           <div key={task.id} className={`task ${task.state}`}>
             <Truck className="task-icon" aria-hidden="true" />
             <span className="task-title">{title(task)}</span>
-            <span className="state">{task.state === "running" ? `${pct}%` : STATE[task.state]}</span>
+            <span className="state">{task.state === "running" ? `${pct}%` : t(STATE[task.state])}</span>
             {active(task) && (
               <span className="bar" aria-hidden="true">
                 <span style={{ width: `${task.state === "running" ? pct : 0}%` }} />
@@ -111,13 +113,13 @@ export function Tasks({ tasks, onCancel, onDismiss }: Props) {
             {rate && <span className="speed">{rate}</span>}
             {task.error && <span className="error">{task.error}</span>}
             {active(task) && (
-              <button onClick={() => cancelTask(task.id).finally(onCancel)} aria-label={`Cancel ${baseName(task.from)}`}>
-                Cancel
+              <button onClick={() => cancelTask(task.id).finally(onCancel)} aria-label={t("Cancel {name}", { name: baseName(task.from) })}>
+                {t("Cancel")}
               </button>
             )}
             {(task.state === "failed" || task.state === "canceled") && (
-              <button onClick={() => onDismiss(task.id)} aria-label={`Dismiss ${baseName(task.from)}`}>
-                Dismiss
+              <button onClick={() => onDismiss(task.id)} aria-label={t("Dismiss {name}", { name: baseName(task.from) })}>
+                {t("Dismiss")}
               </button>
             )}
           </div>
