@@ -688,6 +688,11 @@ p.update {
   color: var(--copper-hi);
 }
 
+.title-line,
+.details {
+  display: contents;
+}
+
 .title-id {
   font-family: var(--mono);
   font-size: 12px;
@@ -750,36 +755,70 @@ p.update {
   font-size: 22px;
 }
 
+/* One layout at every width (#188): the name line, then every detail in one line under it that wraps. */
 .list .info {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 90px 110px 80px;
-  grid-gap: 16px;
-  align-items: center;
+  display: block;
   padding: 0;
 }
 
+.list .title-line {
+  display: flex;
+  align-items: baseline;
+}
+
 .list .name {
+  flex: 0 1 auto;
+  min-width: 0;
   -webkit-line-clamp: 1;
 }
 
+.list .playing {
+  flex: none;
+  margin-left: 10px;
+}
+
+.list .details {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .list .meta {
-  display: contents;
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .list .meta dt {
   display: none;
 }
 
-.list .version {
-  grid-column: 4;
+.list .place,
+.list .meta dd {
+  display: inline;
+  font-size: inherit;
+  color: inherit;
+  white-space: normal;
 }
 
-.list .size {
-  grid-column: 5;
+.list .title-id::before,
+.list .meta dd::before {
+  content: " · ";
+  font-family: var(--body);
 }
 
-/* Under the place, on a second line. */
-.list .also {
-  grid-column: 2 / 6;
+/* Copies left elsewhere get their own copper line. */
+.list .meta .also {
+  display: block;
+  color: var(--copper-hi);
+}
+
+/* Its label is hidden with the others, so the line says it itself. */
+.list .meta .also::before {
+  content: "Also on ";
+  font-family: var(--body);
 }
 
 .list .haul {
@@ -1511,20 +1550,13 @@ button.danger.solid svg {
     margin-right: 0;
   }
 
-  /* A list row's details stack and Haul and Delete go under them, so the row fits a phone. */
+  /* Haul and Delete go under a list row's details, so the row fits a phone. */
   .games.list .game {
     grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .list .info {
     grid-column: 2 / -1;
-    grid-template-columns: minmax(0, 1fr);
-    grid-gap: 3px;
-  }
-
-  .list .meta dd {
-    grid-column: auto;
-    text-align: left;
   }
 
   .list .haul {

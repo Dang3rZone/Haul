@@ -40,6 +40,8 @@ test("version and size are labelled rows under the title ID, and a game without 
 test("the running copy reads Playing and can't be hauled until the game is closed", () => {
   const { container, getByRole } = render(<GameCard game={game} size={1} place="USB 1" index={0} running onMove={() => {}} onDelete={() => {}} />);
   expect(container.querySelector(".playing")?.textContent).toBe("Playing");
+  // On the name's line, so it never shifts the details in a list row.
+  expect(container.querySelector(".title-line .playing")).not.toBeNull();
   const haul = getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement;
   expect(haul.disabled).toBe(true);
   expect(haul.title).toBe("Close the game first");
