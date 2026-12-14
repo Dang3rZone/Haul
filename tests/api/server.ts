@@ -5,10 +5,12 @@ export type Server = { base: string; stop: () => Promise<void> };
 
 const BINARY = resolve(process.env.HAUL_BIN ?? "haul-linux");
 
-/** Starts the Linux build on a free port, with paths under `root`, and resolves once it listens. */
-export function startServer(root = "", env: Record<string, string> = {}): Promise<Server> {
+/** Starts the Linux build on a free port, with paths under `root`, and resolves once it listens. With `fileLimit`
+ * (in shell ulimit blocks) any write past that size fails, the way a full drive fails a copy partway. */
+export function startServer(root = "", env: Record<string, string> = {}, fileLimit?: number): Promise<Server> {
   return new Promise((done, fail) => {
-    const child = spawn(BINARY, [], {
+    const [command, args] = fileLimit ? ["sh", ["-c", `trap '' XFSZ; ulimit -f ${fileLimit}; exec "$0"`, BINARY]] : [BINARY, []];
+    const child = spawn(command, args, {
       env: { ...process.env, HAUL_PORT: "0", HAUL_ROOT: root, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
