@@ -6,6 +6,7 @@ import { useClose } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { DOWNLOAD_FRAME } from "./FileActions";
 import { PlayGame } from "./Play";
+import { t } from "./i18n";
 
 type Props = {
   game: Game;
@@ -40,12 +41,12 @@ export function Destination({ drive, root, fromDrive, size, busy = false, onPick
   const tooBig = incoming > drive.free;
   const used = drive.total - drive.free;
   const detail = sameDrive
-    ? "instant, same drive"
+    ? t("instant, same drive")
     : tooBig
-      ? `needs ${formatBytes(incoming - drive.free)} more`
+      ? t("needs {size} more", { size: formatBytes(incoming - drive.free) })
       : size === undefined
-        ? `${formatBytes(drive.free)} free`
-        : `${formatBytes(drive.free - incoming)} free after`;
+        ? t("{free} free", { free: formatBytes(drive.free) })
+        : t("{free} free after", { free: formatBytes(drive.free - incoming) });
 
   return (
     <li>
@@ -96,9 +97,9 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
       if (e instanceof ApiError && e.body.error === "exists") {
         setDest(root);
         setName(e.body.suggestion ?? "");
-        setError(`${newName ?? baseName(game.path)} already exists there.`);
+        setError(t("{name} already exists there.", { name: newName ?? baseName(game.path) }));
       } else if (e instanceof ApiError && e.body.error === "not enough space") {
-        setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
+        setError(t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) }));
       } else {
         setError((e as Error).message);
       }
@@ -107,16 +108,16 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet" role="dialog" aria-modal="true" aria-label={`Haul ${game.name}`} onClick={(e) => e.stopPropagation()}>
+      <aside className="sheet" role="dialog" aria-modal="true" aria-label={t("Haul {name}", { name: game.name })} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
-            <p className="eyebrow">Haul to</p>
+            <p className="eyebrow">{t("Haul to")}</p>
             <h2>{game.name}</h2>
-            {current && <p className="now">Now in {placeLabel(current, here)}</p>}
+            {current && <p className="now">{t("Now in {place}", { place: placeLabel(current, here) })}</p>}
             <LoaderWarning path={game.path} />
             <PlayGame game={game} games={games} running={running} onLog={onLog} panel={{ drives, loader, onRefresh }} />
           </div>
-          <button className="icon" onClick={onClose} aria-label="Close">
+          <button className="icon" onClick={onClose} aria-label={t("Close")}>
             <X aria-hidden="true" />
           </button>
         </header>
@@ -129,7 +130,7 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
               <section key={drive.id} className="dest-drive" aria-label={drive.label}>
                 <h3>
                   {drive.label}
-                  <span>{formatBytes(drive.free)} free</span>
+                  <span>{t("{free} free", { free: formatBytes(drive.free) })}</span>
                 </h3>
                 <ul className="places">
                   {roots.map((root) => (
@@ -147,30 +148,30 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
             }}
           >
             <label>
-              New name <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+              {t("New name")} <input value={name} onChange={(e) => setName(e.target.value)} autoFocus />
             </label>
             <button type="submit" className="primary">
-              Haul as this name <ArrowRight aria-hidden="true" />
+              {t("Haul as this name")} <ArrowRight aria-hidden="true" />
             </button>
           </form>
         )}
         {/* A plain GET the browser downloads itself, so it can pause and resume it. A folder comes as one tar. */}
         {name === null && !onPs5() && (
-          <section className="dest-drive" aria-label="This device">
-            <h3>This device</h3>
+          <section className="dest-drive" aria-label={t("This device")}>
+            <h3>{t("This device")}</h3>
             <form method="get" action="/api/files/download" target={DOWNLOAD_FRAME}>
               <input type="hidden" name="path" value={game.path} />
-              <button type="submit" className="destination" disabled={inUse} aria-label={`Download ${file}`}>
+              <button type="submit" className="destination" disabled={inUse} aria-label={t("Download {file}", { file })}>
                 <span className="folder">{file}</span>
-                <span className="detail">{inUse ? "In use by a task" : size === undefined ? "Download" : `Download, ${formatBytes(size)}`}</span>
+                <span className="detail">{inUse ? t("In use by a task") : size === undefined ? t("Download") : t("Download, {size}", { size: formatBytes(size) })}</span>
               </button>
             </form>
           </section>
         )}
-        {measuring && <p role="status">Measuring…</p>}
+        {measuring && <p role="status">{t("Measuring…")}</p>}
         {error && <p role="alert">{error}</p>}
         <button className="credit link" onClick={() => onLog(game.titleId || baseName(game.path))}>
-          Console log
+          {t("Console log")}
         </button>
       </aside>
     </div>

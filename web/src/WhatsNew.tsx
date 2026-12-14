@@ -1,5 +1,6 @@
 import notes from "../../release-notes.txt?raw";
 import { Modal } from "./FileActions";
+import { t } from "./i18n";
 
 const KEY = "haul.seen";
 const REPO = "https://github.com/Dang3rZone/Haul";
@@ -30,21 +31,21 @@ export function WhatsNew({ version, onClose }: { version: string; onClose: () =>
     onClose();
   };
   return (
-    <Modal label={`What's new in Haul ${version}`} onClose={close}>
+    <Modal label={t("What's new in Haul {version}", { version })} onClose={close}>
       <h2>What's new in Haul {version}</h2>
       <p className="notes">{body}</p>
       <p className="now">
-        If Haul saved you some space, a star on GitHub helps other people find it.{" "}
+        {t("If Haul saved you some space, a star on GitHub helps other people find it.")}{" "}
         <a href={REPO} target="_blank" rel="noopener noreferrer">
           github.com/Dang3rZone/Haul
         </a>
       </p>
       <div className="modal-buttons">
         <a className="credit" href={RELEASES} target="_blank" rel="noopener noreferrer">
-          All releases
+          {t("All releases")}
         </a>
         <button className="primary" onClick={close} autoFocus>
-          Got it
+          {t("Got it")}
         </button>
       </div>
     </Modal>

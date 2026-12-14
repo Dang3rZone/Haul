@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Play } from "lucide-react";
 import { ApiError, play, type Drive, type Game, type Running } from "./api";
 import { Modal } from "./FileActions";
+import { t } from "./i18n";
 
-const WAITING = "Waiting for your loader to pick it up. Folders can take a few minutes.";
+const waitingText = () => t("Waiting for your loader to pick it up. Folders can take a few minutes.");
 const RECHECK_MS = 5000;
 
 /** The copy the console starts for a title ID: its install, else the copy a loader mounted. */
@@ -55,7 +56,7 @@ export function PlayGame({ game, games, running, onLog, panel }: Props) {
       const reason = (e as Error).message;
       if (e instanceof ApiError && reason === "another game is running") return setClosing(e.body.titleId ?? "");
       if (reason === "waiting for the loader") refresh?.();
-      setError(reason === "waiting for the loader" ? WAITING : `${reason[0].toUpperCase()}${reason.slice(1)}.`);
+      setError(reason === "waiting for the loader" ? waitingText() : `${reason[0].toUpperCase()}${reason.slice(1)}.`);
     }
   }
 
@@ -63,34 +64,34 @@ export function PlayGame({ game, games, running, onLog, panel }: Props) {
   return (
     <>
       {panel && !copy ? (
-        <p className="now">{panel.loader ? WAITING : "Your loader isn't answering."}</p>
+        <p className="now">{panel.loader ? waitingText() : t("Your loader isn't answering.")}</p>
       ) : panel && copy && copy.path !== game.path ? (
-        <p className="now">The home screen plays the copy on {panel.drives.find((d) => d.id === copy.drive)?.label ?? copy.drive}.</p>
+        <p className="now">{t("The home screen plays the copy on {drive}.", { drive: panel.drives.find((d) => d.id === copy.drive)?.label ?? copy.drive })}</p>
       ) : (
-        <button className={panel ? "primary" : "haul"} onClick={() => start(false)} disabled={playing || starting} aria-label={`Play ${game.name}`}>
+        <button className={panel ? "primary" : "haul"} onClick={() => start(false)} disabled={playing || starting} aria-label={t("Play {name}", { name: game.name })}>
           {panel && <Play aria-hidden="true" />}
-          {starting ? "Starting…" : "Play"}
+          {starting ? t("Starting…") : t("Play")}
         </button>
       )}
       {closing !== null && (
-        <Modal label={other ? `Close ${other}` : "Close another game"} onClose={() => setClosing(null)}>
-          <h2>{other ? `Close ${other}?` : "Close another game?"}</h2>
+        <Modal label={other ? t("Close {name}", { name: other }) : t("Close another game")} onClose={() => setClosing(null)}>
+          <h2>{other ? t("Close {name}?", { name: other }) : t("Close another game?")}</h2>
           <p className="warning-text">
-            {other ?? "Another game"} is running. Playing {game.name} closes it, and anything not saved is lost.
+            {t("{other} is running. Playing {name} closes it, and anything not saved is lost.", { other: other ?? t("Another game"), name: game.name })}
           </p>
           <div className="modal-buttons">
             <button onClick={() => setClosing(null)} autoFocus>
-              Back
+              {t("Back")}
             </button>
             <button className="danger solid" onClick={() => start(true)}>
-              Close and play
+              {t("Close and play")}
             </button>
           </div>
         </Modal>
       )}
       {error && (
-        <Modal label={`Couldn't start ${game.name}`} onClose={() => setError(null)}>
-          <h2>Couldn't start {game.name}</h2>
+        <Modal label={t("Couldn't start {name}", { name: game.name })} onClose={() => setError(null)}>
+          <h2>{t("Couldn't start {name}", { name: game.name })}</h2>
           <p role="alert">{error}</p>
           <div className="modal-buttons">
             <button
@@ -99,7 +100,7 @@ export function PlayGame({ game, games, running, onLog, panel }: Props) {
                 onLog(titleId!);
               }}
             >
-              Console log
+              {t("Console log")}
             </button>
             <button onClick={() => setError(null)} autoFocus>
               OK

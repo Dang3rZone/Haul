@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export type Drive = {
   id: string;
   label: string;
@@ -85,7 +87,8 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeURIComponent(path)}`;
 
-export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives);
+/** Drive labels come in English from Haul and are shown in the page's language. */
+export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives.map((d) => ({ ...d, label: t(d.label) })));
 /** `loader` is true when a game loader answered for this listing. */
 export const fetchGames = () => getJson<{ games: Game[]; loader?: boolean }>("/api/games").then((r) => ({ games: r.games, loader: r.loader === true }));
 /** The game the console runs: the copy when it's pinned down, else every copy with the title ID. */
@@ -223,7 +226,7 @@ export const onPs5 = () => /PlayStation/.test(navigator.userAgent);
 /** A scan root as the UI names it: "root" for a drive's top folder, else its path below the drive's first
  * root ("data", "homebrew", "etaHEN/games"). */
 export const rootName = (drive: Drive, root: string) =>
-  root === drive.path ? "root" : root === drive.roots[0] ? baseName(root) : root.slice(drive.roots[0].length + 1);
+  root === drive.path ? t("root") : root === drive.roots[0] ? baseName(root) : root.slice(drive.roots[0].length + 1);
 
 const post = (action: string, params: Record<string, string>) =>
   getJson<{ path?: string; id?: number }>(`/api/files/${action}?${new URLSearchParams(params)}`, { method: "POST" });
