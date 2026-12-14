@@ -34,7 +34,7 @@ beforeAll(async () => {
   file("user/app/PPSA00001/eboot.bin", Buffer.alloc(10, 2));
   file("mnt/usb0/user/app/PPSA00002/eboot.bin", "");
   file("system/thing.bin", "x");
-  server = await startServer(root);
+  server = await startServer(root, { HAUL_SLOW_COPY: "20" });
 });
 
 afterAll(async () => {

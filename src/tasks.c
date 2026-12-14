@@ -122,6 +122,10 @@ copy_file(task_t *t, const char *src, const char *dst, mode_t mode, char *buf) {
       }
     }
     if(n < 0) break;
+#ifndef __PROSPERO__
+    /* Lets the Linux tests hold a copy running until they cancel it: HAUL_SLOW_COPY milliseconds a chunk. */
+    if(getenv("HAUL_SLOW_COPY")) usleep(atoi(getenv("HAUL_SLOW_COPY")) * 1000);
+#endif
     pthread_mutex_lock(&lock);
     t->done += (unsigned long long)n;
     pthread_mutex_unlock(&lock);

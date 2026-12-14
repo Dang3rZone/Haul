@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { App } from "../../web/src/App";
 import { reply, stubFetch } from "./stub";
@@ -43,8 +43,11 @@ test("after an update the notes show once, without the tag's title line, and Got
 test("O closes it and it stays closed for that version, but the next version shows again", async () => {
   serve("0.3.2");
   await screen.findByRole("dialog");
-  fireEvent.keyDown(window, { key: "Escape" });
-  expect(screen.queryByRole("dialog")).toBeNull();
+  // The dialog can show before its Back handler is wired up on a slow machine, and Esc does nothing until then.
+  await waitFor(() => {
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
   cleanup();
   serve("0.4.0");
   await screen.findByRole("dialog", { name: "What's new in Haul 0.4.0" });

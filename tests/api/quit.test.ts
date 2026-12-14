@@ -30,7 +30,7 @@ test("quit answers, then Haul stops", async () => {
 });
 
 test("a running task is refused with why, and Haul keeps running", async () => {
-  const server = (running = await startServer(root));
+  const server = (running = await startServer(root, { HAUL_SLOW_COPY: "20" }));
   writeFileSync(join(root, "data/Big.exfat"), "");
   truncateSync(join(root, "data/Big.exfat"), 512 * 1024 ** 2);
   const params = new URLSearchParams({ path: join(root, "data/Big.exfat"), dest: join(root, "mnt/usb0") });

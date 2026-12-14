@@ -31,7 +31,7 @@ beforeAll(async () => {
   await new Promise<void>((listening) => manager.listen(0, "127.0.0.1", listening));
   root = mkdtempSync(join(tmpdir(), "haul-update-"));
   for (const dir of ["user", "data", "mnt/usb0"]) mkdirSync(join(root, dir), { recursive: true });
-  server = await startServer(root, { HAUL_MANAGER_PORT: String((manager.address() as AddressInfo).port) });
+  server = await startServer(root, { HAUL_MANAGER_PORT: String((manager.address() as AddressInfo).port), HAUL_SLOW_COPY: "20" });
   current = (await (await fetch(server.base + "/api/version")).json()).version;
   // A port nothing listens on: no payload manager.
   const closed = createServer();
