@@ -30,8 +30,12 @@ async function moveToUsb(env: Record<string, string>) {
   throw new Error("the move never finished");
 }
 
-/** The newest console notification. The first is Haul's own start. */
-const lastNotification = () => readFileSync(join(root, "notify.log"), "utf8").trim().split("\n").pop();
+/** The newest notification about a task. Haul's own start notice can be written after a quick move ends. */
+const lastNotification = () =>
+  readFileSync(join(root, "notify.log"), "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("Haul: "))
+    .pop();
 
 test("a move between drives deletes the original only after the copy is flushed, and the console is told", async () => {
   expect(await moveToUsb({})).toMatchObject({ state: "done", error: null });

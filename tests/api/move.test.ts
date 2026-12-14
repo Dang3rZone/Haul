@@ -49,7 +49,7 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "haul-move-"));
   for (const dir of ["user", "data", "mnt/ext1", "mnt/usb0"]) mkdirSync(at(dir), { recursive: true });
   // USB 1 stands in for a FAT32 drive.
-  server = await startServer(root, { HAUL_FAT32: at("mnt/usb0"), HAUL_NOTIFY: at("notify.log") });
+  server = await startServer(root, { HAUL_FAT32: at("mnt/usb0"), HAUL_NOTIFY: at("notify.log"), HAUL_SLOW_COPY: "20" });
 });
 
 afterAll(async () => {
