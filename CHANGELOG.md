@@ -2,6 +2,12 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.0.1] - 2026-12-14
+
+### Fixed
+- Deleting a loader's copy of a game that's also installed no longer uninstalls the installed game. Haul now only removes a game's tile when the console's own records say a loader added it.
+- List view gives every game name room at any window size. Each row is the name, then one line with the drive, title ID, version, size and play times, and copies elsewhere say "Also on".
+
 ## [1.0.0] - 2026-12-13
 
 Haul is out of beta.
