@@ -38,6 +38,7 @@
 - **See what you play.** Each game shows when you last played it and for how long. Sort by either to find what you haven't touched in months.
 - **Find things fast.** Search by name or title ID, or search every drive at once in Files. Switch between grid and list, and Haul remembers where you were when you refresh.
 - **Stay up to date.** Haul tells you when a new version is out, updates in one press through your payload manager and shows what's new.
+- **In English or Spanish.** Haul starts in your console's or browser's language, and you can switch at any time.
 - **Report bugs easily.** Report a bug gives you a report to paste into an issue, and its Log shows Haul's log next to the console's.
  
 ## Your games stay safe
@@ -78,7 +79,7 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
  
 ## On the way
  
-- Spanish, and any language you'd like to add
+- Any language you'd like to add: open an issue
  
 ## Build from source
  

@@ -2,6 +2,15 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.1.0] - 2026-12-14
+
+### Added
+- Spanish. Haul starts in the browser's language (the PS5's follows the console), and English · Español under the version line switches it and remembers the pick.
+- RELEASE_CHECKLIST.md, the console checks before each release, and Linux tests for a copy that fails partway.
+
+### Fixed
+- The running game is found by its path when its title ID doesn't match the loader's list, so its other copies can be moved or deleted while it runs.
+
 ## [1.0.1] - 2026-12-14
 
 ### Fixed
