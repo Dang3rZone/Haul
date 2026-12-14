@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { isRegistered } from "./api";
+import { t } from "./i18n";
 
 /** Warns when the console's game loader registered what is about to be moved or deleted. Shows nothing
  * while it asks, or when no loader answers. `lastCopy`: a delete that also removes the tile. */
@@ -20,8 +21,8 @@ export function LoaderWarning({ path, lastCopy = false }: { path: string; lastCo
   return registered ? (
     <p className="loader-warning" role="note">
       {lastCopy
-        ? "This is the last copy, so its home screen tile goes too. Saves stay."
-        : "A loader registered this game. Its tile may stop working until the loader registers it again."}
+        ? t("This is the last copy, so its home screen tile goes too. Saves stay.")
+        : t("A loader registered this game. Its tile may stop working until the loader registers it again.")}
     </p>
   ) : null;
 }

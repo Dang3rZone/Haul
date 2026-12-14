@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDownWideNarrow, FolderTree, History, Hourglass, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
 import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Pin, type Running, type Task, type Update } from "./api";
@@ -17,6 +17,7 @@ import { Report } from "./Report";
 import { UpdateNotice } from "./Update";
 import { unseen, WhatsNew } from "./WhatsNew";
 import { Tasks, useTasks } from "./Tasks";
+import { language, LANGUAGES, setLanguage, t } from "./i18n";
 
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 /** Where (the sidebar's folders: one of the drive's roots, or null for everything) and What (the kind chips) combine. */
@@ -255,17 +256,17 @@ export function App() {
   if (error) {
     return (
       <p role="alert" className="fatal">
-        Could not load Haul: {error}
+        {t("Could not load Haul: {error}", { error })}
       </p>
     );
   }
   if (stopped)
     return (
       <p role="status" className="loading">
-        Haul has stopped. Load haul.elf again to start it.
+        {t("Haul has stopped. Load haul.elf again to start it.")}
       </p>
     );
-  if (!drives) return <p className="loading">Loading…</p>;
+  if (!drives) return <p className="loading">{t("Loading…")}</p>;
 
   const drive = drives.find((d) => d.id === driveId);
   /** Opens Files at a pinned folder, from Games too. */
@@ -280,7 +281,7 @@ export function App() {
     (drives.find((d) => [d.path, ...d.roots].some((r) => path === r || path.indexOf(r + "/") === 0)) || { label: parentOf(path) }).label;
   const placeOf = (g: Game) => {
     const d = drives.find((x) => x.id === g.drive);
-    return d ? `${d.label} › ${g.kind === "installed" ? "installed" : rootName(d, parentOf(g.path))}` : "";
+    return d ? `${d.label} › ${g.kind === "installed" ? t("installed") : rootName(d, parentOf(g.path))}` : "";
   };
   // Copies by title ID across every drive. DLC and updates share their game's ID without being a copy of it.
   const copies = new Map<string, Game[]>();
@@ -319,40 +320,40 @@ export function App() {
           <Truck aria-hidden="true" />
           <img className="wordmark" src={wordmark} alt="Haul" />
         </div>
-        <nav className="views" aria-label="View">
+        <nav className="views" aria-label={t("View")}>
           <button aria-pressed={view === "games"} onClick={() => {
             setView("games");
             setMoving(null);
           }}>
             <Gamepad2 aria-hidden="true" />
-            Games
+            {t("Games")}
           </button>
           <button aria-pressed={view === "files"} onClick={() => {
             setView("files");
             setMoving(null);
           }}>
             <FolderTree aria-hidden="true" />
-            Files
+            {t("Files")}
           </button>
           <button aria-pressed={view === "reclaim"} onClick={() => {
             setView("reclaim");
             setMoving(null);
           }}>
             <Recycle aria-hidden="true" />
-            Reclaim
+            {t("Reclaim")}
           </button>
         </nav>
         {pins.length > 0 && (
           <>
-            <h2 className="section-title">Pinned</h2>
+            <h2 className="section-title">{t("Pinned")}</h2>
             {/* Shortcuts: always navigate. Pasting into a pin is the row in Files. */}
-            <div className="pins" role="group" aria-label="Pinned">
+            <div className="pins" role="group" aria-label={t("Pinned")}>
               {pins.map((pin) => (
                 <button
                   key={pin.path}
                   aria-pressed={view === "files" && filesPath === pin.path}
                   disabled={pin.missing}
-                  title={pin.missing ? `${pin.path} (missing)` : pin.path}
+                  title={pin.missing ? t("{path} (missing)", { path: pin.path }) : pin.path}
                   onClick={() => openPin(pin.path)}
                 >
                   <PinIcon aria-hidden="true" />
@@ -365,8 +366,8 @@ export function App() {
         )}
         {view === "games" && (
           <>
-            <h2 className="section-title">Drives</h2>
-            <div className="drives" role="tablist" aria-label="Drives">
+            <h2 className="section-title">{t("Drives")}</h2>
+            <div className="drives" role="tablist" aria-label={t("Drives")}>
               {drives.map((d) => (
                 <button
                   key={d.id}
@@ -384,16 +385,16 @@ export function App() {
                     <span style={{ width: `${usedPercent(d)}%` }} />
                   </span>
                   <span className="drive-free">
-                    {formatBytes(d.free)} free of {formatBytes(d.total)}
+                    {t("{free} free of {total}", { free: formatBytes(d.free), total: formatBytes(d.total) })}
                   </span>
                 </button>
               ))}
             </div>
             {drive && (
-              <div className="folders" aria-label="Folders">
+              <div className="folders" aria-label={t("Folders")}>
                 {[null, ...drive.roots].map((root) => (
                   <button key={root ?? "all"} aria-pressed={folder === root} onClick={() => setFolder(root)}>
-                    {root ? rootName(drive, root) : "Everything"}
+                    {root ? rootName(drive, root) : t("Everything")}
                     <span className="count">{root ? onDrive.filter((g) => inFolder(g, root)).length : onDrive.length}</span>
                   </button>
                 ))}
@@ -402,7 +403,7 @@ export function App() {
           </>
         )}
         <button className="report-bug" onClick={() => setReporting("")}>
-          Report a bug
+          {t("Report a bug")}
         </button>
         <QuitButton onQuit={() => setStopped(true)} />
         {/* The running version, so a test build is told apart at a glance. With a newer release out, its notes
@@ -414,15 +415,28 @@ export function App() {
               <>
                 {" · "}
                 <button className="credit link" onClick={() => setShowNew(true)}>
-                  What's new
+                  {t("What's new")}
                 </button>
               </>
             )}
           </span>
         )}
+        <span className="credit languages" role="group" aria-label={t("Language")}>
+          {LANGUAGES.map(([code, name], i) => (
+            <Fragment key={code}>
+              {i > 0 && " · "}
+              <button className="credit link" aria-pressed={code === language()} onClick={() => {
+                setLanguage(code);
+                location.reload();
+              }}>
+                {name}
+              </button>
+            </Fragment>
+          ))}
+        </span>
         {update && version && <UpdateNotice update={update} current={version} onStarted={() => location.reload()} />}
         <a className="credit" href="https://github.com/Dang3rZone" target="_blank" rel="noopener noreferrer">
-          by Dang3rZone
+          {t("by Dang3rZone")}
         </a>
       </aside>
 
@@ -445,15 +459,15 @@ export function App() {
           <>
             <header className="toolbar">
               <h1>
-                {drive?.label ?? "No drives"}
+                {drive?.label ?? t("No drives")}
                 <span className="count">{visible.length}</span>
               </h1>
               <label className="search">
                 <Search aria-hidden="true" />
                 <input
                   type="search"
-                  placeholder="Search by name or title ID"
-                  aria-label="Filter"
+                  placeholder={t("Search by name or title ID")}
+                  aria-label={t("Filter")}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 />
@@ -461,40 +475,40 @@ export function App() {
               <div className="toolbar-end">
                 {/* The PS5's browser has nothing to restore from. */}
                 {!onPs5() && (
-                  <button className="restore" onClick={() => setRestoring(true)} aria-label="Restore">
+                  <button className="restore" onClick={() => setRestoring(true)} aria-label={t("Restore")}>
                     <Upload aria-hidden="true" />
-                    <span className="label">Restore</span>
+                    <span className="label">{t("Restore")}</span>
                   </button>
                 )}
                 <div className="layout-toggle">
-                  <button aria-pressed={sort === "size"} aria-label="Sort by size" onClick={() => setSort(sort === "size" ? null : "size")}>
+                  <button aria-pressed={sort === "size"} aria-label={t("Sort by size")} onClick={() => setSort(sort === "size" ? null : "size")}>
                     <ArrowDownWideNarrow aria-hidden="true" />
                   </button>
-                  <button aria-pressed={sort === "played"} aria-label="Sort by last played" onClick={() => setSort(sort === "played" ? null : "played")}>
+                  <button aria-pressed={sort === "played"} aria-label={t("Sort by last played")} onClick={() => setSort(sort === "played" ? null : "played")}>
                     <History aria-hidden="true" />
                   </button>
-                  <button aria-pressed={sort === "time"} aria-label="Sort by time played" onClick={() => setSort(sort === "time" ? null : "time")}>
+                  <button aria-pressed={sort === "time"} aria-label={t("Sort by time played")} onClick={() => setSort(sort === "time" ? null : "time")}>
                     <Hourglass aria-hidden="true" />
                   </button>
                 </div>
                 <div className="layout-toggle">
-                  <button aria-pressed={layout === "grid"} aria-label="Grid view" onClick={() => setLayout("grid")}>
+                  <button aria-pressed={layout === "grid"} aria-label={t("Grid view")} onClick={() => setLayout("grid")}>
                     <LayoutGrid aria-hidden="true" />
                   </button>
-                  <button aria-pressed={layout === "list"} aria-label="List view" onClick={() => setLayout("list")}>
+                  <button aria-pressed={layout === "list"} aria-label={t("List view")} onClick={() => setLayout("list")}>
                     <List aria-hidden="true" />
                   </button>
                 </div>
               </div>
             </header>
             {/* Empty kinds are hidden, except the selected one, so switching drives never hides the active filter. */}
-            <div className="kinds" aria-label="Kinds">
+            <div className="kinds" aria-label={t("Kinds")}>
               {KINDS.map(([k, label]) => {
                 const count = k ? inWhere.filter((g) => g.kind === k).length : inWhere.length;
                 return (
                   (!k || count > 0 || kind === k) && (
                     <button key={label} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                      {label}
+                      {t(label)}
                       <span className="count">{count}</span>
                     </button>
                   )
@@ -518,7 +532,7 @@ export function App() {
               ))}
             </ul>
             {visible.length === 0 && (
-              <p className="empty">{query ? "Nothing matches the search." : "No games here yet."}</p>
+              <p className="empty">{query ? t("Nothing matches the search.") : t("No games here yet.")}</p>
             )}
           </>
         )}

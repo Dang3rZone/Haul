@@ -1,6 +1,7 @@
 import { Power } from "lucide-react";
 import { useState } from "react";
 import { quitHaul } from "./api";
+import { t } from "./i18n";
 
 /** The sidebar's Quit Haul (#49): asks first, then stops Haul so it doesn't sit in memory while you play.
  * `onQuit` runs once Haul has agreed to stop. */
@@ -25,14 +26,14 @@ export function QuitButton({ onQuit }: { onQuit: () => void }) {
     return (
       <button className="quit" onClick={() => setAsking(true)}>
         <Power aria-hidden="true" />
-        Quit Haul
+        {t("Quit Haul")}
       </button>
     );
   return (
-    <div className="quit-confirm" role="group" aria-label="Quit Haul">
-      <p>Stop Haul? Load haul.elf again to come back.</p>
+    <div className="quit-confirm" role="group" aria-label={t("Quit Haul")}>
+      <p>{t("Stop Haul? Load haul.elf again to come back.")}</p>
       <button autoFocus disabled={busy} onClick={quit}>
-        Quit
+        {t("Quit")}
       </button>
       <button
         onClick={() => {
@@ -40,7 +41,7 @@ export function QuitButton({ onQuit }: { onQuit: () => void }) {
           setError(null);
         }}
       >
-        Cancel
+        {t("Cancel")}
       </button>
       {error && <p role="alert">{error}</p>}
     </div>

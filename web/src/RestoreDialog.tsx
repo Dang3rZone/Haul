@@ -4,6 +4,7 @@ import { ApiError, tarFolder, uploadFile, type Drive } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { Destination, placeLabel } from "./MoveDialog";
+import { t } from "./i18n";
 
 type Picked = { file: File; name: string; tar: boolean };
 
@@ -30,7 +31,7 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
     const name = tar ? await tarFolder(file) : file.name;
 
     setPicked(name ? { file, name, tar } : null);
-    setError(name ? null : `${file.name} isn't a tar Haul can restore.`);
+    setError(name ? null : t("{name} isn't a tar Haul can restore.", { name: file.name }));
   }
 
   async function send(drive: Drive, root: string) {
@@ -46,8 +47,8 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
     } catch (e) {
       // Once the data is on its way, the dock says how the restore ended.
       if (started) return;
-      if (e instanceof ApiError && e.body.error === "exists") setError(`${picked.name} is already in ${placeLabel(drive, root)}.`);
-      else if (e instanceof ApiError && e.body.error === "not enough space") setError(`Not enough space: needs ${formatBytes(e.body.need ?? 0)}, ${formatBytes(e.body.free ?? 0)} free.`);
+      if (e instanceof ApiError && e.body.error === "exists") setError(t("{name} is already in {place}.", { name: picked.name, place: placeLabel(drive, root) }));
+      else if (e instanceof ApiError && e.body.error === "not enough space") setError(t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) }));
       else setError((e as Error).message);
     } finally {
       if (started) onEnd();
@@ -56,26 +57,26 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet" role="dialog" aria-modal="true" aria-label="Restore" onClick={(e) => e.stopPropagation()}>
+      <aside className="sheet" role="dialog" aria-modal="true" aria-label={t("Restore")} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
-            <p className="eyebrow">Restore</p>
-            <h2>{picked ? picked.name : "A game from this device"}</h2>
-            {picked && <p className="now">From {picked.file.name}</p>}
+            <p className="eyebrow">{t("Restore")}</p>
+            <h2>{picked ? picked.name : t("A game from this device")}</h2>
+            {picked && <p className="now">{t("From {file}", { file: picked.file.name })}</p>}
           </div>
-          <button className="icon" onClick={onClose} aria-label="Close">
+          <button className="icon" onClick={onClose} aria-label={t("Close")}>
             <X aria-hidden="true" />
           </button>
         </header>
         <button className="primary" onClick={() => picker.current?.click()}>
-          {picked ? "Pick another file" : "Pick a file"}
+          {picked ? t("Pick another file") : t("Pick a file")}
           <Upload aria-hidden="true" />
         </button>
         <input
           ref={picker}
           type="file"
           hidden
-          aria-label="File to restore"
+          aria-label={t("File to restore")}
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";
@@ -87,7 +88,7 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
             <section key={drive.id} className="dest-drive" aria-label={drive.label}>
               <h3>
                 {drive.label}
-                <span>{formatBytes(drive.free)} free</span>
+                <span>{t("{free} free", { free: formatBytes(drive.free) })}</span>
               </h3>
               <ul className="places">
                 {drive.roots.map((root) => (

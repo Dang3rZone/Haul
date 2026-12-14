@@ -239,6 +239,15 @@ p.update {
   text-align: left;
 }
 
+/* English · Español: the page's language reads brighter. */
+.languages .credit {
+  margin: 0;
+}
+
+.languages [aria-pressed="true"] {
+  color: var(--text);
+}
+
 .views {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;

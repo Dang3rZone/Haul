@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { iconUrl, type Game } from "./api";
 import { formatBytes, playedAgo, playedFor } from "./format";
+import { t } from "./i18n";
 
 const KIND = { folder: "Folder", image: "Image", package: "PKG", payload: "Payload", installed: "Installed" } as const;
 const IMAGE: Record<string, string> = { exfat: "exFAT", ffpkg: "FFPKG", ffpfs: "FFPFS", ffpfsc: "FFPFSC" };
@@ -14,7 +15,7 @@ const badge = (game: Game) =>
       ? "DLC"
       : game.update
         ? "Update"
-        : (game.kind === "image" && IMAGE[game.path.split(".").pop()!.toLowerCase()]) || KIND[game.kind];
+        : (game.kind === "image" && IMAGE[game.path.split(".").pop()!.toLowerCase()]) || t(KIND[game.kind]);
 
 /** A stable hue per game, so games without an icon still look different from each other. */
 function hue(text: string) {
@@ -56,7 +57,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
             out every part on its own, so both wrappers are display: contents there. */}
         <div className="title-line">
           <span className="name">{game.name}</span>
-          {running && <span className="playing">Playing</span>}
+          {running && <span className="playing">{t("Playing")}</span>}
         </div>
         <div className="details">
           <span className="place">{place}</span>
@@ -65,27 +66,27 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           <dl className="meta">
             {game.version && (
               <>
-                <dt>Version</dt>
+                <dt>{t("Version")}</dt>
                 <dd className="version">v{game.version}</dd>
               </>
             )}
-            <dt>Size</dt>
-            <dd className="size">{size === undefined ? "…" : size === null ? "unknown" : formatBytes(size)}</dd>
+            <dt>{t("Size")}</dt>
+            <dd className="size">{size === undefined ? "…" : size === null ? t("unknown") : formatBytes(size)}</dd>
             {game.lastPlayed && (
               <>
-                <dt>Last played</dt>
+                <dt>{t("Last played")}</dt>
                 <dd className="played">{playedAgo(game.lastPlayed)}</dd>
               </>
             )}
             {game.playTime && (
               <>
-                <dt>Time played</dt>
+                <dt>{t("Time played")}</dt>
                 <dd className="time">{playedFor(game.playTime)}</dd>
               </>
             )}
             {alsoOn.length > 0 && (
               <>
-                <dt>Also on</dt>
+                <dt>{t("Also on")}</dt>
                 <dd className="also">{alsoOn.join(", ")}</dd>
               </>
             )}
@@ -97,11 +98,11 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
       {play}
       {game.kind !== "installed" && (
         <>
-          <button className="haul" onClick={onMove} aria-label={`Haul ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
+          <button className="haul" onClick={onMove} aria-label={t("Haul {name}", { name: game.name })} disabled={running} title={running ? t("Close the game first") : undefined}>
             Haul
           </button>
-          <button className="haul delete" onClick={onDelete} aria-label={`Delete ${game.name}`} disabled={running} title={running ? "Close the game first" : undefined}>
-            Delete
+          <button className="haul delete" onClick={onDelete} aria-label={t("Delete {name}", { name: game.name })} disabled={running} title={running ? t("Close the game first") : undefined}>
+            {t("Delete")}
           </button>
         </>
       )}
