@@ -64,6 +64,34 @@ mount_source(const char *on, char *from) {
 #endif
 }
 
+/* When the loader's entry can't be found by title ID (a ZSTD packed folder may list none), Haul's own listing
+ * names the copy: the one the loader mounted, matched by path as Games does. With none mounted and the console's
+ * install as the title's only copy, that install runs (#200). Otherwise the copy stays unknown. */
+static void
+pin_down(running_t *r) {
+  drives_t *drives = drives_read();
+  strbuf_t list = {0};
+  char key[32], copy[PATH_MAX];
+  const char *p, *end;
+  int copies = 0, installs = 0;
+
+  if(!drives) return;
+  games_list(drives, &list);
+  snprintf(key, sizeof(key), "\"titleId\":\"%s\"", r->title_id);
+  for(p = list.data; p && (p = strstr(p, "{\"drive\":")); p = end) {
+    const char *id = strstr(p, key), *mounted = strstr(p, "\"mounted\":true"), *installed = strstr(p, "\"kind\":\"installed\"");
+
+    end = strstr(p + 1, "{\"drive\":");
+    if(!id || (end && id > end)) continue;
+    copies++;
+    installs += installed && (!end || installed < end);
+    if(!r->path[0] && mounted && (!end || mounted < end) && json_string(p, "path", copy, sizeof(copy))) snprintf(r->path, sizeof(r->path), "%s", copy);
+  }
+  r->installed = !r->path[0] && copies && copies == installs;
+  strbuf_free(&list);
+  free(drives);
+}
+
 void
 running_read(running_t *r) {
   char on[64];
@@ -74,7 +102,10 @@ running_read(running_t *r) {
   running_title(r->title_id);
   if(!r->title_id[0]) return;
   snprintf(on, sizeof(on), "/mnt/sandbox/%s_000/app0", r->title_id);
-  if(mount_source(on, from)) return;
+  if(mount_source(on, from)) {
+    pin_down(r);
+    return;
+  }
   snprintf(on, sizeof(on), "/system_ex/app/%s", r->title_id);
   if(strcmp(from, on)) {
     r->installed = 1;
@@ -83,6 +114,7 @@ running_read(running_t *r) {
   if(loader_mounted(r->title_id, r->path, sizeof(r->path)) && mount_source(on, r->path)) r->path[0] = 0;
   /* Loaders may name /data by its /user/data alias. */
   if(!strncmp(r->path, "/user/data/", 11)) memmove(r->path, r->path + 5, strlen(r->path + 5) + 1);
+  if(!r->path[0]) pin_down(r);
 }
 
 /* True when `path` is `dir` or inside it. */

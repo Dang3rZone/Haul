@@ -15,6 +15,7 @@ let root: string;
 let loader: HttpServer;
 let loaderPort: number;
 let closedPort: number;
+let loaderGames: unknown[];
 const servers: Server[] = [];
 const at = (path: string) => join(root, path);
 
@@ -47,12 +48,12 @@ beforeAll(async () => {
   file("user/app/PPSA07631/app.pkg", Buffer.alloc(40));
   file("user/appmeta/PPSA07631/param.json", '{ "titleId": "PPSA07631", "localizedParameters": { "defaultLanguage": "en-US", "en-US": { "titleName": "Installed" } } }');
   // A loader that lists the /data copy as mounted.
+  loaderGames = [
+    { path: "/elsewhere/Clair", title_id: "PPSA17599", mounted: false },
+    { path: at("data/homebrew/Clair"), title_id: "PPSA17599", mounted: true },
+  ];
   loader = createServer((_, res) => {
-    const games = [
-      { path: "/elsewhere/Clair", title_id: "PPSA17599", mounted: false },
-      { path: at("data/homebrew/Clair"), title_id: "PPSA17599", mounted: true },
-    ];
-    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ status: 0, count: games.length, games }));
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ status: 0, count: loaderGames.length, games: loaderGames }));
   });
   await new Promise<void>((listening) => loader.listen(0, "127.0.0.1", listening));
   loaderPort = (loader.address() as AddressInfo).port;
@@ -130,4 +131,22 @@ test("when the copy can't be pinned down every copy with the title ID counts", a
   await refused(await post(server, "files/delete", { path: at("mnt/usb0/homebrew/Clair/eboot.bin") }));
   expect((await post(server, "files/rename", { path: at("data/homebrew/Other"), name: "Other B" })).status).toBe(200);
   await post(server, "files/rename", { path: at("data/homebrew/Other B"), name: "Other" });
+});
+
+test("a copy the loader lists with no title ID (a ZSTD packed folder) is pinned down by its path, as Games does (#200)", async () => {
+  const listed = loaderGames;
+  loaderGames = [{ path: at("mnt/usb0/homebrew/Clair"), title_id: "", mounted: true }];
+  try {
+    const server = await start({ HAUL_RUNNING: "PPSA17599", HAUL_MOUNTS: `${APP0}=${SYSTEM_APP}`, HAUL_LOADER_PORT: String(loaderPort) });
+    expect(await running(server)).toEqual({ titleId: "PPSA17599", path: at("mnt/usb0/homebrew/Clair"), installed: false });
+    expect((await post(server, "files/rename", { path: at("data/homebrew/Clair"), name: "Clair B" })).status).toBe(200);
+    await post(server, "files/rename", { path: at("data/homebrew/Clair B"), name: "Clair" });
+  } finally {
+    loaderGames = listed;
+  }
+});
+
+test("with no mount to go by, the console's install runs when it's the title's only copy (#200)", async () => {
+  const server = await start({ HAUL_RUNNING: "PPSA07631" });
+  expect(await running(server)).toEqual({ titleId: "PPSA07631", path: null, installed: true });
 });
