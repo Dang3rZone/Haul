@@ -7,6 +7,7 @@ import { shoulder, useBackButton } from "./close";
 import { Files } from "./Files";
 import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
+import { IconButton } from "./IconButton";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
 import { MoveDialog } from "./MoveDialog";
 import { PlayGame } from "./Play";
@@ -481,26 +482,28 @@ export function App() {
                   </button>
                 )}
                 <div className="layout-toggle">
-                  <button aria-pressed={sort === "size"} aria-label={t("Sort by size")} onClick={() => setSort(sort === "size" ? null : "size")}>
+                  <IconButton aria-pressed={sort === "size"} label={t("Sort by size")} onClick={() => setSort(sort === "size" ? null : "size")}>
                     <ArrowDownWideNarrow aria-hidden="true" />
-                  </button>
-                  <button aria-pressed={sort === "played"} aria-label={t("Sort by last played")} onClick={() => setSort(sort === "played" ? null : "played")}>
+                  </IconButton>
+                  <IconButton aria-pressed={sort === "played"} label={t("Sort by last played")} onClick={() => setSort(sort === "played" ? null : "played")}>
                     <History aria-hidden="true" />
-                  </button>
-                  <button aria-pressed={sort === "time"} aria-label={t("Sort by time played")} onClick={() => setSort(sort === "time" ? null : "time")}>
+                  </IconButton>
+                  <IconButton aria-pressed={sort === "time"} label={t("Sort by time played")} onClick={() => setSort(sort === "time" ? null : "time")}>
                     <Hourglass aria-hidden="true" />
-                  </button>
+                  </IconButton>
                 </div>
                 <div className="layout-toggle">
-                  <button aria-pressed={layout === "grid"} aria-label={t("Grid view")} onClick={() => setLayout("grid")}>
+                  <IconButton aria-pressed={layout === "grid"} label={t("Grid view")} onClick={() => setLayout("grid")}>
                     <LayoutGrid aria-hidden="true" />
-                  </button>
-                  <button aria-pressed={layout === "list"} aria-label={t("List view")} onClick={() => setLayout("list")}>
+                  </IconButton>
+                  <IconButton aria-pressed={layout === "list"} label={t("List view")} onClick={() => setLayout("list")}>
                     <List aria-hidden="true" />
-                  </button>
+                  </IconButton>
                 </div>
               </div>
             </header>
+            {/* What the sort does, in words, since its buttons are icons and hover text never shows on a phone. */}
+            {sort && <p className="sort-hint">{sort === "size" ? t("Biggest first") : sort === "played" ? t("Played longest ago first") : t("Least played first")}</p>}
             {/* Empty kinds are hidden, except the selected one, so switching drives never hides the active filter. */}
             <div className="kinds" aria-label={t("Kinds")}>
               {KINDS.map(([k, label]) => {

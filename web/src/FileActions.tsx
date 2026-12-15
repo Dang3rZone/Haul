@@ -20,6 +20,7 @@ import { useClose } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
 import { t } from "./i18n";
+import { IconButton } from "./IconButton";
 
 export type Selected = { path: string; entry: FileEntry };
 /** Copied, or cut to be moved. */
@@ -120,9 +121,9 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
           {clipboard ? t("Paste {name}", { name: clipboard.entry.name }) : t("Paste")}
         </button>
         {clipboard && (
-          <button className="cancel-copy" onClick={onCancelCopy} aria-label={clipboard.cut ? t("Cancel moving {name}", { name: clipboard.entry.name }) : t("Cancel copying {name}", { name: clipboard.entry.name })} title={t("Cancel (Esc)")}>
+          <IconButton className="cancel-copy" onClick={onCancelCopy} label={clipboard.cut ? t("Cancel moving {name}", { name: clipboard.entry.name }) : t("Cancel copying {name}", { name: clipboard.entry.name })}>
             <X aria-hidden="true" />
-          </button>
+          </IconButton>
         )}
       </span>
       <button className="danger" onClick={onDelete} disabled={!canChange}>
@@ -145,9 +146,9 @@ export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste
             <PinIcon aria-hidden="true" />
             {pin.missing ? t("{path} (missing)", { path: pin.path }) : pin.path}
           </button>
-          <button className="cancel-copy" onClick={() => onUnpin(pin.path)} aria-label={t("Unpin {path}", { path: pin.path })}>
+          <IconButton className="cancel-copy" onClick={() => onUnpin(pin.path)} label={t("Unpin {path}", { path: pin.path })}>
             <X aria-hidden="true" />
-          </button>
+          </IconButton>
         </span>
       ))}
     </div>

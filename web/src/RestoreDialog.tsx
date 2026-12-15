@@ -5,6 +5,7 @@ import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { Destination, placeLabel } from "./MoveDialog";
 import { t } from "./i18n";
+import { IconButton } from "./IconButton";
 
 type Picked = { file: File; name: string; tar: boolean };
 
@@ -64,9 +65,9 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
             <h2>{picked ? picked.name : t("A game from this device")}</h2>
             {picked && <p className="now">{t("From {file}", { file: picked.file.name })}</p>}
           </div>
-          <button className="icon" onClick={onClose} aria-label={t("Close")}>
+          <IconButton className="icon" onClick={onClose} label={t("Close")}>
             <X aria-hidden="true" />
-          </button>
+          </IconButton>
         </header>
         <button className="primary" onClick={() => picker.current?.click()}>
           {picked ? t("Pick another file") : t("Pick a file")}
