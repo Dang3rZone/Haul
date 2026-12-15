@@ -1,8 +1,11 @@
-Haul 1.1.0 by Dang3rZone
+Haul 1.2.0 by Dang3rZone
 
-Haul speaks Spanish.
+Haul is clearer for everyone.
 
-- Haul now comes in English and Spanish. It starts in your console's or browser's language, and English · Español under the version switches it any time
-- While you play a game a loader mounted, Haul knows which copy is running in more cases, so you can move or delete its other copies
+- Icon buttons show their name when you point at them, and a line under the toolbar says what the active sort does
+- Screen readers hear the page in your language, hear when a task finishes or fails, and stay inside an open dialog
+- Haul and Delete on the game you're playing now say why they're off
+- Info lists the languages of LZ4 packed games too. Removing them from those games comes later
+- Got a .pkg with languages you don't use? Convert it to a folder first, remove the languages in Haul, then play the folder through your loader or pack it back. Reclaim then shows the old .pkg as a spare
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.

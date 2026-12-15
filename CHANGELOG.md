@@ -2,6 +2,17 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- Icon only buttons show their name on hover, the same name screen readers hear, and a line under the Games toolbar says what the active sort does.
+- Screen readers read the page in the picked language and hear when a task finishes or fails, with the reason.
+- Info lists an LZ4 packed game's languages, read from `ampr_assets.index`. Removing them comes later.
+
+### Changed
+- Tab stays inside an open dialog, and closing it gives focus back to what opened it.
+- Haul and Delete on the running game stay focusable and say "Close the game first" on screen instead of only on hover.
+
 ## [1.1.0] - 2026-12-14
 
 ### Added

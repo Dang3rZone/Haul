@@ -29,7 +29,7 @@
 - **All your games in one place.** Game folders, packages (`.pkg`), disk images (`.exfat`, `.ffpkg`, `.ffpfs`, `.ffpfsc`), payloads and installed games from every drive: internal storage, M.2, extended storage and up to 8 USB drives. PS5 and PS4 games and packages show their real name, title ID, version and icon.
 - **Move games safely.** Pick a game, pick a drive, done. Haul checks there's room first, shows the progress and lets you cancel at any time.
 - **Win back space.** Sort by size to see where your space went. Reclaim lists what can go: spare copies of the same game (one copy always stays), what deleted games left behind, and languages you don't use.
-- **Remove unused languages.** Many games carry voices in a dozen languages, sometimes several GB each. Pick the ones to keep and Haul removes the rest from plain and zstd packed game folders. The removed files wait aside until you confirm, and Put back brings them back at any time before that.
+- **Remove unused languages.** Many games carry voices in a dozen languages, sometimes several GB each. Pick the ones to keep and Haul removes the rest from plain and zstd packed game folders. Info lists an LZ4 packed game's languages too. The removed files wait aside until you confirm, and Put back brings them back at any time before that.
 - **Delete games cleanly.** Deleting a game in Games or Reclaim also removes its home screen tile and what the console kept for it. Your saves always stay.
 - **Back up to your PC.** From your phone or PC, download a game as one file and put it back later with Restore. Folders come down as one `.tar`, packages and images as themselves.
 - **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload or download with resume. Pin the folders you use most and paste into them with one press.
@@ -38,7 +38,7 @@
 - **See what you play.** Each game shows when you last played it and for how long. Sort by either to find what you haven't touched in months.
 - **Find things fast.** Search by name or title ID, or search every drive at once in Files. Switch between grid and list, and Haul remembers where you were when you refresh.
 - **Stay up to date.** Haul tells you when a new version is out, updates in one press through your payload manager and shows what's new.
-- **In English or Spanish.** Haul starts in your console's or browser's language, and you can switch at any time.
+- **In English or Spanish.** Haul starts in your console's or browser's language, and you can switch at any time. Screen readers read it in that language too.
 - **Report bugs easily.** Report a bug gives you a report to paste into an issue, and its Log shows Haul's log next to the console's.
  
 ## Your games stay safe
@@ -75,7 +75,7 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
 - **Removed languages** still show in the game's own settings. Picking one can crash the game until you press Put back, so pick a language you kept. Removing them from a zstd packed game rewrites its packs, which needs about the kept size free on that drive for a while.
 - **Time played** comes from the console's own counter for whoever is signed in. It only counts play on this console since the game was installed, and games run from a folder or image through a loader show none.
-- **What can't be trimmed:** `.pkg` files and disk images. LZ4 packed games come later.
+- **What can't be trimmed:** `.pkg` files, disk images and LZ4 packed games. To trim a `.pkg`, convert it to a folder first, remove the languages in Haul, then play the folder through your loader or pack it back. Reclaim then shows the old `.pkg` as a spare.
  
 ## On the way
  
