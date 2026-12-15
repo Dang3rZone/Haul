@@ -14,6 +14,7 @@
 #include "files.h"
 #include "games.h"
 #include "http.h"
+#include "lpak.h"
 #include "meta.h"
 #include "repack.h"
 #include "tree.h"
@@ -357,6 +358,35 @@ count_zstd(walk_t *w, const char *index) {
   return ret;
 }
 
+/* Adds the files inside LZ4 packs from ampr_assets.index, like count_zstd. Its unpacked records are loose files,
+ * which the walk already counted. */
+static int
+count_lz4(walk_t *w, const char *index) {
+  lpak_t l;
+  int ret = 0;
+
+  if(lpak_open(index, &l)) return -1;
+  for(uint64_t i = 0; i < l.files; i++) {
+    uint64_t first, n, stored = 0;
+    const char *at;
+    char rel[PATH_MAX];
+    size_t len;
+    int packed;
+
+    if(lpak_file(&l, i, &at, &len, &packed, &first, &n) || len >= sizeof(rel)) {
+      ret = -1;
+      break;
+    }
+    if(!packed) continue;
+    for(uint64_t c = first; c < first + n; c++) stored += lpak_stored(&l, c);
+    memcpy(rel, at, len);
+    rel[len] = 0;
+    count(w, rel, stored, 1);
+  }
+  lpak_close(&l);
+  return ret;
+}
+
 /* Reads the game folder `path`'s languages and walks its files into `w` (root, drop and out set by the caller).
  * `def` gets the default language, `lz4` whether its packs are LZ4. Returns -1 when something below or the pack
  * index couldn't be read, or memory ran out. */
@@ -377,10 +407,11 @@ scan(const char *path, walk_t *w, int *def, int *lz4) {
   const char *packing = games_folder_packing(path);
 
   w->root = strlen(path);
-  /* LZ4 packs keep only their files' path hashes, so their languages can't be listed yet. */
-  if(!(*lz4 = !strcmp(packing, "lz4"))) skipped = tree_walk(path, visit, NULL, w) < 0;
-  if(!skipped && !strcmp(packing, "zstd")) {
-    skipped = snprintf(param, sizeof(param), "%s/ampr_zstd.index", path) >= (int)sizeof(param) || count_zstd(w, param) < 0;
+  *lz4 = !strcmp(packing, "lz4");
+  skipped = tree_walk(path, visit, NULL, w) < 0;
+  if(!skipped && (*lz4 || !strcmp(packing, "zstd"))) {
+    skipped = snprintf(param, sizeof(param), "%s/%s", path, *lz4 ? "ampr_assets.index" : "ampr_zstd.index") >= (int)sizeof(param) ||
+              (*lz4 ? count_lz4(w, param) : count_zstd(w, param)) < 0;
   }
   return settle(w) < 0 || skipped ? -1 : 0;
 }

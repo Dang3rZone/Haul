@@ -33,23 +33,32 @@ zpak_crc32(uint32_t crc, const unsigned char *p, size_t n) {
   return ~crc;
 }
 
-int
-zpak_open(const char *path, zpak_t *z, int crc) {
+unsigned char *
+zpak_load(const char *path, uint64_t *size) {
   FILE *f = fopen(path, "rb");
   struct stat st;
+  unsigned char *b = NULL;
+
+  if(!f) return NULL;
+  if(!fstat(fileno(f), &st) && st.st_size >= ZPAK_HEADER && st.st_size <= INDEX_MAX && (b = malloc((size_t)st.st_size)) &&
+     fread(b, 1, (size_t)st.st_size, f) != (size_t)st.st_size) {
+    free(b);
+    b = NULL;
+  }
+  fclose(f);
+  *size = b ? (uint64_t)st.st_size : 0;
+  return b;
+}
+
+int
+zpak_open(const char *path, zpak_t *z, int crc) {
   unsigned char *b;
   uint64_t size;
 
   memset(z, 0, sizeof(*z));
-  if(!f) return -1;
-  if(fstat(fileno(f), &st) || st.st_size < ZPAK_HEADER || st.st_size > INDEX_MAX || !(b = malloc((size_t)st.st_size)) ||
-     fread(b, 1, (size_t)st.st_size, f) != (size_t)st.st_size) {
-    fclose(f);
-    return -1;
-  }
-  fclose(f);
+  if(!(b = zpak_load(path, &size))) return -1;
   z->b = b;
-  z->size = size = (uint64_t)st.st_size;
+  z->size = size;
   z->volumes = zpak_le(b + 20, 4);
   z->files = zpak_le(b + 40, 8);
   z->chunks = zpak_le(b + 48, 8);

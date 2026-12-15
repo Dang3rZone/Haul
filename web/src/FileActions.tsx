@@ -339,7 +339,7 @@ export function InfoDialog({ target, onClose, onQueued }: { target: Selected; on
             <>
               <dt>{t("Languages")}</dt>
               {/* Every size is null when the walk couldn't read everything. */}
-              <dd>{langs.packing === "lz4" ? t("can't list LZ4 packs yet") : langs.languages[0].size === null ? t("unknown") : t(held.length ? "{n} declared" : "{n} declared, none in files of their own", { n: langs.languages.filter((l) => l.declared).length })}</dd>
+              <dd>{langs.languages[0].size === null ? t("unknown") : t(held.length ? "{n} declared" : "{n} declared, none in files of their own", { n: langs.languages.filter((l) => l.declared).length })}</dd>
               {held.map((l) => (
                 <Fragment key={l.tag}>
                   <dt>{`${l.name} (${l.tag})${l.default ? t(", default") : ""}${l.declared ? "" : t(", not declared")}`}</dt>

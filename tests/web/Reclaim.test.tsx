@@ -172,7 +172,7 @@ test("Reclaim lists what removing languages frees, biggest first, counts it in t
     game("internal", "folder", "Plain", "PPSA07777", "/data/Plain", null, { packing: "plain" }),
     // Only the default and the console's language have files: nothing to remove.
     game("internal", "folder", "Kept", "PPSA08888", "/data/Kept", null, { packing: "plain" }),
-    // Never asked: LZ4 languages can't be listed yet.
+    // Never asked: LZ4 languages can't be removed yet.
     game("internal", "folder", "Lz4", "PPSA09990", "/data/Lz4", null, { packing: "lz4" }),
     // Last here, first in Reclaim.
     game("internal", "folder", "Big", "PPSA06666", "/data/Big", null, { packing: "plain" }),
