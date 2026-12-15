@@ -159,6 +159,10 @@ export function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [loader, setLoader] = useState(false);
   const [start] = useState(readPlace);
+  // Screen readers pick their voice from the page's lang. Picking a language reloads the page.
+  useEffect(() => {
+    document.documentElement.lang = language();
+  }, []);
   const [driveId, setDriveId] = useState<string | null>(start.drive);
   const [folder, setFolder] = useState<string | null>(start.folder);
   const [filter, setFilter] = useState(start.q);
@@ -205,7 +209,7 @@ export function App() {
     [load, forget],
   );
   const [uploading, setUploading] = useState(false);
-  const { tasks, refresh, dismiss } = useTasks(onTaskEnd, uploading);
+  const { tasks, refresh, dismiss, said } = useTasks(onTaskEnd, uploading);
   // There's no resume, so closing or reloading the tab asks first while this page sends an upload.
   useEffect(() => {
     if (!uploading) return;
@@ -542,6 +546,10 @@ export function App() {
       </main>
 
       <Tasks tasks={tasks} onCancel={refresh} onDismiss={dismiss} />
+      {/* The dock's live region, always in the page so screen readers hear what's put in it (#227). */}
+      <p className="sr-only" role="status">
+        {said}
+      </p>
       <DownloadFrame />
       {moving && (
         <MoveDialog

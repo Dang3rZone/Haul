@@ -396,6 +396,16 @@ p.update {
 }
 
 /* Wraps on phones. Margins, since the PS5 browser ignores gap in flex layouts. */
+/* Read by screen readers, never shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .sort-hint {
   margin: -16px 0 16px;
   color: var(--muted);

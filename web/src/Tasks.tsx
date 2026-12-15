@@ -18,6 +18,7 @@ export const DONE_VISIBLE_MS = 3000;
 export function useTasks(onFinished: (ended: Task[]) => void, uploading = false) {
   const [tasks, setTasks] = useState<Shown[]>([]);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const [said, setSaid] = useState("");
   const known = useRef<Map<number, Task["state"]> | null>(null);
   const samples = useRef(new Map<number, { done: number; at: number; rate?: number }>());
 
@@ -45,7 +46,11 @@ export function useTasks(onFinished: (ended: Task[]) => void, uploading = false)
     }
     // A same drive move can end before the first poll, so a task first seen already ended counts too.
     const finished = latest.filter((t) => !active(t) && !ended(before.get(t.id)));
-    if (finished.length) onFinished(finished);
+    if (!finished.length) return;
+    onFinished(finished);
+    // For the live region: what finished, and why a task failed. A cancel was the user's own doing.
+    const told = finished.filter((t) => t.state !== "canceled").map(announce);
+    if (told.length) setSaid(told.join(". "));
   }, [onFinished]);
 
   const dismiss = useCallback((id: number) => setHidden((h) => new Set(h).add(id)), []);
@@ -68,7 +73,7 @@ export function useTasks(onFinished: (ended: Task[]) => void, uploading = false)
     return () => clearTimeout(timer);
   }, [tasks, hidden]);
 
-  return { tasks: tasks.filter((t) => !hidden.has(t.id)), refresh, dismiss };
+  return { tasks: tasks.filter((t) => !hidden.has(t.id)), refresh, dismiss, said };
 }
 
 type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => void };
@@ -80,6 +85,10 @@ const title = (task: Task) =>
     : task.kind === "delete" || !task.to
     ? t("Delete {name}", { name: baseName(task.from) })
     : `${task.kind === "copy" ? `${t("Copy")} ` : task.kind === "upload" ? `${t("Upload")} ` : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;
+
+/** "Delete Game finished" or "Delete Game failed: reason", read out by screen readers (#227). */
+const announce = (task: Task) =>
+  task.state === "done" ? t("{task} finished", { task: title(task) }) : task.error ? t("{task} failed: {reason}", { task: title(task), reason: task.error }) : t("{task} failed", { task: title(task) });
 
 /** "85.0 MB/s · 3 min left" for a running copy whose speed is known. */
 function speed(task: Shown) {
