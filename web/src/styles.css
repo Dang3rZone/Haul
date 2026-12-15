@@ -76,7 +76,8 @@ button:active {
   transform: scale(0.97);
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.45;
   transform: none;
@@ -799,6 +800,15 @@ p.update {
 .list .playing {
   flex: none;
   margin-left: 10px;
+}
+
+.running-hint {
+  font-size: 13px;
+  color: var(--copper-hi);
+}
+
+.list .running-hint {
+  display: block;
 }
 
 .list .details {

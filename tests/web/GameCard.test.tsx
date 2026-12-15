@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 import type { Game } from "../../web/src/api";
 import { GameCard } from "../../web/src/GameCard";
@@ -37,15 +37,21 @@ test("version and size are labelled rows under the title ID, and a game without 
   expect(rows(game)).toEqual(["Size", "102.4 GB"]);
 });
 
-test("the running copy reads Playing and can't be hauled until the game is closed", () => {
-  const { container, getByRole } = render(<GameCard game={game} size={1} place="USB 1" index={0} running onMove={() => {}} onDelete={() => {}} />);
+test("the running copy reads Playing and can't be hauled until the game is closed, which its buttons say", () => {
+  const moved: string[] = [];
+  const { container, getByRole } = render(<GameCard game={game} size={1} place="USB 1" index={0} running onMove={() => moved.push("move")} onDelete={() => moved.push("delete")} />);
   expect(container.querySelector(".playing")?.textContent).toBe("Playing");
   // On the name's line, so it never shifts the details in a list row.
   expect(container.querySelector(".title-line .playing")).not.toBeNull();
-  const haul = getByRole("button", { name: "Haul Astro.pkg" }) as HTMLButtonElement;
-  expect(haul.disabled).toBe(true);
-  expect(haul.title).toBe("Close the game first");
-  expect((getByRole("button", { name: "Delete Astro.pkg" }) as HTMLButtonElement).disabled).toBe(true);
+  for (const name of ["Haul Astro.pkg", "Delete Astro.pkg"]) {
+    const button = getByRole("button", { name }) as HTMLButtonElement;
+    // Focusable, off, and its reason on screen rather than only on hover.
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("Close the game first");
+    fireEvent.click(button);
+  }
+  expect(moved).toEqual([]);
 });
 
 test("an installed game that runs reads Playing too, and has no Haul or Delete", () => {

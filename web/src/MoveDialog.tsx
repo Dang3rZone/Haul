@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, X, Zap } from "lucide-react";
 import { ApiError, baseName, moveItem, onPs5, parentOf, rootName, type Drive, type Game, type Running } from "./api";
 import { formatBytes } from "./format";
-import { useClose } from "./close";
+import { useClose, useDialogFocus } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { DOWNLOAD_FRAME } from "./FileActions";
 import { PlayGame } from "./Play";
@@ -82,7 +82,9 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
   const current = drives.find((d) => d.id === game.drive);
   const file = game.kind === "folder" ? `${baseName(game.path)}.tar` : baseName(game.path);
 
+  const box = useRef<HTMLElement>(null);
   useClose(onClose);
+  useDialogFocus(box);
   useEffect(() => {
     if (onMeasure) onMeasure().then(() => setMeasuring(false));
     // Only when the panel opens.
@@ -109,7 +111,7 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet" role="dialog" aria-modal="true" aria-label={t("Haul {name}", { name: game.name })} onClick={(e) => e.stopPropagation()}>
+      <aside ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={t("Haul {name}", { name: game.name })} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <p className="eyebrow">{t("Haul to")}</p>
