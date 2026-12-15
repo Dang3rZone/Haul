@@ -152,7 +152,6 @@ export const es: Record<string, string> = {
   "Game": "Juego",
   "Title ID": "ID de título",
   "Languages": "Idiomas",
-  "can't list LZ4 packs yet": "todavía no puede listar paquetes LZ4",
   "{n} declared": "{n} declarados",
   "{n} declared, none in files of their own": "{n} declarados, ninguno con archivos propios",
   ", default": ", predeterminado",

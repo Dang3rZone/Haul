@@ -149,9 +149,9 @@ export const gameFile = (name: string) => /\.(pkg|exfat|ffpkg|ffpfs|ffpfsc)$/i.t
 export type FolderInfo = { size: number | null; files: number | null; game: { titleId: string; name: string; version: string | null } | null };
 export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/api/files/info", path));
 /** A game folder's declared languages, plus any it holds without declaring, each with the bytes of the files that
- * name it alone, packed ones at what they take inside zstd packs (null when something below or the pack index
- * couldn't be read). Empty for a folder that declares none. Its `packing`: LZ4 languages can't be listed yet, zstd
- * and plain ones can be removed (#172, #164). `console` is the console's language tag, and `shelf` the removed
+ * name it alone, packed ones at what they take inside zstd or LZ4 packs (null when something below or the pack index
+ * couldn't be read). Empty for a folder that declares none. Its `packing`: zstd and plain games' languages can be
+ * removed (#172, #164), LZ4 ones not yet. `console` is the console's language tag, and `shelf` the removed
  * languages kept aside until Confirm or Put back. */
 export type Language = { tag: string; name: string; declared: boolean; size: number | null; default: boolean };
 export type Languages = { languages: Language[]; packing: Packing; console: string | null; shelf: { languages: string[]; size: number } | null };

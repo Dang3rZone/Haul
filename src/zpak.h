@@ -19,6 +19,8 @@ typedef struct {
  * Returns -1 for an index that can't be read or fails a check. */
 int zpak_open(const char *path, zpak_t *z, int crc);
 void zpak_close(zpak_t *z);
+/* Reads a whole pack index (at least a header, at most 256 MiB) into memory. NULL when it can't. */
+unsigned char *zpak_load(const char *path, uint64_t *size);
 uint64_t zpak_le(const unsigned char *p, int bytes);
 void zpak_put(unsigned char *p, uint64_t v, int bytes);
 uint32_t zpak_crc32(uint32_t crc, const unsigned char *p, size_t n);

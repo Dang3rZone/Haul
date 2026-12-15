@@ -455,10 +455,13 @@ test("Info says a game folder's language sizes are unknown when its walk couldn'
   expect(await gameInfoRows()).toEqual(["Languages: unknown"]);
 });
 
-test("Info says an LZ4 game's languages can't be listed yet", async () => {
-  languages = [{ tag: "en-US", name: "English", declared: true, size: 0, default: true }];
+test("Info lists an LZ4 game's languages", async () => {
+  languages = [
+    { tag: "en-US", name: "English", declared: true, size: 0, default: true },
+    { tag: "fr-FR", name: "French", declared: true, size: GB, default: false },
+  ];
   packing = "lz4";
-  expect(await gameInfoRows()).toEqual(["Languages: can't list LZ4 packs yet"]);
+  expect(await gameInfoRows()).toEqual(["Languages: 2 declared", "French (fr-FR): 1.0 GB"]);
 });
 
 const zstdLanguages: Language[] = [

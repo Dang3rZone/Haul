@@ -41,6 +41,48 @@ function zstdIndex(files: [string, number, number[]][]) {
   return Buffer.concat([header, records, ...chunks, strings]);
 }
 
+/** ampr_assets.index (AMPRPAK4 version 4) with one pack, for files given as path, packed or not and each chunk's
+ * stored size. */
+function lz4Index(files: [string, boolean, number[]][]) {
+  const names = [...files.map(([path]) => path), "ampr_assets-000.pak"];
+  const records = Buffer.alloc(48 * files.length);
+  const pack = Buffer.alloc(32);
+  const chunks: Buffer[] = [];
+  let first = 0;
+  let at = 0;
+  names.forEach((name, i) => {
+    const len = Buffer.byteLength(name);
+    const record = i < files.length ? records.subarray(i * 48) : pack.subarray(16);
+    if (i < files.length) {
+      const [, packed, stored] = files[i];
+      records.writeUInt32LE(first, i * 48 + 24);
+      records.writeUInt32LE(stored.length, i * 48 + 28);
+      records.writeUInt32LE(packed ? 1 : 0, i * 48 + 40);
+      for (const bytes of stored) {
+        const chunk = Buffer.alloc(12);
+        chunk.writeUInt32LE((1 << 20) | (bytes - 1), 8);
+        chunks.push(chunk);
+      }
+      first += stored.length;
+    }
+    record.writeUInt32LE(at, i < files.length ? 32 : 0);
+    record.writeUInt32LE(len, i < files.length ? 36 : 4);
+    at += len + 1;
+  });
+  const strings = Buffer.from(names.map((name) => `${name}\0`).join(""));
+  const header = Buffer.alloc(128);
+  header.write("AMPRPAK4");
+  [4, 128, 0, 0x01020304].forEach((v, i) => header.writeUInt32LE(v, 8 + 4 * i));
+  header.writeBigUInt64LE(BigInt(files.length), 40);
+  header.writeBigUInt64LE(BigInt(first), 48);
+  header.writeUInt32LE(1, 56);
+  [48, 12, 32].forEach((v, i) => header.writeUInt32LE(v, 60 + 4 * i));
+  const chunksOff = 128 + records.length;
+  const packsOff = chunksOff + 12 * first;
+  [128, chunksOff, packsOff, packsOff + 32, strings.length].forEach((v, i) => header.writeBigUInt64LE(BigInt(v), 72 + 8 * i));
+  return Buffer.concat([header, records, ...chunks, pack, strings]);
+}
+
 const declare = (path: string) =>
   file(`${path}/sce_sys/param.json`, JSON.stringify({ localizedParameters: { defaultLanguage: "en-US", "en-US": {}, "fr-FR": {}, "de-DE": {} } }));
 
@@ -91,7 +133,10 @@ beforeAll(async () => {
   file("data/Bad Index/ampr_zstd.index", zstdIndex([["audio/fr/a.bnk", 300000, [1000]]]));
   declare("data/Lz4 Game");
   file("data/Lz4 Game/audio/fr/loose.bnk", Buffer.alloc(20));
-  file("data/Lz4 Game/ampr_assets.index", "");
+  file("data/Lz4 Game/ampr_assets-000.pak", "");
+  file("data/Lz4 Game/ampr_assets.index", lz4Index([["/app0/audio/fr/a.bnk", true, [1000, 500]], ["/APP0/audio/de-DE/b.bnk", true, [7]], ["/app0/audio/fr/loose.bnk", false, []]]));
+  declare("data/Bad Lz4");
+  file("data/Bad Lz4/ampr_assets.index", lz4Index([["/data/audio/fr/a.bnk", true, [1000]]]));
   server = await startServer(root);
 });
 
@@ -158,13 +203,11 @@ test("a code in a file name counts when the same name holds another code, declar
   ]);
 });
 
-test("an LZ4 game's languages can't be listed yet", async () => {
-  expect((await languages("data/Lz4 Game")).body).toEqual({
-    languages: ["de-DE", "en-US", "fr-FR"].map((tag) => ({ tag, name: { "de-DE": "German", "en-US": "English", "fr-FR": "French" }[tag], declared: true, size: 0, default: tag === "en-US" })),
-    packing: "lz4",
-    console: null,
-    shelf: null,
-  });
+test("an LZ4 game adds its packed files from ampr_assets.index, at their stored sizes", async () => {
+  // Its unpacked records are the loose files, counted once.
+  expect(await sizes("data/Lz4 Game")).toEqual(["de-DE 7", "en-US 0", "fr-FR 1520"]);
+  expect((await languages("data/Lz4 Game")).body.packing).toBe("lz4");
+  expect(await sizes("data/Bad Lz4")).toEqual(["de-DE null", "en-US null", "fr-FR null"]);
 });
 
 test("sizes are unknown when something below couldn't be read", async () => {

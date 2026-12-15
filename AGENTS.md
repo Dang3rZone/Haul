@@ -17,6 +17,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/lang.c | the languages a game declares and which of its files name one (Info's language sizes, the files a removal drops) |
 | src/repack.c | removing a game's languages: a zstd game's new packs, a plain folder's moved files, the shelf, Put back and Confirm |
 | src/zpak.c | reads and checks ampr_zstd.index, CRC-32 |
+| src/lpak.c | reads and checks ampr_assets.index, an LZ4 game's pack index |
 | src/actions.c | Files actions: new folder, rename, delete, copy, move |
 | src/download.c | file and folder (tar) downloads with Range support |
 | src/pins.c | pinned destination folders for Files |
