@@ -7,6 +7,7 @@ import { LoaderWarning } from "./LoaderWarning";
 import { formatBytes } from "./format";
 import { Viewer } from "./Viewer";
 import { t } from "./i18n";
+import { IconButton } from "./IconButton";
 
 const day = (mtime: number) => new Date(mtime * 1000).toISOString().slice(0, 10);
 const join = (folder: string, name: string) => (folder === "/" ? "" : folder) + "/" + name;
@@ -217,9 +218,9 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
   return (
     <section className="browser" aria-label={t("Files")}>
       <header className="browser-bar">
-        <button className="icon" onClick={up} disabled={columns.length === 1} aria-label={t("Up")}>
+        <IconButton className="icon" onClick={up} disabled={columns.length === 1} label={t("Up")}>
           <ArrowUp aria-hidden="true" />
-        </button>
+        </IconButton>
         <nav className="crumbs" aria-label={t("Path")}>
           {columns.map((col, i) => (
             <button key={col.path} aria-current={i === columns.length - 1 ? "location" : undefined} onClick={() => setColumns(columns.slice(0, i + 1))}>

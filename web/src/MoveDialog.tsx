@@ -7,6 +7,7 @@ import { LoaderWarning } from "./LoaderWarning";
 import { DOWNLOAD_FRAME } from "./FileActions";
 import { PlayGame } from "./Play";
 import { t } from "./i18n";
+import { IconButton } from "./IconButton";
 
 type Props = {
   game: Game;
@@ -117,9 +118,9 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
             <LoaderWarning path={game.path} />
             <PlayGame game={game} games={games} running={running} onLog={onLog} panel={{ drives, loader, onRefresh }} />
           </div>
-          <button className="icon" onClick={onClose} aria-label={t("Close")}>
+          <IconButton className="icon" onClick={onClose} label={t("Close")}>
             <X aria-hidden="true" />
-          </button>
+          </IconButton>
         </header>
 
         {name === null ? (

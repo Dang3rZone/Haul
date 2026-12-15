@@ -51,6 +51,22 @@ test("Sort by size puts the biggest first, unknown sizes last, and is kept in th
   expect(window.location.hash).toBe("#drive=internal&sort=size");
 });
 
+test("icon only buttons show their name on hover, and the sort on says what it does", async () => {
+  render(<App />);
+  await screen.findByText("90.0 GB");
+  const icons = Array.from(document.querySelectorAll(".toolbar button")).filter((b) => !b.textContent);
+  expect(icons.map((b) => b.getAttribute("title"))).toEqual(["Sort by size", "Sort by last played", "Sort by time played", "Grid view", "List view"]);
+  expect(icons.every((b) => b.getAttribute("title") === b.getAttribute("aria-label"))).toBe(true);
+  const hint = () => document.querySelector(".sort-hint")?.textContent ?? null;
+  expect(hint()).toBeNull();
+  for (const [name, text] of [["Sort by size", "Biggest first"], ["Sort by last played", "Played longest ago first"], ["Sort by time played", "Least played first"]]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(hint()).toBe(text);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Sort by time played" }));
+  expect(hint()).toBeNull();
+});
+
 test("a saved sort comes back from the hash", async () => {
   window.history.replaceState(null, "", "/#drive=internal&sort=size");
   render(<App />);

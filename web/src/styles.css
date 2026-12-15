@@ -396,6 +396,11 @@ p.update {
 }
 
 /* Wraps on phones. Margins, since the PS5 browser ignores gap in flex layouts. */
+.sort-hint {
+  margin: -16px 0 16px;
+  color: var(--muted);
+}
+
 .kinds {
   display: flex;
   flex-wrap: wrap;

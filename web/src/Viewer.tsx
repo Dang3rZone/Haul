@@ -4,6 +4,7 @@ import { fetchText, fileUrl, type FileEntry } from "./api";
 import { formatBytes } from "./format";
 import { useClose } from "./close";
 import { t } from "./i18n";
+import { IconButton } from "./IconButton";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 /** Bigger text files are slow to draw in the PS5 browser, so they aren't shown. */
@@ -54,9 +55,9 @@ export function Viewer({ path, entry, onClose }: Props) {
               {entry.size !== null && ` · ${formatBytes(entry.size)}`}
             </p>
           </div>
-          <button className="icon" onClick={onClose} aria-label={t("Close")}>
+          <IconButton className="icon" onClick={onClose} label={t("Close")}>
             <X aria-hidden="true" />
-          </button>
+          </IconButton>
         </header>
         {image ? (
           <img className="preview" src={fileUrl(path)} alt={entry.name} />
