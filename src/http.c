@@ -22,6 +22,7 @@
 #include "log.h"
 #include "pins.h"
 #include "play.h"
+#include "probe_smb.h"
 #include "quit.h"
 #include "running.h"
 #include "tasks.h"
@@ -85,6 +86,9 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
   {MHD_HTTP_METHOD_POST, "/api/update", api_update, 0},
   {MHD_HTTP_METHOD_POST, "/api/quit", api_quit, 0},
+#ifdef HAUL_SMB
+  {MHD_HTTP_METHOD_POST, "/api/probe/smb", api_probe_smb, 0},
+#endif
 };
 
 const char *
