@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { fetchText, fileUrl, type FileEntry } from "./api";
 import { formatBytes } from "./format";
-import { useClose } from "./close";
+import { useClose, useDialogFocus } from "./close";
 import { t } from "./i18n";
 import { IconButton } from "./IconButton";
 
@@ -19,7 +19,9 @@ export function Viewer({ path, entry, onClose }: Props) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const box = useRef<HTMLElement>(null);
   useClose(onClose);
+  useDialogFocus(box);
 
   useEffect(() => {
     if (image || tooBig) return;
@@ -45,7 +47,7 @@ export function Viewer({ path, entry, onClose }: Props) {
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet viewer" role="dialog" aria-modal="true" aria-label={t("View {name}", { name: entry.name })} onClick={(e) => e.stopPropagation()}>
+      <aside ref={box} className="sheet viewer" role="dialog" aria-modal="true" aria-label={t("View {name}", { name: entry.name })} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <p className="eyebrow">{t("View")}</p>

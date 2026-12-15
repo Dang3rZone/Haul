@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 /** A step back inside Haul. Returns false when there is nothing to step back from. */
 type Layer = () => boolean;
@@ -25,6 +25,38 @@ export function useClose(onClose: () => void) {
     onClose();
     return true;
   });
+}
+
+const FOCUSABLE = "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+
+/** Open dialogs, oldest first: only the newest keeps Tab. */
+const dialogs: HTMLElement[] = [];
+
+/** Keeps Tab inside the dialog `box` while it's open, wrapping at either end, and gives focus back to what had it
+ * when the dialog opened once it closes (#227). */
+export function useDialogFocus(box: RefObject<HTMLElement | null>) {
+  // Taken while rendering, before an autoFocus inside the dialog moves focus.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => {
+    const el = box.current!;
+    dialogs.push(el);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || dialogs[dialogs.length - 1] !== el) return;
+      const items = el.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (first && el.contains(at) && at !== (e.shiftKey ? first : last)) return;
+      e.preventDefault();
+      (e.shiftKey ? last : first)?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      dialogs.splice(dialogs.indexOf(el), 1);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [box, opener]);
 }
 
 /**

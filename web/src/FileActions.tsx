@@ -16,7 +16,7 @@ import {
   type Languages,
   type Pin,
 } from "./api";
-import { useClose } from "./close";
+import { useClose, useDialogFocus } from "./close";
 import { formatBytes } from "./format";
 import { LoaderWarning } from "./LoaderWarning";
 import { t } from "./i18n";
@@ -159,7 +159,9 @@ export function PinnedFolders({ pins, onPaste, onUnpin }: { pins: Pin[]; onPaste
  * which stops the scrolling areas behind it: the PS5 browser draws their scroll bars over any dialog. It's drawn
  * at the end of the page, so one opened from a card isn't held inside the card or covered by the next one. */
 export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
   useClose(onClose);
+  useDialogFocus(box);
   useEffect(() => {
     document.documentElement.classList.add("dialog-open");
     return () => {
@@ -168,7 +170,7 @@ export function Modal({ label, onClose, children }: { label: string; onClose: ()
   }, []);
   return createPortal(
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>
     </div>,

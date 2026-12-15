@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { iconUrl, type Game } from "./api";
 import { formatBytes, playedAgo, playedFor } from "./format";
 import { t } from "./i18n";
@@ -37,6 +37,7 @@ const initials = (name: string) =>
 type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void };
 
 export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete }: Props) {
+  const why = useId();
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -91,6 +92,11 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
               </>
             )}
           </dl>
+          {running && game.kind !== "installed" && (
+            <span id={why} className="running-hint">
+              {t("Close the game first")}
+            </span>
+          )}
         </div>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
@@ -98,10 +104,11 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
       {play}
       {game.kind !== "installed" && (
         <>
-          <button className="haul" onClick={onMove} aria-label={t("Haul {name}", { name: game.name })} disabled={running} title={running ? t("Close the game first") : undefined}>
+          {/* Off but still focusable while the game runs, so the controller and screen readers reach the reason. */}
+          <button className="haul" onClick={running ? undefined : onMove} aria-label={t("Haul {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
             Haul
           </button>
-          <button className="haul delete" onClick={onDelete} aria-label={t("Delete {name}", { name: game.name })} disabled={running} title={running ? t("Close the game first") : undefined}>
+          <button className="haul delete" onClick={running ? undefined : onDelete} aria-label={t("Delete {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
             {t("Delete")}
           </button>
         </>

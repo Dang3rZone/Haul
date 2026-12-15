@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
 import { ApiError, tarFolder, uploadFile, type Drive } from "./api";
 import { formatBytes } from "./format";
-import { useClose } from "./close";
+import { useClose, useDialogFocus } from "./close";
 import { Destination, placeLabel } from "./MoveDialog";
 import { t } from "./i18n";
 import { IconButton } from "./IconButton";
@@ -25,7 +25,9 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
+  const box = useRef<HTMLElement>(null);
   useClose(onClose);
+  useDialogFocus(box);
 
   async function pick(file: File) {
     const tar = /\.tar$/i.test(file.name);
@@ -58,7 +60,7 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
 
   return (
     <div className="backdrop" onClick={onClose} data-testid="backdrop">
-      <aside className="sheet" role="dialog" aria-modal="true" aria-label={t("Restore")} onClick={(e) => e.stopPropagation()}>
+      <aside ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={t("Restore")} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <div>
             <p className="eyebrow">{t("Restore")}</p>
