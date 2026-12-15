@@ -56,6 +56,8 @@ test("a Spanish browser opens Haul in Spanish, drive labels included", async () 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Interno");
   expect(screen.getByRole("tab").textContent).toContain("1.0 KB libres de 2.0 KB");
   expect(screen.getByRole("button", { name: "Español" }).getAttribute("aria-pressed")).toBe("true");
+  // So screen readers read it with a Spanish voice.
+  expect(document.documentElement.lang).toBe("es");
 });
 
 test("the language switch saves the pick and reloads the page in it", async () => {

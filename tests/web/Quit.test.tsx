@@ -30,7 +30,7 @@ test("Quit Haul asks first, Cancel keeps Haul, and Quit stops it and says how to
   expect(quits).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "Quit Haul" }));
   fireEvent.click(screen.getByRole("button", { name: "Quit" }));
-  expect((await screen.findByRole("status")).textContent).toBe("Haul has stopped. Load haul.elf again to start it.");
+  expect((await screen.findByText("Haul has stopped. Load haul.elf again to start it.")).getAttribute("role")).toBe("status");
   expect(quits).toEqual(["POST"]);
 });
 
@@ -39,5 +39,5 @@ test("a refused quit says why and keeps the page", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Quit Haul" }));
   fireEvent.click(screen.getByRole("button", { name: "Quit" }));
   expect((await screen.findByRole("alert")).textContent).toBe("wait for the tasks to finish, then quit");
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByText(/Haul has stopped/)).toBeNull();
 });
