@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { connectLibrary, removeLibrary, type Library } from "./api";
+import { connectLibrary, onPs5, removeLibrary, type Library } from "./api";
 import { Modal } from "./FileActions";
 import { formatBytes } from "./format";
 import { t } from "./i18n";
 
 const FAILURES: Record<string, string> = {
-  login: "Wrong user or password.",
-  access: "The user signs in but has no permission on the shared folder.",
-  share: "No share with that name at this address.",
-  unreachable: "No answer from this address.",
+  login: "Wrong user or password. Type them exactly as the setup showed them.",
+  access: "The user can't open this folder. Run Set up this PC again, or on a NAS give the user access to the folder.",
+  share: "No shared folder with that name at this address. Type the share the setup showed.",
+  unreachable: "No answer from this address. Check that the PC is on and the address is the one the setup showed.",
   failed: "Could not connect to the share.",
   "bad settings": "Fill in the address and the share.",
 };
@@ -81,12 +81,26 @@ export function LibraryDialog({ library, onChange, onClose }: Props) {
           />
         </label>
         <ul className="library-help">
-          <li>{t("On Windows, make a local user just for the share. A Microsoft account works too, but then its email and password sit on the console.")}</li>
-          <li>{t("Give that user permission on the shared folder itself, or the PS5 signs in and then gets access denied.")}</li>
-          <li>{t("Set the PC's network to Private so its firewall lets the console reach port 445.")}</li>
-          <li>{t("Shares that require encryption are about three times slower.")}</li>
+          <li>
+            <strong>{t("Windows PC")}</strong> {t("Open Haul on your PC, click Set up this PC, run the file, then type in the four values it shows.")}
+            {/* One script, saved under the name that picks setup or undo and its language. The PS5 can't run it. */}
+            {!onPs5() && (
+              <>
+                {" "}
+                <a className="credit" href="/haul-pc.cmd" download={t("haul-setup.cmd")}>
+                  {t("Set up this PC")}
+                </a>
+                <a className="credit" href="/haul-pc.cmd" download={t("haul-undo.cmd")}>
+                  {t("Undo PC setup")}
+                </a>
+              </>
+            )}
+          </li>
+          <li>
+            <strong>{t("NAS or Mac")}</strong> {t("In your NAS or Mac's sharing settings, turn on file sharing (SMB), make a user and share one folder with it. Then type its address, the folder's name, the user and the password here.")}
+          </li>
         </ul>
-        <p className="warning-text">{t("Anyone who can open Haul can use this share through it. Best use a user that can only reach your games folder.")}</p>
+        <p className="warning-text">{t("Anyone on your network who can open Haul can reach this folder through it. The setup script makes an account that can only reach this one folder.")}</p>
         {result && <p role={result.ok ? "status" : "alert"}>{result.text}</p>}
         <div className="modal-buttons">
           {library && (
