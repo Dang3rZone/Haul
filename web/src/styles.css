@@ -388,6 +388,18 @@ p.update {
   color: var(--muted);
 }
 
+.library-button {
+  display: flex;
+  align-items: center;
+  margin-top: 10px;
+  text-align: left;
+}
+
+.library-button svg {
+  flex: none;
+  margin-right: 8px;
+}
+
 .folders {
   display: grid;
   grid-gap: 6px;
@@ -1554,8 +1566,16 @@ button.danger.solid svg {
   margin-left: 10px;
 }
 
-.modal-buttons .credit {
+.modal-buttons .credit,
+.modal-buttons .remove-library {
   margin-right: auto;
+}
+
+.library-help {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 /* Plain text from release-notes.txt: its line breaks and bullets show as written, long links wrap. */

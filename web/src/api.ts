@@ -77,7 +77,7 @@ export class ApiError extends Error {
 
 /** Every change carries the X-Haul header: the server refuses POSTs without it, which keeps other sites' pages out. */
 async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init?.method === "POST" ? { ...init, headers: { "X-Haul": "1" } } : init);
+  const response = await fetch(url, init?.method === "POST" ? { ...init, headers: { ...(init.headers as Record<string, string>), "X-Haul": "1" } } : init);
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw body.error ? new ApiError(response.status, body) : new Error(`${url}: ${response.status}`);
@@ -91,6 +91,20 @@ const withPath = (endpoint: string, path: string) => `${endpoint}?path=${encodeU
 export const fetchDrives = () => getJson<{ drives: Drive[] }>("/api/drives").then((r) => r.drives.map((d) => ({ ...d, label: t(d.label) })));
 /** `loader` is true when a game loader answered for this listing. */
 export const fetchGames = () => getJson<{ games: Game[]; loader?: boolean }>("/api/games").then((r) => ({ games: r.games, loader: r.loader === true }));
+/** The PC or NAS library (#67): one SMB share. `password` is only whether one is saved. `error` is why the share
+ * failed just now (login, access, share, unreachable or failed), with no space then. */
+export type Library = { host: string; share: string; user: string; password: boolean; error: string | null; total: number | null; free: number | null };
+export const fetchLibrary = () => getJson<{ library: Library | null }>("/api/library").then((r) => r.library);
+/** Shaped like /api/games, with drive `library` and `smb://` paths. */
+export const fetchLibraryGames = () => getJson<{ games: Game[] }>("/api/library/games").then((r) => r.games);
+/** Tests settings, or saves them when `save`. The password goes in a header, and only when typed: without it Haul
+ * keeps the saved one for the same address, share and user. */
+export const connectLibrary = (save: boolean, host: string, share: string, user: string, pass: string) =>
+  getJson<{ library: Library }>(`/api/library/${save ? "save" : "test"}?${new URLSearchParams({ host, share, user })}`, {
+    method: "POST",
+    headers: pass ? { "X-Library-Pass": pass } : {},
+  }).then((r) => r.library);
+export const removeLibrary = () => getJson<object>("/api/library/remove", { method: "POST" });
 /** The game the console runs: the copy when it's pinned down, else every copy with the title ID. */
 export type Running = { titleId: string | null; path?: string | null; installed?: boolean };
 export const fetchRunning = () => getJson<Running>("/api/running");
@@ -100,13 +114,15 @@ export const play = (titleId: string, replace = false) =>
 
 /** The server's rule for which listed copy runs, so the cards match what it refuses. */
 export function isRunning(game: Game, running: Running | null) {
-  if (!running || !running.titleId || game.titleId !== running.titleId) return false;
+  // A library copy is parked, never running.
+  if (!running || !running.titleId || game.titleId !== running.titleId || game.drive === "library") return false;
   if (running.installed) return game.kind === "installed";
   return !running.path || game.path === running.path;
 }
 
 /** null when the size couldn't be worked out (something in the tree couldn't be read). */
-export const fetchSize = (path: string) => getJson<{ size: number | null }>(withPath("/api/size", path)).then((r) => r.size);
+export const fetchSize = (path: string) =>
+  getJson<{ size: number | null }>(withPath(path.startsWith("smb://") ? "/api/library/size" : "/api/size", path)).then((r) => r.size);
 /** An image's icon is in the console's appmeta, found by the title ID its listing gave. */
 export const iconUrl = (game: Game) => withPath("/api/icon", game.path) + (game.kind === "image" && game.titleId ? `&id=${game.titleId}` : "");
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));

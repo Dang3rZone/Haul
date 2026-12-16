@@ -97,12 +97,14 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
               {t("Close the game first")}
             </span>
           )}
+          {/* Loaders mount from the console's own drives, so a parked game moves back first. */}
+          {game.drive === "library" && <span className="running-hint">{t("Move it to a console drive to play")}</span>}
         </div>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
           They get Play instead, which other copies have in their Haul to panel. */}
       {play}
-      {game.kind !== "installed" && (
+      {game.kind !== "installed" && game.drive !== "library" && (
         <>
           {/* Off but still focusable while the game runs, so the controller and screen readers reach the reason. */}
           <button className="haul" onClick={running ? undefined : onMove} aria-label={t("Haul {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
