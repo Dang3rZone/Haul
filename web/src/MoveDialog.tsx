@@ -8,6 +8,7 @@ import { DOWNLOAD_FRAME } from "./FileActions";
 import { PlayGame } from "./Play";
 import { t } from "./i18n";
 import { IconButton } from "./IconButton";
+import { failure } from "./Library";
 
 type Props = {
   game: Game;
@@ -30,8 +31,8 @@ type Props = {
   onLog: (search: string) => void;
 };
 
-/** "Internal › homebrew", or "USB 1 › root" for a drive's top folder. */
-export const placeLabel = (drive: Drive, root: string) => `${drive.label} › ${rootName(drive, root)}`;
+/** "Internal › homebrew", or "USB 1 › root" for a drive's top folder. The library is one folder, so "Library" alone. */
+export const placeLabel = (drive: Drive, root: string) => (drive.id === "library" ? drive.label : `${drive.label} › ${rootName(drive, root)}`);
 
 const percent = (used: number, total: number) => (total ? Math.min(100, Math.max(0, (used / total) * 100)) : 0);
 
@@ -79,6 +80,8 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
   const [name, setName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const here = parentOf(game.path);
+  // A parked game plays only from a console drive, and downloads only from there.
+  const parked = game.drive === "library";
   const current = drives.find((d) => d.id === game.drive);
   const file = game.kind === "folder" ? `${baseName(game.path)}.tar` : baseName(game.path);
 
@@ -104,7 +107,7 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
       } else if (e instanceof ApiError && e.body.error === "not enough space") {
         setError(t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) }));
       } else {
-        setError((e as Error).message);
+        setError(failure((e as Error).message));
       }
     }
   }
@@ -118,7 +121,7 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
             <h2>{game.name}</h2>
             {current && <p className="now">{t("Now in {place}", { place: placeLabel(current, here) })}</p>}
             <LoaderWarning path={game.path} />
-            <PlayGame game={game} games={games} running={running} onLog={onLog} panel={{ drives, loader, onRefresh }} />
+            {!parked && <PlayGame game={game} games={games} running={running} onLog={onLog} panel={{ drives, loader, onRefresh }} />}
           </div>
           <IconButton className="icon" onClick={onClose} label={t("Close")}>
             <X aria-hidden="true" />
@@ -159,7 +162,7 @@ export function MoveDialog({ game, size, drives, games, running, loader, onRefre
           </form>
         )}
         {/* A plain GET the browser downloads itself, so it can pause and resume it. A folder comes as one tar. */}
-        {name === null && !onPs5() && (
+        {name === null && !onPs5() && !parked && (
           <section className="dest-drive" aria-label={t("This device")}>
             <h3>{t("This device")}</h3>
             <form method="get" action="/api/files/download" target={DOWNLOAD_FRAME}>

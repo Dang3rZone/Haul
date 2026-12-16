@@ -303,6 +303,8 @@ export function App() {
       </p>
     );
   if (!drives || !shown) return <p className="loading">{t("Loading…")}</p>;
+  // The Haul to panel's places: the library's one folder, its share's top, while the share answers.
+  const destinations = library && !library.error ? shown.map((d) => (d.id === "library" ? { ...d, roots: [d.path] } : d)) : drives;
 
   const drive = shown.find((d) => d.id === driveId);
   /** Opens Files at a pinned folder, from Games too. */
@@ -600,7 +602,7 @@ export function App() {
           game={moving}
           size={moving.size ?? sizes[moving.path] ?? undefined}
           onMeasure={moving.size === null && !(moving.path in sizes) ? () => measure(moving.path) : undefined}
-          drives={drives}
+          drives={destinations}
           games={games}
           running={running}
           loader={loader}
