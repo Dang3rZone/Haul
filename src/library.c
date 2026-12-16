@@ -313,8 +313,39 @@ param_json(struct smb2_context *smb2, const char *folder, char *title_id, char *
   return name[0] ? 0 : -1;
 }
 
-/* Lists the games in the share's top folder: folder games named by their param.json, images and packages by
- * their file name. */
+/* A file on the share, read like a local one by the package reader. */
+typedef struct {
+  struct smb2_context *smb2;
+  struct smb2fh *fh;
+} share_file_t;
+
+/* smb2_pread until `len` bytes or the end of the file, since one read can bring back less. */
+static size_t
+share_read(void *file, unsigned long long offset, void *buf, size_t len) {
+  share_file_t *f = file;
+  size_t got = 0;
+  int n;
+
+  while(got < len && (n = smb2_pread(f->smb2, f->fh, (uint8_t *)buf + got, len - got, offset + got)) > 0) got += n;
+  return got;
+}
+
+/* A package's title ID, name, version and DLC or update, from its header over the share. Left empty when it can't
+ * be read. */
+static void
+package(struct smb2_context *smb2, const char *file, char *title_id, char *name, char *version, int *dlc, int *update) {
+  share_file_t f = {smb2, smb2_open(smb2, file, O_RDONLY)};
+  meta_file_t reader = {share_read, &f};
+  char content_id[META_CONTENT_ID_MAX];
+  int icon;
+
+  if(!f.fh) return;
+  if(!meta_package_read(&reader, content_id, dlc, update, name, version, &icon)) games_title_id(content_id, title_id);
+  smb2_close(smb2, f.fh);
+}
+
+/* Lists the games in the share's top folder: folder games named by their param.json, packages by their header,
+ * images by their file name (and a package whose header can't be read). */
 static void
 list(job_t *j, struct smb2_context *smb2) {
   struct smb2dir *dir = smb2_opendir(smb2, "");
@@ -329,14 +360,16 @@ list(job_t *j, struct smb2_context *smb2) {
   while((e = smb2_readdir(smb2, dir))) {
     char title_id[16] = "", name[META_NAME_MAX] = "", version[META_VERSION_MAX] = "", path[3 * FIELD_MAX + 16];
     const char *kind = NULL;
+    int dlc = 0, update = 0;
 
     if(e->name[0] == '.' || strlen(e->name) >= FIELD_MAX) continue;
     if(e->st.smb2_type == SMB2_TYPE_DIRECTORY) {
       if(param_json(smb2, e->name, title_id, name, version)) continue;
       kind = "folder";
     } else if(e->st.smb2_type == SMB2_TYPE_FILE && (kind = games_file_kind(e->name)) && strcmp(kind, "payload")) {
-      games_title_id(e->name, title_id);
-      snprintf(name, sizeof(name), "%s", e->name);
+      if(!strcmp(kind, "package")) package(smb2, e->name, title_id, name, version, &dlc, &update);
+      if(!title_id[0]) games_title_id(e->name, title_id);
+      if(!name[0]) snprintf(name, sizeof(name), "%s", e->name);
     } else {
       continue;
     }
@@ -353,6 +386,8 @@ list(job_t *j, struct smb2_context *smb2) {
       strbuf_append(j->out, ",\"version\":");
       strbuf_append_json_string(j->out, version);
     }
+    if(dlc) strbuf_append(j->out, ",\"dlc\":true");
+    if(update) strbuf_append(j->out, ",\"update\":true");
     if(e->st.smb2_type == SMB2_TYPE_FILE) strbuf_appendf(j->out, ",\"size\":%llu}", (unsigned long long)e->st.smb2_size);
     else strbuf_append(j->out, ",\"size\":null}");
   }

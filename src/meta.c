@@ -149,11 +149,11 @@ parse_sfo(const unsigned char *buf, size_t len, char *title_id, char *name, char
 /* Reads up to `max` bytes at `offset` into a new heap buffer (request threads have a small stack),
  * NUL-terminated so a JSON entry can be read as text. */
 static unsigned char *
-read_at(FILE *f, unsigned long offset, size_t max, size_t *len) {
+read_at(const meta_file_t *f, unsigned long offset, size_t max, size_t *len) {
   unsigned char *buf = malloc(max + 1);
 
   if(!buf) return NULL;
-  if(fseek(f, (long)offset, SEEK_SET) || (*len = fread(buf, 1, max, f)) == 0) {
+  if((*len = f->read(f->file, offset, buf, max)) == 0) {
     free(buf);
     return NULL;
   }
@@ -161,15 +161,22 @@ read_at(FILE *f, unsigned long offset, size_t max, size_t *len) {
   return buf;
 }
 
+/* A local file, read with fseek and fread. */
+static size_t
+local_read(void *file, unsigned long long offset, void *buf, size_t len) {
+  return offset > LONG_MAX || fseek(file, (long)offset, SEEK_SET) ? 0 : fread(buf, 1, len, file);
+}
+
 int
 meta_param_sfo(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
+  meta_file_t file = {local_read, f};
   unsigned char *buf;
   size_t len;
   int err;
 
   if(!f) return -1;
-  buf = read_at(f, 0, SFO_MAX, &len);
+  buf = read_at(&file, 0, SFO_MAX, &len);
   fclose(f);
   if(!buf) return -1;
   err = parse_sfo(buf, len, title_id, name, version, NULL);
@@ -186,14 +193,14 @@ be32(const unsigned char *p) {
  * offsets counted from `base`. Encrypted entries and ones over `max` bytes are skipped. Returns 0 with
  * the entry's file offset and size when found. */
 static int
-find_entry(FILE *f, unsigned long base, unsigned id, size_t max, unsigned long *at, size_t *size) {
+find_entry(const meta_file_t *f, unsigned long base, unsigned id, size_t max, unsigned long *at, size_t *size) {
   unsigned char header[0x20];
   unsigned char *table;
   unsigned count;
   size_t got;
   int err = -1;
 
-  if(fseek(f, (long)base, SEEK_SET) || fread(header, 1, sizeof(header), f) != sizeof(header) || be32(header) != PKG_MAGIC) {
+  if(f->read(f->file, base, header, sizeof(header)) != sizeof(header) || be32(header) != PKG_MAGIC) {
     return -1;
   }
   count = be32(header + 0x10);
@@ -215,7 +222,7 @@ find_entry(FILE *f, unsigned long base, unsigned id, size_t max, unsigned long *
 
 /* Reads entry `id` (see find_entry) into a new heap buffer, or returns NULL. */
 static unsigned char *
-read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
+read_entry(const meta_file_t *f, unsigned long base, unsigned id, size_t max, size_t *len) {
   unsigned long at;
   size_t size;
 
@@ -224,7 +231,7 @@ read_entry(FILE *f, unsigned long base, unsigned id, size_t max, size_t *len) {
 
 /* PS4 packages store param.sfo unencrypted as entry 0x1000, so it's read without touching the rest. */
 static int
-read_sfo_entry(FILE *f, char *title_id, char *name, char *version, char *category) {
+read_sfo_entry(const meta_file_t *f, char *title_id, char *name, char *version, char *category) {
   size_t len;
   unsigned char *sfo = read_entry(f, 0, 0x1000, SFO_MAX, &len);
   int err = sfo ? parse_sfo(sfo, len, title_id, name, version, category) : -1;
@@ -237,10 +244,11 @@ read_sfo_entry(FILE *f, char *title_id, char *name, char *version, char *categor
 int
 meta_pkg(const char *path, char *title_id, char *name, char *version) {
   FILE *f = fopen(path, "rb");
+  meta_file_t file = {local_read, f};
   int err;
 
   if(!f) return -1;
-  err = read_sfo_entry(f, title_id, name, version, NULL);
+  err = read_sfo_entry(&file, title_id, name, version, NULL);
   fclose(f);
   return err;
 }
@@ -248,13 +256,13 @@ meta_pkg(const char *path, char *title_id, char *name, char *version) {
 /* Finds a game package's \x7fCNT header and reads its first 0x78 bytes into `cnt`. PS4 packages start
  * with it. PS5 packages start with \x7fFIH, whose LE u64 at 0x58 is where it is. */
 static int
-find_cnt(FILE *f, unsigned char *cnt, unsigned long *base) {
+find_cnt(const meta_file_t *f, unsigned char *cnt, unsigned long *base) {
   unsigned long long at = 0;
 
-  if(fread(cnt, 1, 0x78, f) != 0x78) return -1;
+  if(f->read(f->file, 0, cnt, 0x78) != 0x78) return -1;
   if(be32(cnt) == FIH_MAGIC) {
     for(int i = 7; i >= 0; i--) at = at << 8 | cnt[0x58 + i];
-    if(at > LONG_MAX || fseek(f, (long)at, SEEK_SET) || fread(cnt, 1, 0x78, f) != 0x78) return -1;
+    if(at > LONG_MAX || f->read(f->file, at, cnt, 0x78) != 0x78) return -1;
   }
   *base = (unsigned long)at;
   return be32(cnt) == PKG_MAGIC ? 0 : -1;
@@ -265,18 +273,15 @@ find_cnt(FILE *f, unsigned char *cnt, unsigned long *base) {
  * packages, or param.sfo in PS4 ones, whose CATEGORY gp marks an update. Nothing known marks a PS5
  * update yet. icon0.png is entry 0x1200: only looked up here, read by meta_package_icon. */
 int
-meta_package(const char *path, char *content_id, int *dlc, int *update, char *name, char *version, int *icon) {
-  FILE *f = fopen(path, "rb");
+meta_package_read(const meta_file_t *f, char *content_id, int *dlc, int *update, char *name, char *version, int *icon) {
   unsigned char cnt[0x78];
   unsigned long at = 0, icon_at;
   unsigned char *json;
   char title_id[16], category[4] = "";
   size_t len;
   unsigned type;
-  int err = -1;
 
-  if(!f) return -1;
-  if(find_cnt(f, cnt, &at)) goto done;
+  if(find_cnt(f, cnt, &at)) return -1;
   sfo_copy(content_id, META_CONTENT_ID_MAX, cnt + 0x40, 36);
   type = be32(cnt + 0x74);
   *dlc = type == 0x1b || type == 0x1c || type == 0x21;
@@ -288,8 +293,17 @@ meta_package(const char *path, char *content_id, int *dlc, int *update, char *na
   }
   *update = !strcmp(category, "gp");
   *icon = !find_entry(f, at, 0x1200, ICON_MAX, &icon_at, &len);
-  err = 0;
-done:
+  return 0;
+}
+
+int
+meta_package(const char *path, char *content_id, int *dlc, int *update, char *name, char *version, int *icon) {
+  FILE *f = fopen(path, "rb");
+  meta_file_t file = {local_read, f};
+  int err;
+
+  if(!f) return -1;
+  err = meta_package_read(&file, content_id, dlc, update, name, version, icon);
   fclose(f);
   return err;
 }
@@ -309,11 +323,12 @@ meta_folder(const char *dir, char *title_id, char *name, char *version) {
 unsigned char *
 meta_package_icon(const char *path, size_t *len) {
   FILE *f = fopen(path, "rb");
+  meta_file_t file = {local_read, f};
   unsigned char cnt[0x78], *icon = NULL;
   unsigned long at;
 
   if(!f) return NULL;
-  if(!find_cnt(f, cnt, &at)) icon = read_entry(f, at, 0x1200, ICON_MAX, len);
+  if(!find_cnt(&file, cnt, &at)) icon = read_entry(&file, at, 0x1200, ICON_MAX, len);
   fclose(f);
   return icon;
 }

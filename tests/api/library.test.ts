@@ -5,6 +5,7 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startServer, type Server } from "./server";
+import { fpkg, sfo } from "./sfo";
 
 // A real Samba server on its own port and folders. It must start as root (sudo -n in CI) to log users in.
 const PORT = 20000 + Math.floor(Math.random() * 20000);
@@ -51,6 +52,10 @@ beforeAll(async () => {
   mkdirSync(share("games/Not a game"));
   writeFileSync(share("games/Big PPSA05555.exfat"), Buffer.alloc(3000));
   writeFileSync(share("games/thing.pkg"), Buffer.alloc(2000));
+  // Packages named by their header, not their file name.
+  const horizon = { titleId: "PPSA01521", contentVersion: "01.040.000", defaultLanguage: "en-US", localizedParameters: { "en-US": { titleName: "Horizon Forbidden West" } } };
+  writeFileSync(share("games/PPSA01521.pkg"), fpkg("UP9000-PPSA01521_00-HORIZONFW0000000", 0x1a, true, [{ id: 0x2000, data: JSON.stringify(horizon) }]));
+  writeFileSync(share("games/extra.pkg"), fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21, false, [{ id: 0x1000, data: sfo({ TITLE: "Journey Soundtrack", TITLE_ID: "CUSA00694" }) }]));
   writeFileSync(share("games/payload.elf"), "x");
   mkdirSync(share("games/.hidden"));
   mkdirSync(share("guest"));
@@ -166,14 +171,17 @@ test("Files never lists, reads, finds or downloads the settings file", async () 
   expect(found.results).toEqual([]);
 });
 
-test("the share's top folder lists its games: folders by param.json, images and packages by file name", async () => {
+test("the share's top folder lists its games: folders by param.json, packages by their header, images by file name", async () => {
   const r = await call("GET", "/games");
   expect(r.status).toBe(200);
   const games = json(r).games.sort((a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path));
   const base = `smb://${HOST}/games/`;
   expect(games).toEqual([
     { drive: "library", kind: "image", name: "Big PPSA05555.exfat", titleId: "PPSA05555", path: base + "Big PPSA05555.exfat", icon: false, size: 3000 },
+    { drive: "library", kind: "package", name: "Journey Soundtrack", titleId: "CUSA00694", path: base + "extra.pkg", icon: false, dlc: true, size: statSync(share("games/extra.pkg")).size },
     { drive: "library", kind: "folder", name: "Game A Title", titleId: "PPSA01234", path: base + "Game A", icon: false, version: "01.002.000", size: null },
+    { drive: "library", kind: "package", name: "Horizon Forbidden West", titleId: "PPSA01521", path: base + "PPSA01521.pkg", icon: false, version: "01.040.000", size: statSync(share("games/PPSA01521.pkg")).size },
+    // A header that can't be read leaves the file name.
     { drive: "library", kind: "package", name: "thing.pkg", titleId: null, path: base + "thing.pkg", icon: false, size: 2000 },
   ]);
 });

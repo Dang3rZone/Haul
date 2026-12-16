@@ -19,9 +19,17 @@ int meta_languages(const char *path, char tags[][META_TAG_MAX], int max, char *d
 int meta_param_sfo(const char *path, char *title_id, char *name, char *version);
 /* An installed PS4 game's app.pkg, which carries an unencrypted param.sfo. */
 int meta_pkg(const char *path, char *title_id, char *name, char *version);
+/* An open file read by offset: `read` fills up to `len` bytes from `offset` and returns how many, fewer only at the
+ * end or on an error. Package headers are read through it from a local file or the library's share alike. */
+typedef struct {
+  size_t (*read)(void *file, unsigned long long offset, void *buf, size_t len);
+  void *file;
+} meta_file_t;
 /* A game package's content ID (META_CONTENT_ID_MAX bytes), whether it is a DLC, its name and version
  * (left as they are when the package has no readable param.json or param.sfo), and whether it carries an icon. */
 int meta_package(const char *path, char *content_id, int *dlc, int *update, char *name, char *version, int *icon);
+/* The same from a package opened some other way. */
+int meta_package_read(const meta_file_t *f, char *content_id, int *dlc, int *update, char *name, char *version, int *icon);
 /* A game package's icon0.png, at most ICON_MAX bytes, in a new heap buffer. NULL if it has none. */
 unsigned char *meta_package_icon(const char *path, size_t *len);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
