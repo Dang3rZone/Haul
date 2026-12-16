@@ -19,6 +19,7 @@ Load the CI build of main (artifact haul-elf) and note the firmware and loader.
 - [ ] **A PS4 game.** It lists with its name and icon and moves like a PS5 game.
 - [ ] **An image.** An exFAT or FFPKG image lists with its badge, moves, and its loader still mounts it.
 - [ ] **Backup and restore.** From a phone or computer, back up a game folder with This device, then Restore it to another drive. It comes back as the same folder and plays.
+- [ ] **The library.** Move a game to the PC or NAS library and back. It lists on the console drive again and launches.
 - [ ] **Spanish.** Press Español under the version line. Games, Files and Reclaim read in Spanish and nothing is cut off. Press English to switch back.
 
 ## After tagging
