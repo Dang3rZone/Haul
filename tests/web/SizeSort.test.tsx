@@ -110,3 +110,23 @@ test("Delete says the tile goes with the last copy of a registered game, not wit
   dialog = await screen.findByRole("dialog", { name: "Delete Nine Sols" });
   expect((await within(dialog).findByRole("note")).textContent).toMatch(/^A loader registered this game/);
 });
+
+test("when a task on a game ends, its size and the drive's free space update without a reload", async () => {
+  const task = { id: 1, from: "/data/homebrew/PPSA01111", to: null, kind: "remove languages", done: 0, total: 0, error: null };
+  let polls = 0;
+  stubFetch((url) => {
+    // The task is running on the first poll and done on the next, which also frees 10 GB.
+    const ended = polls > 1;
+    if (url === "/api/drives") return reply({ drives: [{ ...drives[0], free: (ended ? 210 : 200) * GB }] });
+    if (url === "/api/games") return reply({ games });
+    if (url === "/api/tasks") return reply({ tasks: [{ ...task, state: ++polls > 1 ? "done" : "running" }] });
+    if (url.startsWith("/api/size")) return reply({ size: url.includes("PPSA01111") ? (ended ? 30 : 40) * GB : sizes[new URL(url, "http://x").searchParams.get("path")!] });
+    if (url.startsWith("/api/loader")) return reply({ registered: false });
+  });
+  render(<App />);
+  await screen.findByText("40.0 GB");
+  expect(screen.getByText("200.0 GB free of 800.0 GB")).toBeTruthy();
+  await screen.findByText("30.0 GB", undefined, { timeout: 3000 });
+  expect(screen.queryByText("40.0 GB")).toBeNull();
+  expect(screen.getByText("210.0 GB free of 800.0 GB")).toBeTruthy();
+});
