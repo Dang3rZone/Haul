@@ -265,5 +265,5 @@ export const es: Record<string, string> = {
   "No answer from this address.": "Esta dirección no responde.",
   "Could not connect to the share.": "No se pudo conectar con la carpeta compartida.",
   "Fill in the address and the share.": "Rellena la dirección y la carpeta compartida.",
-  "Move it to a console drive to play": "Muévelo a una unidad de la consola para jugar",
+  "Haul it to a console drive to play": "Llévalo a una unidad de la consola para jugar",
 };

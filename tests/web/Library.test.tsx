@@ -18,8 +18,11 @@ type Call = { url: string; headers?: Record<string, string> };
 let calls: Call[];
 
 /** A console with Saros on Internal and `library` saved, which save and remove change. `games` answers the
- * library's games, and `send` answers test and save. */
-function serve(library: Library | null, { games = () => reply({ games: parked }) as unknown, send = () => reply({ library: saved }) as unknown } = {}) {
+ * library's games, `send` answers test and save, and `move` answers moves. */
+function serve(
+  library: Library | null,
+  { games = () => reply({ games: parked }) as unknown, send = () => reply({ library: saved }) as unknown, move = () => reply({ id: 1 }, 202) as unknown } = {},
+) {
   calls = [];
   stubFetch((url, init) => {
     calls.push({ url, headers: init?.headers as Record<string, string> });
@@ -33,6 +36,7 @@ function serve(library: Library | null, { games = () => reply({ games: parked })
     if (url.startsWith("/api/library/test?") || url.startsWith("/api/library/save?")) return send();
     if (url === "/api/library/remove") return reply({ library: null });
     if (url === "/api/leftovers") return reply({ leftovers: [] });
+    if (url.startsWith("/api/move?")) return move();
   });
 }
 
@@ -41,7 +45,7 @@ afterEach(cleanup);
 const tabs = () => screen.findAllByRole("tab");
 const card = (name: string, drive: string) => screen.getAllByRole("listitem").find((li) => li.textContent!.includes(name) && li.querySelector(".place")!.textContent!.startsWith(drive))!;
 
-test("adds a library: Test names the failure, Save shows it as a drive with its games, which can't be played or hauled", async () => {
+test("adds a library: Test names the failure, Save shows it as a drive with its games, which can be hauled but not played or deleted", async () => {
   let failing = true;
   serve(null, { send: () => (failing ? reply({ error: "login" }, 502) : reply({ library: saved })) });
   render(<App />);
@@ -73,8 +77,8 @@ test("adds a library: Test names the failure, Save shows it as a drive with its 
   expect(library.textContent).toContain("400.0 GB free of 1000.0 GB");
   await screen.findByText("Horizon.pkg");
   const parkedSaros = card("Saros", "Library");
-  expect(within(parkedSaros).queryByRole("button")).toBeNull();
-  expect(parkedSaros.textContent).toContain("Move it to a console drive to play");
+  expect(within(parkedSaros).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Haul Saros"]);
+  expect(parkedSaros.textContent).toContain("Haul it to a console drive to play");
   // A folder's size is measured over the share, with Haul's library route.
   await waitFor(() => expect(parkedSaros.querySelector(".size")!.textContent).toBe("60.0 GB"));
   expect(calls.some((c) => c.url === `/api/library/size?path=${encodeURIComponent("smb://pc/haul/Saros")}`)).toBe(true);
@@ -139,4 +143,41 @@ test("a share that doesn't answer says why on its drive", async () => {
   render(<App />);
   expect((await screen.findByRole("tab", { name: /Library/ })).textContent).toBe("LibraryNo answer from this address.");
   expect(calls.some((c) => c.url === "/api/library/games")).toBe(false);
+});
+
+const moves = () => calls.filter((c) => c.url.startsWith("/api/move?")).map((c) => decodeURIComponent(c.url.slice("/api/move?".length)));
+
+test("a console game hauls into the library, and a library game hauls back to a console folder with no Play or download", async () => {
+  serve(saved);
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
+  let dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("region", { name: "Library" }).textContent).toContain("400.0 GB free");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Library 330.0 GB free after" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(moves()).toEqual(["path=/data/Saros&dest=smb://pc/haul"]);
+
+  fireEvent.click(screen.getByRole("tab", { name: /Library/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Horizon.pkg" }));
+  dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("Now in Library")).toBeTruthy();
+  expect(within(dialog).getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Internal"]);
+  expect(within(dialog).queryByText(/loader/)).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Internal › data 66.0 GB free after" }));
+  await waitFor(() => expect(moves()).toHaveLength(2));
+  expect(moves()[1]).toBe("path=smb://pc/haul/Horizon.pkg&dest=/data");
+});
+
+test("a move the share refuses says why in words, and Library isn't offered while the share doesn't answer", async () => {
+  serve(saved, { move: () => reply({ error: "login" }, 502) });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
+  fireEvent.click(screen.getByRole("button", { name: "Library 330.0 GB free after" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Wrong user or password.");
+  cleanup();
+
+  serve({ ...saved, error: "unreachable", total: null, free: null });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
+  expect(within(screen.getByRole("dialog")).queryByRole("region", { name: "Library" })).toBeNull();
 });
