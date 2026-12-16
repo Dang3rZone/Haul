@@ -26,6 +26,14 @@ test("the page's script is served and cached for good", async () => {
   expect(response.headers.get("cache-control")).toBe("max-age=31536000, immutable");
 });
 
+test("the PC setup script is served with Windows line endings, its PowerShell after the cmd lines", async () => {
+  const response = await fetch(server.base + "/haul-pc.cmd");
+  expect(response.status).toBe(200);
+  const script = await response.text();
+  expect(script.startsWith("@echo off\r\n")).toBe(true);
+  expect(script).toContain("\r\nexit /b\r\n#ps1\r\n");
+});
+
 test("unknown files are 404", async () => {
   expect((await fetch(server.base + "/nope.html")).status).toBe(404);
 });

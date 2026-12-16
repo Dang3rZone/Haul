@@ -84,6 +84,7 @@ button[aria-disabled="true"] {
 }
 
 button:focus,
+a.primary:focus,
 input:focus {
   outline: 2px solid var(--copper-hi);
   outline-offset: 2px;
@@ -1196,7 +1197,8 @@ button.icon {
   background: var(--bg);
 }
 
-button.primary {
+button.primary,
+a.primary {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1576,6 +1578,25 @@ button.danger.solid svg {
   padding-left: 18px;
   font-size: 13px;
   color: var(--muted);
+}
+
+/* Set up this PC: a download link with the main button's look, on its own line, and Undo apart from it. */
+.setup-pc {
+  display: flex;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.setup-pc .primary {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--copper-hi);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+
+.setup-pc .credit {
+  margin-left: 16px;
 }
 
 /* Plain text from release-notes.txt: its line breaks and bullets show as written, long links wrap. */

@@ -52,15 +52,23 @@ test("adds a library: Test names the failure, Save shows it as a drive with its 
   expect(await tabs()).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Add a PC or NAS library" }));
   const dialog = screen.getByRole("dialog", { name: "PC or NAS library" });
-  expect(within(dialog).getByText(/make a local user just for the share/)).toBeTruthy();
-  expect(within(dialog).getByText(/Anyone who can open Haul can use this share/)).toBeTruthy();
+  expect(within(dialog).getByText(/Open Haul on your PC, click Set up this PC/)).toBeTruthy();
+  expect(within(dialog).getByText(/turn on file sharing \(SMB\)/)).toBeTruthy();
+  expect(within(dialog).getByText(/Anyone on your network who can open Haul can reach this folder/)).toBeTruthy();
+  // One script, saved under the name that picks setup or undo.
+  // Set up this PC looks like the main button, Undo is a small link apart from it.
+  const links = within(dialog).getAllByRole("link").map((a) => [a.textContent, a.className, a.getAttribute("href"), a.getAttribute("download")]);
+  expect(links).toEqual([
+    ["Set up this PC", "primary", "/haul-pc.cmd", "haul-setup.cmd"],
+    ["Undo PC setup", "credit", "/haul-pc.cmd", "haul-undo.cmd"],
+  ]);
   fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: " pc " } });
   fireEvent.change(within(dialog).getByLabelText("Share"), { target: { value: "haul" } });
   fireEvent.change(within(dialog).getByLabelText("User"), { target: { value: "haulshare" } });
   fireEvent.change(within(dialog).getByLabelText("Password"), { target: { value: "secret" } });
 
   fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
-  expect((await within(dialog).findByRole("alert")).textContent).toBe("Wrong user or password.");
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("Wrong user or password. Type them exactly as the setup showed them.");
   const test = calls.find((c) => c.url.startsWith("/api/library/test?"))!;
   expect(test.url).toBe("/api/library/test?host=pc&share=haul&user=haulshare");
   expect(test.headers).toEqual({ "X-Library-Pass": "secret", "X-Haul": "1" });
@@ -141,7 +149,7 @@ test("saving another share drops the old share's games at once, and library plac
 test("a share that doesn't answer says why on its drive", async () => {
   serve({ ...saved, error: "unreachable", total: null, free: null });
   render(<App />);
-  expect((await screen.findByRole("tab", { name: /Library/ })).textContent).toBe("LibraryNo answer from this address.");
+  expect((await screen.findByRole("tab", { name: /Library/ })).textContent).toBe("LibraryNo answer from this address. Check that the PC is on and the address is the one the setup showed.");
   expect(calls.some((c) => c.url === "/api/library/games")).toBe(false);
 });
 
@@ -173,11 +181,36 @@ test("a move the share refuses says why in words, and Library isn't offered whil
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
   fireEvent.click(screen.getByRole("button", { name: "Library 330.0 GB free after" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Wrong user or password.");
+  expect((await screen.findByRole("alert")).textContent).toBe("Wrong user or password. Type them exactly as the setup showed them.");
   cleanup();
 
   serve({ ...saved, error: "unreachable", total: null, free: null });
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Haul Saros" }));
   expect(within(screen.getByRole("dialog")).queryByRole("region", { name: "Library" })).toBeNull();
+});
+
+test("the PS5 can't run the setup script, so its dialog only says to open Haul on the PC, and Spanish saves the script under Spanish names", async () => {
+  serve(null);
+  const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
+  Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add a PC or NAS library" }));
+    expect(within(screen.getByRole("dialog")).getByText(/Open Haul on your PC/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).queryByRole("link")).toBeNull();
+  } finally {
+    if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
+    else delete (window.navigator as { userAgent?: string }).userAgent;
+  }
+  cleanup();
+
+  localStorage.setItem("haul.lang", "es");
+  try {
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Añadir una biblioteca de PC o NAS" }));
+    expect(within(screen.getByRole("dialog")).getAllByRole("link").map((a) => a.getAttribute("download"))).toEqual(["haul-configurar.cmd", "haul-deshacer.cmd"]);
+  } finally {
+    localStorage.clear();
+  }
 });
