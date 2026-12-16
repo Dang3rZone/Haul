@@ -1,7 +1,7 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownWideNarrow, FolderTree, History, Hourglass, Gamepad2, LayoutGrid, List, Pin as PinIcon, Recycle, Search, Truck, Upload } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownWideNarrow, FolderTree, History, Hourglass, Gamepad2, LayoutGrid, List, Pin as PinIcon, Plus, Recycle, Settings2, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Pin, type Running, type Task, type Update } from "./api";
+import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchLibrary, fetchLibraryGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Library, type Pin, type Running, type Task, type Update } from "./api";
 import { formatBytes } from "./format";
 import { shoulder, useBackButton } from "./close";
 import { Files } from "./Files";
@@ -9,6 +9,7 @@ import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
 import { IconButton } from "./IconButton";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
+import { failure, LibraryDialog } from "./Library";
 import { MoveDialog } from "./MoveDialog";
 import { PlayGame } from "./Play";
 import { QuitButton } from "./Quit";
@@ -23,6 +24,15 @@ import { language, LANGUAGES, setLanguage, t } from "./i18n";
 const usedPercent = (drive: Drive) => (drive.total ? Math.round(((drive.total - drive.free) / drive.total) * 100) : 0);
 /** Where (the sidebar's folders: one of the drive's roots, or null for everything) and What (the kind chips) combine. */
 const inFolder = (game: Game, folder: string) => game.kind !== "installed" && parentOf(game.path) === folder;
+/** The library as one more drive: the share's space when it answered, else an empty gauge. */
+const libraryDrive = (library: Library): Drive => ({
+  id: "library",
+  label: t("Library"),
+  path: `smb://${library.host}/${library.share}`,
+  roots: [],
+  total: library.total || 0,
+  free: library.free || 0,
+});
 const KINDS: [Game["kind"] | null, string][] = [
   [null, "All"],
   ["folder", "Folders"],
@@ -158,6 +168,11 @@ export function App() {
   const [drives, setDrives] = useState<Drive[] | null>(null);
   const [games, setGames] = useState<Game[]>([]);
   const [loader, setLoader] = useState(false);
+  // undefined until asked, null when none is saved. Its games load apart, so a slow share never holds up the page.
+  const [library, setLibrary] = useState<Library | null | undefined>(undefined);
+  const [libraryGames, setLibraryGames] = useState<Game[]>([]);
+  const [editingLibrary, setEditingLibrary] = useState(false);
+  const all = useMemo(() => games.concat(libraryGames), [games, libraryGames]);
   const [start] = useState(readPlace);
   // Screen readers pick their voice from the page's lang. Picking a language reloads the page.
   useEffect(() => {
@@ -185,19 +200,34 @@ export function App() {
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
   const running = useRunning();
-  const { sizes, measure } = useSizes(games);
+  const { sizes, measure } = useSizes(all);
   const { languages, forget } = useLanguages(games, view === "reclaim");
 
+  const loadLibrary = useCallback(() => {
+    fetchLibrary().then((lib) => {
+      setLibrary(lib);
+      if (!lib || lib.error) return setLibraryGames([]);
+      fetchLibraryGames().then(setLibraryGames, (e: Error) => {
+        setLibrary({ ...lib, error: e.message });
+        setLibraryGames([]);
+      });
+    }, () => setLibrary(null));
+  }, []);
   const load = useCallback(() => {
+    loadLibrary();
     Promise.all([fetchDrives(), fetchGames()])
       .then(([loadedDrives, { games: loadedGames, loader: answering }]) => {
         setDrives(loadedDrives);
         setGames(loadedGames);
         setLoader(answering);
-        setDriveId((current) => (loadedDrives.some((d) => d.id === current) ? current : (loadedDrives[0]?.id ?? null)));
+        setDriveId((current) => (current === "library" || loadedDrives.some((d) => d.id === current) ? current : (loadedDrives[0]?.id ?? null)));
       })
       .catch((e: Error) => setError(e.message));
-  }, []);
+  }, [loadLibrary]);
+  // The library drive is gone (removed, or kept in the URL from before): back to the first drive.
+  useEffect(() => {
+    if (driveId === "library" && library === null && drives) setDriveId(drives[0]?.id ?? null);
+  }, [driveId, library, drives]);
   const [filesRefresh, setFilesRefresh] = useState(0);
   const onTaskEnd = useCallback(
     (ended: Task[]) => {
@@ -241,10 +271,11 @@ export function App() {
   // L1 and R1 switch drives in Games (Reclaim has its own). Taking the key stops L1's default, the
   // browser's Back. One listener from the start reads the latest state, so a press right after the
   // drives load isn't missed.
+  const shown = drives && library ? drives.concat(libraryDrive(library)) : drives;
   const switchDrive = useRef<(by: number) => boolean>(() => false);
   switchDrive.current = (by) => {
-    if (view !== "games" || moving || !drives?.length) return false;
-    const next = drives[(drives.findIndex((d) => d.id === driveId) + by + drives.length) % drives.length];
+    if (view !== "games" || moving || !shown?.length) return false;
+    const next = shown[(shown.findIndex((d) => d.id === driveId) + by + shown.length) % shown.length];
     setDriveId(next.id);
     setFolder(null);
     return true;
@@ -271,9 +302,9 @@ export function App() {
         {t("Haul has stopped. Load haul.elf again to start it.")}
       </p>
     );
-  if (!drives) return <p className="loading">{t("Loading…")}</p>;
+  if (!drives || !shown) return <p className="loading">{t("Loading…")}</p>;
 
-  const drive = drives.find((d) => d.id === driveId);
+  const drive = shown.find((d) => d.id === driveId);
   /** Opens Files at a pinned folder, from Games too. */
   const openPin = (path: string) => {
     setFilesPath(path);
@@ -285,12 +316,14 @@ export function App() {
   const pinWhere = (path: string) =>
     (drives.find((d) => [d.path, ...d.roots].some((r) => path === r || path.indexOf(r + "/") === 0)) || { label: parentOf(path) }).label;
   const placeOf = (g: Game) => {
-    const d = drives.find((x) => x.id === g.drive);
-    return d ? `${d.label} › ${g.kind === "installed" ? t("installed") : rootName(d, parentOf(g.path))}` : "";
+    const d = shown.find((x) => x.id === g.drive);
+    if (!d) return "";
+    // The library is one folder, its share's top, so its name alone says where.
+    return d.id === "library" ? d.label : `${d.label} › ${g.kind === "installed" ? t("installed") : rootName(d, parentOf(g.path))}`;
   };
   // Copies by title ID across every drive. DLC and updates share their game's ID without being a copy of it.
   const copies = new Map<string, Game[]>();
-  for (const g of games) if (g.titleId && !g.dlc && !g.update) copies.set(g.titleId, (copies.get(g.titleId) || []).concat(g));
+  for (const g of all) if (g.titleId && !g.dlc && !g.update) copies.set(g.titleId, (copies.get(g.titleId) || []).concat(g));
   const alsoOn = (game: Game) => {
     const group = (game.titleId && copies.get(game.titleId)) || [];
     return group.includes(game) ? group.filter((g) => g !== game).map((g) => placeOf(g) + (g.version ? ` v${g.version}` : "")) : [];
@@ -298,7 +331,7 @@ export function App() {
   const sizeOf = (game: Game) => game.size ?? sizes[game.path];
   // The console's time text sorts like the time, and "~" sorts after any of it (localeCompare wouldn't).
   const playedKey = (game: Game) => game.lastPlayed || "~";
-  const onDrive = games.filter((g) => g.drive === driveId);
+  const onDrive = all.filter((g) => g.drive === driveId);
   const query = filter.trim().toLowerCase();
   const inWhere = onDrive.filter((g) => !folder || inFolder(g, folder));
   const visible = inWhere
@@ -373,7 +406,7 @@ export function App() {
           <>
             <h2 className="section-title">{t("Drives")}</h2>
             <div className="drives" role="tablist" aria-label={t("Drives")}>
-              {drives.map((d) => (
+              {shown.map((d) => (
                 <button
                   key={d.id}
                   role="tab"
@@ -390,11 +423,19 @@ export function App() {
                     <span style={{ width: `${usedPercent(d)}%` }} />
                   </span>
                   <span className="drive-free">
-                    {t("{free} free of {total}", { free: formatBytes(d.free), total: formatBytes(d.total) })}
+                    {d.id === "library" && library && library.error
+                      ? failure(library.error)
+                      : t("{free} free of {total}", { free: formatBytes(d.free), total: formatBytes(d.total) })}
                   </span>
                 </button>
               ))}
             </div>
+            {library !== undefined && (
+              <button className="library-button" onClick={() => setEditingLibrary(true)}>
+                {library ? <Settings2 aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                {library ? t("Edit library") : t("Add a PC or NAS library")}
+              </button>
+            )}
             {drive && (
               <div className="folders" aria-label={t("Folders")}>
                 {[null, ...drive.roots].map((root) => (
@@ -451,7 +492,10 @@ export function App() {
         ) : view === "reclaim" ? (
           <Reclaim
             drives={drives}
-            groups={Array.from(copies.values()).filter((group) => group.length > 1)}
+            // A parked game is a backup, not a spare, so library copies stay out of the duplicates.
+            groups={Array.from(copies.values())
+              .map((group) => group.filter((g) => g.drive !== "library"))
+              .filter((group) => group.length > 1)}
             sizeOf={sizeOf}
             placeOf={placeOf}
             running={running}
@@ -603,6 +647,22 @@ export function App() {
             setUploading(false);
             refresh();
           }}
+        />
+      )}
+      {editingLibrary && (
+        <LibraryDialog
+          library={library || null}
+          onChange={(lib) => {
+            setLibrary(lib);
+            // The old share's games go until the new list comes.
+            setLibraryGames([]);
+            if (lib) {
+              setDriveId("library");
+              setFolder(null);
+            }
+            loadLibrary();
+          }}
+          onClose={() => setEditingLibrary(false)}
         />
       )}
       {reporting !== null && <Report search={reporting} onClose={() => setReporting(null)} />}
