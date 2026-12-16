@@ -9,7 +9,7 @@ import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
 import { IconButton } from "./IconButton";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
-import { failure, LibraryDialog } from "./Library";
+import { failure, LibraryDialog, WAKING_AFTER_MS } from "./Library";
 import { MoveDialog } from "./MoveDialog";
 import { PlayGame } from "./Play";
 import { QuitButton } from "./Quit";
@@ -33,6 +33,8 @@ const libraryDrive = (library: Library): Drive => ({
   total: library.total || 0,
   free: library.free || 0,
 });
+/** Shown while a saved share hasn't answered the first load yet. */
+const WAKING: Library = { host: "", share: "", user: "", password: false, error: "waking", total: null, free: null };
 const KINDS: [Game["kind"] | null, string][] = [
   [null, "All"],
   ["folder", "Folders"],
@@ -210,7 +212,9 @@ export function App() {
   const { languages, forget } = useLanguages(games, view === "reclaim");
 
   const loadLibrary = useCallback(() => {
-    fetchLibrary().then((lib) => {
+    // With none saved the answer comes at once, so a slow one is a saved share waking up.
+    const waking = setTimeout(() => setLibrary((current) => current || WAKING), WAKING_AFTER_MS);
+    fetchLibrary().finally(() => clearTimeout(waking)).then((lib) => {
       setLibrary(lib);
       if (!lib || lib.error) return setLibraryGames([]);
       fetchLibraryGames().then(setLibraryGames, (e: Error) => {
@@ -444,7 +448,7 @@ export function App() {
               ))}
             </div>
             {library !== undefined && (
-              <button className="library-button" onClick={() => setEditingLibrary(true)}>
+              <button className="library-button" disabled={library === WAKING} onClick={() => setEditingLibrary(true)}>
                 {library ? <Settings2 aria-hidden="true" /> : <Plus aria-hidden="true" />}
                 {library ? t("Edit library") : t("Add a PC or NAS library")}
               </button>

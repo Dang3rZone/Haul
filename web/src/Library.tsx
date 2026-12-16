@@ -11,7 +11,10 @@ const FAILURES: Record<string, string> = {
   unreachable: "No answer from this address. Check that the PC is on and the address is the one the setup showed.",
   failed: "Could not connect to the share.",
   "bad settings": "Fill in the address and the share.",
+  waking: "Waking the NAS. This can take up to 30 seconds.",
 };
+/** A share that hasn't answered by then is likely a NAS spinning up its drives, which Haul waits 30 s for. */
+export const WAKING_AFTER_MS = 3000;
 
 /** A library failure in words. Any other error (a save that failed) stays as Haul sent it. */
 export const failure = (error: string) => (FAILURES[error] ? t(FAILURES[error]) : error);
@@ -31,7 +34,8 @@ export function LibraryDialog({ library, onChange, onClose }: Props) {
   const run = (call: Promise<Library | null>, done: (library: Library | null) => void) => {
     setBusy(true);
     setResult({ ok: true, text: t("Connecting…") });
-    call.then(
+    const waking = setTimeout(() => setResult({ ok: true, text: failure("waking") }), WAKING_AFTER_MS);
+    call.finally(() => clearTimeout(waking)).then(
       (lib) => {
         setBusy(false);
         done(lib);

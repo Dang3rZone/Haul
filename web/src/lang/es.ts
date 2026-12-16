@@ -268,6 +268,7 @@ export const es: Record<string, string> = {
   "In your NAS or Mac's sharing settings, turn on file sharing (SMB), make a user and share one folder with it. Then type its address, the folder's name, the user and the password here.": "En los ajustes para compartir de tu NAS o Mac, activa compartir archivos (SMB), crea un usuario y comparte con él una carpeta. Luego escribe aquí su dirección, el nombre de la carpeta, el usuario y la contraseña.",
   "Anyone on your network who can open Haul can reach this folder through it. The setup script makes an account that can only reach this one folder.": "Cualquiera en tu red que pueda abrir Haul puede llegar a esta carpeta a través de él. La configuración crea una cuenta que solo llega a esta carpeta.",
   "Could not connect to the share.": "No se pudo conectar con la carpeta compartida.",
+  "Waking the NAS. This can take up to 30 seconds.": "Despertando el NAS. Puede tardar hasta 30 segundos.",
   "Fill in the address and the share.": "Rellena la dirección y la carpeta compartida.",
   "Haul it to a console drive to play": "Llévalo a una unidad de la consola para jugar",
 };

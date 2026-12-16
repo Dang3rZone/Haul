@@ -28,7 +28,7 @@
 #define SETTINGS "/data/haul/library"
 #define FIELD_MAX 256
 #define STACK (256 * 1024)
-#define TIMEOUT 10
+#define TIMEOUT 30                    /* seconds a request may take: a NAS spinning up its drives (#244) */
 #define PARAM_MAX (64 * 1024)
 #define SIZES_MAX 128
 #define DEPTH 8                       /* requests in flight while copying: the probe's speed (#67) */
