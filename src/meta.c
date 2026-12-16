@@ -321,14 +321,21 @@ meta_folder(const char *dir, char *title_id, char *name, char *version) {
 
 /* A game package's icon0.png (entry 0x1200), read into a new heap buffer, or NULL. */
 unsigned char *
+meta_package_icon_read(const meta_file_t *f, size_t *len) {
+  unsigned char cnt[0x78];
+  unsigned long at;
+
+  return find_cnt(f, cnt, &at) ? NULL : read_entry(f, at, 0x1200, ICON_MAX, len);
+}
+
+unsigned char *
 meta_package_icon(const char *path, size_t *len) {
   FILE *f = fopen(path, "rb");
   meta_file_t file = {local_read, f};
-  unsigned char cnt[0x78], *icon = NULL;
-  unsigned long at;
+  unsigned char *icon;
 
   if(!f) return NULL;
-  if(!find_cnt(&file, cnt, &at)) icon = read_entry(&file, at, 0x1200, ICON_MAX, len);
+  icon = meta_package_icon_read(&file, len);
   fclose(f);
   return icon;
 }

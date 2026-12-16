@@ -308,9 +308,7 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
   const char *arg = item_arg(conn, drives, &error);
   const char *kind;
   char path[PATH_MAX];
-  struct MHD_Response *resp;
   struct stat st;
-  enum MHD_Result ret;
   size_t len = 0;
   char *data;
   int fd;
@@ -361,13 +359,5 @@ api_icon(struct MHD_Connection *conn, const drives_t *drives) {
   }
   close(fd);
 send:
-  if(!(resp = MHD_create_response_from_buffer(len, data, MHD_RESPMEM_MUST_FREE))) {
-    free(data);
-    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
-  }
-  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "image/png");
-  MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "max-age=3600");
-  ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
-  MHD_destroy_response(resp);
-  return ret;
+  return http_send_png(conn, data, len);
 }

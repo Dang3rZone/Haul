@@ -92,6 +92,7 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/library/remove", api_library_remove, 0},
   {MHD_HTTP_METHOD_GET, "/api/library/games", api_library_games, 0},
   {MHD_HTTP_METHOD_GET, "/api/library/size", api_library_size, 0},
+  {MHD_HTTP_METHOD_GET, "/api/library/icon", api_library_icon, 0},
 };
 
 const char *
@@ -156,6 +157,22 @@ http_send_json(struct MHD_Connection *conn, unsigned int status, strbuf_t *body)
 enum MHD_Result
 http_send_text(struct MHD_Connection *conn, strbuf_t *body) {
   return send_body(conn, MHD_HTTP_OK, body, "text/plain; charset=utf-8");
+}
+
+enum MHD_Result
+http_send_png(struct MHD_Connection *conn, void *data, size_t len) {
+  struct MHD_Response *resp = MHD_create_response_from_buffer(len, data, MHD_RESPMEM_MUST_FREE);
+  enum MHD_Result ret;
+
+  if(!resp) {
+    free(data);
+    return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  }
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, "image/png");
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CACHE_CONTROL, "max-age=3600");
+  ret = MHD_queue_response(conn, MHD_HTTP_OK, resp);
+  MHD_destroy_response(resp);
+  return ret;
 }
 
 enum MHD_Result

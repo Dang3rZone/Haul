@@ -10,3 +10,4 @@ enum MHD_Result api_library_save(struct MHD_Connection *conn, const drives_t *dr
 enum MHD_Result api_library_remove(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_library_games(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_library_size(struct MHD_Connection *conn, const drives_t *drives);
+enum MHD_Result api_library_icon(struct MHD_Connection *conn, const drives_t *drives);

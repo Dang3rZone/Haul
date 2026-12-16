@@ -123,8 +123,12 @@ export function isRunning(game: Game, running: Running | null) {
 /** null when the size couldn't be worked out (something in the tree couldn't be read). */
 export const fetchSize = (path: string) =>
   getJson<{ size: number | null }>(withPath(path.startsWith("smb://") ? "/api/library/size" : "/api/size", path)).then((r) => r.size);
-/** An image's icon is in the console's appmeta, found by the title ID its listing gave. */
-export const iconUrl = (game: Game) => withPath("/api/icon", game.path) + (game.kind === "image" && game.titleId ? `&id=${game.titleId}` : "");
+/** An image's icon is in the console's appmeta, found by the title ID its listing gave. A library game's is read
+ * over the share. */
+export const iconUrl = (game: Game) =>
+  game.drive === "library"
+    ? withPath("/api/library/icon", game.path)
+    : withPath("/api/icon", game.path) + (game.kind === "image" && game.titleId ? `&id=${game.titleId}` : "");
 export const fetchFiles = (path?: string) => getJson<Listing>(path === undefined ? "/api/files" : withPath("/api/files", path));
 export const fileUrl = (path: string) => withPath("/api/files/read", path);
 /** Names (and game names) matching a search on every game drive: /data, the other drives except their user/
