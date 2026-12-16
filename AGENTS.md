@@ -31,7 +31,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/play.c | Play: starts a game by its title ID for the signed-in user |
 | src/played.c, src/sqlite.c | when each game was last played, read from the console's app database with a small read-only SQLite reader |
 | src/quit.c | Quit Haul: stops it from the page |
-| src/library.c | the PC or NAS library: one SMB share's settings, its games and their sizes, read with libsmb2 |
+| src/library.c | the PC or NAS library: one SMB share's settings, its games and their sizes, and moves to and from it, with libsmb2 |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
 | web/src | the UI: App, GameCard, IconButton (icon only buttons, named for screen readers and on hover), Library (the PC or NAS library dialog), MoveDialog, Play, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |
 | web/src/i18n.ts, web/src/lang | the page's languages: `t()` takes the English text, lang/es.ts has the Spanish. New UI text goes through `t()` with its Spanish |

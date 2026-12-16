@@ -24,6 +24,7 @@
 #include "files.h"
 #include "games.h"
 #include "http.h"
+#include "library.h"
 #include "log.h"
 #include "notify.h"
 #include "repack.h"
@@ -36,6 +37,7 @@
 #define HISTORY_MAX 20
 #define TEMP_PREFIX ".haul-"
 #define TEMP_LIST "/data/haul/temp"
+#define AVAIL(vfs) ((unsigned long long)(vfs).f_bavail * (vfs).f_frsize)
 #define WORKER_STACK (64 * 1024)
 #define FAT32_FILE_MAX 0xFFFFFFFFULL
 
@@ -174,6 +176,11 @@ plain_error(int err) {
   case EACCES:
   case EPERM: return "the console didn't allow it";
   case ENAMETOOLONG: return "a name or path is too long";
+  case EHOSTUNREACH:
+  case ETIMEDOUT:
+  case ECONNRESET:
+  case ENOTCONN:
+  case EPIPE: return "the PC or NAS stopped answering";
   default: return strerror(err);
   }
 }
@@ -234,8 +241,9 @@ make_dirs(const char *dir) {
   mkdir(path, 0777);
 }
 
+/* Adds a copied chunk to the task's progress. Nonzero once it's canceled. */
 static int
-repack_step(void *ctx, unsigned long long bytes) {
+step(void *ctx, unsigned long long bytes) {
   task_t *t = ctx;
 
   pthread_mutex_lock(&lock);
@@ -256,7 +264,7 @@ run_languages(task_t *t) {
   }
   /* A plain folder's files are only renamed into the shelf: no temp and no space needed. */
   if(strcmp(games_folder_packing(t->src), "zstd")) {
-    err = repack_remove(t->src, t->drop, NULL, repack_step, t);
+    err = repack_remove(t->src, t->drop, NULL, step, t);
     return finish(t, err ? FAILED : DONE, err);
   }
   if(free_space(t->src) < t->need) return finish(t, FAILED, "not enough space");
@@ -265,15 +273,26 @@ run_languages(task_t *t) {
   }
   note_temp(temp);
   tree_remove(temp);
-  err = mkdir(temp, 0777) ? plain_error(errno) : repack_remove(t->src, t->drop, temp, repack_step, t);
+  err = mkdir(temp, 0777) ? plain_error(errno) : repack_remove(t->src, t->drop, temp, step, t);
   tree_remove(temp);
   if(err && canceled(t)) return finish(t, CANCELED, NULL);
   finish(t, err ? FAILED : DONE, err);
 }
 
+/* A move into the library: copied into a hidden temp on the share and renamed into place there, then the console
+ * copy goes. A failure or cancel leaves the console copy as it was. */
+static void
+run_to_library(task_t *t) {
+  int err = library_copy_in(t->src, t->dest, t->id, step, t);
+
+  if(err) return finish(t, canceled(t) ? CANCELED : FAILED, canceled(t) ? NULL : plain_error(-err));
+  tree_remove(t->src);
+  finish(t, DONE, tree_exists(t->src) ? "copied, but the original could not be fully deleted" : NULL);
+}
+
 /* Copies into a hidden temp name, renames it into place once complete, and only then deletes the
  * original (kept for a copy). A failure or cancel removes the partial copy and leaves the original
- * untouched. A delete removes the whole tree. */
+ * untouched. A delete removes the whole tree. A library game is copied out of the share the same way. */
 static void
 run(task_t *t) {
   char parent[PATH_MAX];
@@ -281,6 +300,7 @@ run(task_t *t) {
   const char *name;
   char *buf;
   copy_t c;
+  int err;
 
   if(t->kind == TASK_LANGUAGES || t->kind == TASK_RESTORE) return run_languages(t);
   if(t->kind == TASK_DELETE) {
@@ -292,6 +312,7 @@ run(task_t *t) {
     if(clean) uninstall_finish(title_id);
     return finish(t, DONE, NULL);
   }
+  if(library_is_path(t->dest)) return run_to_library(t);
   name = strrchr(t->dest, '/') + 1;
   snprintf(parent, sizeof(parent), "%.*s", (int)(name - 1 - t->dest), t->dest);
   make_dirs(parent);
@@ -318,8 +339,10 @@ run(task_t *t) {
   note_temp(temp);
   tree_remove(temp);
   c = (copy_t){t, strlen(t->src), temp, buf};
-  if(tree_walk(t->src, copy_entry, NULL, &c)) {
-    const char *error = plain_error(errno);
+  if(library_is_path(t->src)) err = -library_copy_out(t->src, temp, step, t);
+  else err = tree_walk(t->src, copy_entry, NULL, &c) ? (errno ? errno : EIO) : 0;
+  if(err) {
+    const char *error = plain_error(err);
     int was_canceled = canceled(t);
 
     free(buf);
@@ -337,6 +360,7 @@ run(task_t *t) {
    * original goes: pulling a USB drive or losing power now can't lose the game. */
   if(flush_path(parent)) return finish(t, FAILED, "the copy could not be flushed to disk, so the original was kept");
   if(t->kind == TASK_COPY) return finish(t, DONE, NULL);
+  if(library_is_path(t->src)) return finish(t, DONE, library_remove(t->src) ? "copied, but the original could not be fully deleted" : NULL);
   tree_remove(t->src);
   finish(t, DONE, tree_exists(t->src) ? "copied, but the original could not be fully deleted" : NULL);
 }
@@ -388,12 +412,16 @@ tasks_valid_name(const char *name) {
          strncmp(name, TEMP_PREFIX, strlen(TEMP_PREFIX)) && strlen(name) <= NAME_MAX;
 }
 
-/* True if `dest` exists or an active task is about to create it. Called with the lock held. */
+/* True if `dest` exists or an active task is about to create it. `share` holds the library's top folder names for a
+ * move into it, whose paths aren't on the console. Called with the lock held. */
 static int
-taken(const char *dest) {
+taken(const char *dest, const tree_list_t *share) {
   struct stat st;
 
-  if(!lstat(dest, &st)) return 1;
+  for(size_t i = 0; share && i < share->count; i++) {
+    if(!strcmp(share->items[i], strrchr(dest, '/') + 1)) return 1;
+  }
+  if(!share && !lstat(dest, &st)) return 1;
   for(task_t *t = tasks; t; t = t->next) {
     if(is_active(t) && !strcmp(t->dest, dest)) return 1;
   }
@@ -402,7 +430,7 @@ taken(const char *dest) {
 
 /* "Name (2)", keeping a file's extension: "Game (2).exfat". Called with the lock held. */
 static void
-suggest(const char *root, const char *name, int is_file, char *out, size_t size) {
+suggest(const char *root, const char *name, int is_file, const tree_list_t *share, char *out, size_t size) {
   const char *dot = is_file ? strrchr(name, '.') : NULL;
   int stem = dot && dot != name ? (int)(dot - name) : (int)strlen(name);
 
@@ -410,17 +438,17 @@ suggest(const char *root, const char *name, int is_file, char *out, size_t size)
     char dest[PATH_MAX];
 
     snprintf(out, size, "%.*s (%d)%s", stem, name, n, name + stem);
-    if(snprintf(dest, sizeof(dest), "%s/%s", root, out) < (int)sizeof(dest) && !taken(dest)) return;
+    if(snprintf(dest, sizeof(dest), "%s/%s", root, out) < (int)sizeof(dest) && !taken(dest, share)) return;
   }
 }
 
 /* 409 with a free name to use instead. Called with the lock held. */
 static enum MHD_Result
-answer_exists(struct MHD_Connection *conn, const char *root, const char *name, int is_file) {
+answer_exists(struct MHD_Connection *conn, const char *root, const char *name, int is_file, const tree_list_t *share) {
   char suggestion[NAME_MAX + 16] = "";
   strbuf_t body = {0};
 
-  suggest(root, name, is_file, suggestion, sizeof(suggestion));
+  suggest(root, name, is_file, share, suggestion, sizeof(suggestion));
   strbuf_append(&body, "{\"error\":\"exists\",\"suggestion\":");
   strbuf_append_json_string(&body, suggestion);
   strbuf_append(&body, "}");
@@ -462,16 +490,19 @@ api_move(struct MHD_Connection *conn, const drives_t *drives) {
   const char *src = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
   const char *root = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "dest");
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
-  char from_drive[16];
-  char to_drive[16];
+  char from_drive[16] = "library";
+  char to_drive[16] = "library";
   char existing[PATH_MAX];
   struct statvfs vfs;
 
   if(!src || !root) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "missing path or dest");
-  if(strlen(src) >= PATH_MAX || drives_locate(drives, src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src)) {
+  /* A library game goes to a console drive, and a console game to the library's top folder (#67). */
+  if(strlen(src) >= PATH_MAX || (library_is_path(src) ? library_is_path(root) || library_check_path(src, 0)
+                                                     : drives_locate(drives, src, 1, from_drive, sizeof(from_drive)) || !games_is_movable(src))) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
   }
-  if(strlen(root) >= PATH_MAX || drives_locate(drives, root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs, existing)) {
+  if(strlen(root) >= PATH_MAX || (library_is_path(root) ? library_check_path(root, 1)
+                                                       : drives_locate(drives, root, 0, to_drive, sizeof(to_drive)) || root_vfs(root, &vfs, existing))) {
     return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   }
   return tasks_queue(conn, TASK_MOVE, src, root, name, from_drive, to_drive);
@@ -541,12 +572,10 @@ is_fat32(const char *path) {
 #endif
 }
 
-/* The drive's free space less what queued and running copies onto it still have to write. Called with the lock
- * held. */
+/* The drive's free space (`avail`) less what queued and running copies onto it still have to write. Called with the
+ * lock held. */
 static unsigned long long
-unreserved(const struct statvfs *vfs, const char *drive) {
-  unsigned long long avail = (unsigned long long)vfs->f_bavail * vfs->f_frsize;
-
+unreserved(unsigned long long avail, const char *drive) {
   for(task_t *o = tasks; o; o = o->next) {
     if(!is_active(o) || !o->copy || strcmp(o->to_drive, drive)) continue;
     avail -= avail < o->need - o->done ? avail : o->need - o->done;
@@ -554,21 +583,24 @@ unreserved(const struct statvfs *vfs, const char *drive) {
   return avail;
 }
 
-enum MHD_Result
-tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
-            const char *from_drive, const char *to_drive) {
-  char existing[PATH_MAX];
+/* tasks_queue, with the library's top folder names, free space and cluster size for a move into it (`share`). */
+static enum MHD_Result
+queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name, const char *from_drive,
+      const char *to_drive, const tree_list_t *share, unsigned long long share_free, unsigned long long share_cluster) {
+  char existing[PATH_MAX] = "";
   tree_size_t size;
-  struct statvfs vfs;
+  struct statvfs vfs = {0};
   struct stat st;
   strbuf_t body = {0};
+  const char *fail;
   task_t *t;
 
   if(!name) name = strrchr(src, '/') + 1;
   if(kind == TASK_MOVE && running_blocks(src)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
   if(kind == TASK_MOVE && repack_shelved(src)) return answer_shelved(conn);
   if(!tasks_valid_name(name)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "invalid name");
-  if(root_vfs(root, &vfs, existing)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
+  if(share) vfs.f_bsize = share_cluster;
+  else if(root_vfs(root, &vfs, existing)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "destination not found");
   if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   snprintf(t->src, sizeof(t->src), "%s", src);
   snprintf(t->to_drive, sizeof(t->to_drive), "%s", to_drive);
@@ -585,11 +617,13 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "can't go inside itself");
   }
   if(t->copy) {
-    if(tree_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &size)) {
+    /* A library game is measured over the share. */
+    if(library_is_path(src) ? (fail = library_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &size)) != NULL
+                            : tree_measure(src, vfs.f_bsize ? vfs.f_bsize : 4096, &size) && (fail = "could not read the source")) {
       free(t);
-      return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not read the source");
+      return http_send_error(conn, library_is_path(src) ? MHD_HTTP_BAD_GATEWAY : MHD_HTTP_INTERNAL_SERVER_ERROR, fail);
     }
-    if(size.largest > FAT32_FILE_MAX && is_fat32(existing)) {
+    if(!share && size.largest > FAT32_FILE_MAX && is_fat32(existing)) {
       free(t);
       return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "a file is over 4 GB, which a FAT32 drive can't hold");
     }
@@ -610,15 +644,16 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   }
-  if(taken(t->dest)) {
-    enum MHD_Result answer = answer_exists(conn, root, name, !lstat(src, &st) && S_ISREG(st.st_mode));
+  if(taken(t->dest, share)) {
+    int is_file = library_is_path(src) ? games_file_kind(name) != NULL : !lstat(src, &st) && S_ISREG(st.st_mode);
+    enum MHD_Result answer = answer_exists(conn, root, name, is_file, share);
 
     pthread_mutex_unlock(&lock);
     free(t);
     return answer;
   }
   if(t->copy) {
-    unsigned long long avail = unreserved(&vfs, t->to_drive);
+    unsigned long long avail = unreserved(share ? share_free : AVAIL(vfs), t->to_drive);
     unsigned long long need = t->need;
 
     if(need > avail) {
@@ -633,6 +668,20 @@ tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *
   strbuf_appendf(&body, "{\"id\":%u}", t->id);
   pthread_mutex_unlock(&lock);
   return http_send_json(conn, MHD_HTTP_ACCEPTED, &body);
+}
+
+enum MHD_Result
+tasks_queue(struct MHD_Connection *conn, int kind, const char *src, const char *root, const char *name,
+            const char *from_drive, const char *to_drive) {
+  tree_list_t names = {0};
+  unsigned long long avail = 0, cluster = 0;
+  /* Asked once, before the lock, since the share can take seconds to answer. */
+  const char *fail = library_is_path(root) ? library_space(&avail, &cluster, &names) : NULL;
+  enum MHD_Result ret = fail ? http_send_error(conn, MHD_HTTP_BAD_GATEWAY, fail)
+                             : queue(conn, kind, src, root, name, from_drive, to_drive, library_is_path(root) ? &names : NULL, avail, cluster);
+
+  tree_list_clear(&names);
+  return ret;
 }
 
 enum MHD_Result
@@ -682,8 +731,8 @@ tasks_queue_languages(struct MHD_Connection *conn, int kind, const char *game, c
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
   }
-  if(t->copy && need > unreserved(&vfs, drive)) {
-    enum MHD_Result answer = answer_no_space(conn, game, game, need, unreserved(&vfs, drive));
+  if(t->copy && need > unreserved(AVAIL(vfs), drive)) {
+    enum MHD_Result answer = answer_no_space(conn, game, game, need, unreserved(AVAIL(vfs), drive));
 
     pthread_mutex_unlock(&lock);
     free(t);
@@ -792,7 +841,7 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   for(task_t *t = tasks; t; t = t->next) {
     if(is_active(t)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the running task"), -1;
   }
-  if(taken(a->dest)) return *answer = answer_exists(conn, dir, name, !a->tar), -1;
+  if(taken(a->dest, NULL)) return *answer = answer_exists(conn, dir, name, !a->tar, NULL), -1;
   /* Rounded up to the drive's cluster size, like a copy. */
   bsize = vfs.f_bsize ? vfs.f_bsize : 4096;
   a->need = (a->size + bsize - 1) / bsize * bsize;
