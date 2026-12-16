@@ -153,6 +153,35 @@ test("a share that doesn't answer says why on its drive", async () => {
   expect(calls.some((c) => c.url === "/api/library/games")).toBe(false);
 });
 
+test("a share slow to answer says the NAS is waking, on its drive and in Test, until it answers", async () => {
+  const hold = () => {
+    let answer = () => {};
+    const held = new Promise<void>((r) => (answer = r));
+    return { held, answer };
+  };
+  const load = hold();
+  const tried = hold();
+  serve(saved, { send: () => tried.held.then(() => reply({ library: saved })) });
+  const served = fetch;
+  stubFetch(async (url, init) => {
+    if (url === "/api/library") await load.held;
+    return served(url, init);
+  });
+  render(<App />);
+  const waking = "Waking the NAS. This can take up to 30 seconds.";
+  expect((await screen.findByRole("tab", { name: /Library/ }, { timeout: 4000 })).textContent).toBe(`Library${waking}`);
+  expect((screen.getByRole("button", { name: "Edit library" }) as HTMLButtonElement).disabled).toBe(true);
+  load.answer();
+  await screen.findByText(/free of/, { selector: ".drive-free" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit library" }));
+  const dialog = screen.getByRole("dialog", { name: "PC or NAS library" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Test" }));
+  expect(within(dialog).getByText("Connecting…")).toBeTruthy();
+  await within(dialog).findByText(waking, undefined, { timeout: 4000 });
+  tried.answer();
+  expect(await within(dialog).findByText(/^Connected:/)).toBeTruthy();
+}, 15000);
+
 const moves = () => calls.filter((c) => c.url.startsWith("/api/move?")).map((c) => decodeURIComponent(c.url.slice("/api/move?".length)));
 
 test("a console game hauls into the library, and a library game hauls back to a console folder with no Play or download", async () => {

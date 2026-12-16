@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
-import { connect } from "node:net";
+import { connect, createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -151,6 +151,32 @@ test("Test names what went wrong", async () => {
   expect(await failed({ ...settings("games"), user: "line\nbreak" }, PASSWORD)).toEqual([400, "bad settings"]);
   expect(json(await call("GET", ""))).toEqual({ library: null });
 });
+
+test("a NAS waking up gets 30 seconds to answer", async () => {
+  // Stands in for a sleeping NAS: the share's first answer is held 12 s, past the 10 s Haul used to wait.
+  const proxy = createServer((client) => {
+    const share = connect(PORT, "127.0.0.1");
+    let held = true;
+    share.on("data", (data) => {
+      if (!held) return client.write(data);
+      share.pause();
+      setTimeout(() => {
+        held = false;
+        client.write(data);
+        share.resume();
+      }, 12000);
+    });
+    client.pipe(share);
+    for (const end of [client, share]) end.on("error", () => (client.destroy(), share.destroy()));
+  });
+  await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
+  const { port } = proxy.address() as { port: number };
+  try {
+    expect((await call("POST", "/test", { ...settings("games"), host: `127.0.0.1:${port}` }, PASSWORD)).status).toBe(200);
+  } finally {
+    proxy.close();
+  }
+}, 40000);
 
 test("a saved share keeps its password on the console and never sends it back", async () => {
   const saved = await call("POST", "/save", settings("games"), PASSWORD);
