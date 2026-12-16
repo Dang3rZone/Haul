@@ -2,6 +2,13 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.0.0] - 2026-12-16
+
+### Added
+- The PC or NAS library: one SMB share on a PC or NAS, added with an address, share, user and password and shown as one more drive. Its games list with their names (a folder's param.json or a package's header), icons and sizes, read over the share. The password is kept in `/data/haul/library`, never sent back and hidden from Files.
+- Moves to and from the library's top folder, as safe as any move: copied into a hidden `.haul-` folder, renamed into place, then the original is deleted. A cut network leaves the game where it was.
+- Set up this PC: a script Haul serves that sets up Windows sharing in one run (a local user, one shared folder, port 445 on private networks) and shows the four values to type in. Saved as the undo name it takes it all back. In English and Spanish.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
