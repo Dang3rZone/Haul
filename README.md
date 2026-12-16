@@ -4,7 +4,7 @@
  
 <p align="center">
   <b>A game storage and file manager for your jailbroken PS5.</b><br>
-  See what's on each drive, move games safely between internal storage, M.2 and USB, back them up to your PC and win back space.<br>
+  See what's on each drive, move games safely between internal storage, M.2, USB and your PC or NAS, back them up and win back space.<br>
   by <a href="https://github.com/Dang3rZone">Dang3rZone</a>
 </p>
  
@@ -31,6 +31,7 @@
 - **Win back space.** Sort by size to see where your space went. Reclaim lists what can go: spare copies of the same game (one copy always stays), what deleted games left behind, and languages you don't use.
 - **Remove unused languages.** Many games carry voices in a dozen languages, sometimes several GB each. Pick the ones to keep and Haul removes the rest from plain and zstd packed game folders. Info lists an LZ4 packed game's languages too. The removed files wait aside until you confirm, and Put back brings them back at any time before that.
 - **Delete games cleanly.** Deleting a game in Games or Reclaim also removes its home screen tile and what the console kept for it. Your saves always stay.
+- **Park games on your PC or NAS.** Keep the games you aren't playing in a shared folder on your PC or NAS and haul them back when you want to play. On Windows, **Set up this PC** in Haul does the sharing for you in one run, and Undo takes it all back. A NAS or Mac works with any SMB share.
 - **Back up to your PC.** From your phone or PC, download a game as one file and put it back later with Restore. Folders come down as one `.tar`, packages and images as themselves.
 - **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload or download with resume. Pin the folders you use most and paste into them with one press.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
@@ -46,10 +47,11 @@
 - Haul copies first and deletes the original only once the copy is complete and written to the drive. If a move fails or you cancel it, your game stays exactly where it was.
 - It checks the free space before starting, counting the extra room thousands of small files really take on a drive. Files of 4 GB or more can't go to a FAT32 drive, so Haul stops before the copy starts.
 - Before you move a game a loader registered, Haul warns you that its tile will stop working until the loader registers it again.
+- Moves to and from your PC or NAS library work the same way. If the network drops, the game stays where it was and Haul cleans up the half copy.
 - Installed games are never moved, because the console keeps track of where their files are.
 - The game you're playing can't be moved, renamed, trimmed or deleted until you close it.
 - Saves are never deleted, whatever you remove.
-- Apart from its own Media tab tile and cleaning up after games you delete, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives. System folders are never touched.
+- Apart from its own Media tab tile and cleaning up after games you delete, Haul only writes in your game folders: `/data` and the root, `homebrew` and `etaHEN/games` folders of your M.2, extended storage and USB drives, and the shared folder of your library. System folders are never touched.
  
 ## Get started
  
@@ -75,6 +77,9 @@ Tested on an original PS5 on firmware 13.00. If it runs on your model and firmwa
 - **Big moves** can take a while on USB. Keep the console on until the move finishes.
 - **Removed languages** still show in the game's own settings. Picking one can crash the game until you press Put back, so pick a language you kept. Removing them from a zstd packed game rewrites its packs, which needs about the kept size free on that drive for a while.
 - **Time played** comes from the console's own counter for whoever is signed in. It only counts play on this console since the game was installed, and games run from a folder or image through a loader show none.
+- **The PC or NAS library** shows the games in its shared folder, not in folders inside it. Games there can't be played from the share: haul them to a console drive first.
+- **Set up this PC** saves a small script. Windows asks whether to run it, then asks for admin once. It makes a user called `haul` that can only reach the one folder it shares, and shows the four values to type into Haul.
+- **The library's password** is kept on the console in `/data/haul`, not encrypted. Anyone who can open Haul can reach the shared folder through it, which is why the setup's user can't reach anything else.
 - **What can't be trimmed:** `.pkg` files, disk images and LZ4 packed games. To trim a `.pkg`, convert it to a folder first, remove the languages in Haul, then play the folder through your loader or pack it back. Reclaim then shows the old `.pkg` as a spare.
  
 ## On the way
