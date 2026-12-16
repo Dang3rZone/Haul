@@ -317,7 +317,9 @@ export function App() {
     (drives.find((d) => [d.path, ...d.roots].some((r) => path === r || path.indexOf(r + "/") === 0)) || { label: parentOf(path) }).label;
   const placeOf = (g: Game) => {
     const d = shown.find((x) => x.id === g.drive);
-    return d ? `${d.label} › ${g.kind === "installed" ? t("installed") : rootName(d, parentOf(g.path))}` : "";
+    if (!d) return "";
+    // The library is one folder, its share's top, so its name alone says where.
+    return d.id === "library" ? d.label : `${d.label} › ${g.kind === "installed" ? t("installed") : rootName(d, parentOf(g.path))}`;
   };
   // Copies by title ID across every drive. DLC and updates share their game's ID without being a copy of it.
   const copies = new Map<string, Game[]>();
@@ -652,6 +654,8 @@ export function App() {
           library={library || null}
           onChange={(lib) => {
             setLibrary(lib);
+            // The old share's games go until the new list comes.
+            setLibraryGames([]);
             if (lib) {
               setDriveId("library");
               setFolder(null);

@@ -89,7 +89,7 @@ test("a saved library's games load apart, its copies show in Also on and stay ou
   expect(await screen.findByText("Saros")).toBeTruthy();
   expect((await tabs()).map((t) => t.textContent)).toEqual(["Internal200.0 GB free of 800.0 GB", "Library400.0 GB free of 1000.0 GB"]);
   answer(reply({ games: parked }));
-  await waitFor(() => expect(card("Saros", "Internal").querySelector(".also")!.textContent).toBe("Library › root v01.000.000"));
+  await waitFor(() => expect(card("Saros", "Internal").querySelector(".also")!.textContent).toBe("Library v01.000.000"));
   expect(within(card("Saros", "Internal")).getByRole("button", { name: "Haul Saros" })).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Reclaim" }));
@@ -112,6 +112,23 @@ test("edits keep the saved password unless one is typed, Remove takes the drive 
   await waitFor(() => expect(screen.queryByRole("tab", { name: /Library/ })).toBeNull());
   await waitFor(() => expect(screen.getByRole("tab", { name: /Internal/ }).getAttribute("aria-selected")).toBe("true"));
   expect(screen.getByRole("button", { name: "Add a PC or NAS library" })).toBeTruthy();
+});
+
+test("saving another share drops the old share's games at once, and library places say Library alone", async () => {
+  // The new share's list never comes, so what shows is what the save left.
+  let lists = 0;
+  serve(saved, { games: () => (lists++ ? new Promise(() => {}) : reply({ games: parked })) });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Library/ }));
+  await screen.findByText("Horizon.pkg");
+  expect(card("Horizon.pkg", "Library").querySelector(".place")!.textContent).toBe("Library");
+  fireEvent.click(screen.getByRole("button", { name: "Edit library" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "laptop" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByText("Horizon.pkg")).toBeNull();
+  expect((await screen.findByRole("tab", { name: /Library/ })).getAttribute("aria-selected")).toBe("true");
 });
 
 test("a share that doesn't answer says why on its drive", async () => {
