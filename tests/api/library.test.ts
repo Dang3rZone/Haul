@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, truncateSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -65,9 +65,12 @@ beforeAll(async () => {
   mkdirSync(share("guest"));
   writeFileSync(share("guest/Other CUSA00001.ffpkg"), "x");
   mkdirSync(share("locked"));
+  // A share whose PC says it has 10 KB free, for the space check on moves.
+  mkdirSync(share("tiny"));
+  writeFileSync(join(shares, "dfree"), "#!/bin/sh\necho 100 10\n", { mode: 0o755 });
   chmodSync(share("locked"), 0o700);
   chmodSync(shares, 0o755);
-  for (const s of ["games", "guest"]) spawnSync("chmod", ["-R", "a+rX", share(s)]);
+  for (const s of ["games", "guest", "tiny"]) spawnSync("chmod", ["-R", "a+rX", share(s)]);
 
   const state = join(shares, "state");
   for (const d of ["lock", "state", "cache", "private", "pid", "ncalrpc"]) mkdirSync(join(state, d), { recursive: true });
@@ -92,6 +95,12 @@ beforeAll(async () => {
       "[games]",
       `path = ${share("games")}`,
       `valid users = ${me}`,
+      "read only = no",
+      "[tiny]",
+      `path = ${share("tiny")}`,
+      `valid users = ${me}`,
+      "read only = no",
+      `dfree command = ${join(shares, "dfree")}`,
       "[guest]",
       `path = ${share("guest")}`,
       "guest ok = yes",
@@ -110,7 +119,8 @@ beforeAll(async () => {
   // smbd signals its whole process group when it stops, so it gets a group of its own.
   smbd = spawn(daemon, daemonArgs, { stdio: "ignore", detached: true });
   for (let i = 0; i < 100 && !(await listening()); i++) await new Promise((r) => setTimeout(r, 100));
-  server = await startServer(root);
+  // Copies wait 100 ms a request, so a test can cancel one. /data counts as FAT32, for the 4 GB check.
+  server = await startServer(root, { HAUL_SLOW_COPY: "100", HAUL_FAT32: at("data") });
 }, 30000);
 
 afterAll(async () => {
@@ -228,4 +238,126 @@ test("a guest share needs no user or password, and Remove forgets the library", 
   expect(json(await call("POST", "/remove"))).toEqual({ library: null });
   expect(() => statSync(at("data/haul/library"))).toThrow();
   expect(json(await call("GET", ""))).toEqual({ library: null });
+});
+
+const MB = 1024 * 1024;
+const library = (name = "") => `smb://${HOST}/games${name ? "/" + name : ""}`;
+const post = (route: string) => fetch(`${server.base}${route}`, { method: "POST", headers: { "X-Haul": "1" } });
+const move = (path: string, dest: string) => post(`/api/move?${new URLSearchParams({ path, dest })}`);
+type Task = { id: number; state: string; done: number; error: string | null };
+const task = async (id: number): Promise<Task> => (await (await fetch(`${server.base}/api/tasks`)).json()).tasks.find((t: Task) => t.id === id);
+async function finished(id: number) {
+  for (let i = 0; i < 300; i++) {
+    const t = await task(id);
+    if (!["queued", "running"].includes(t.state)) return t;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`task ${id} never ended`);
+}
+const moved = async (path: string, dest: string) => {
+  const r = await move(path, dest);
+  expect(r.status).toBe(202);
+  return finished((await r.json()).id);
+};
+/** Every file below a folder with its bytes, by its path inside it. */
+const files = (dir: string): Record<string, string> =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => {
+        const path = join(e.parentPath, e.name);
+        return [path.slice(dir.length + 1), readFileSync(path).toString("base64")];
+      }),
+  );
+const temps = () => readdirSync(share("games")).filter((n) => n.startsWith(".haul-"));
+
+test("a folder game and a package move to the library and back, through a temp, every byte intact", async () => {
+  expect((await call("POST", "/save", settings("games"), PASSWORD)).status).toBe(200);
+  const folder = at("data/homebrew/Parked");
+  mkdirSync(join(folder, "sce_sys"), { recursive: true });
+  mkdirSync(join(folder, "data/empty"), { recursive: true });
+  writeFileSync(join(folder, "eboot.bin"), Buffer.alloc(3000, 1));
+  writeFileSync(join(folder, "sce_sys/param.json"), JSON.stringify({ titleId: "PPSA07777", localizedParameters: { defaultLanguage: "en-US", "en-US": { titleName: "Parked" } } }));
+  // Over two requests' worth, with a different byte in each part.
+  writeFileSync(join(folder, "data/pack.bin"), Buffer.concat([Buffer.alloc(5 * MB, 2), Buffer.alloc(3 * MB + 17, 3)]));
+  const before = files(folder);
+  writeFileSync(at("data/homebrew/Parked.pkg"), Buffer.alloc(6000, 4));
+
+  const bytes = 3000 + 8 * MB + 17 + statSync(join(folder, "sce_sys/param.json")).size;
+  // Progress counts every byte once.
+  expect(await moved(folder, library())).toMatchObject({ state: "done", error: null, done: bytes });
+  expect(existsSync(folder)).toBe(false);
+  expect(files(share("games/Parked"))).toEqual(before);
+  expect(existsSync(share("games/Parked/data/empty"))).toBe(true);
+  expect(await moved(at("data/homebrew/Parked.pkg"), library())).toMatchObject({ state: "done" });
+  expect(readFileSync(share("games/Parked.pkg")).equals(Buffer.alloc(6000, 4))).toBe(true);
+  expect(temps()).toEqual([]);
+  const listed = json(await call("GET", "/games")).games.map((g: { path: string }) => g.path);
+  expect(listed).toEqual(expect.arrayContaining([library("Parked"), library("Parked.pkg")]));
+
+  expect(await moved(library("Parked"), at("data/homebrew"))).toMatchObject({ state: "done", error: null });
+  expect(files(folder)).toEqual(before);
+  expect(existsSync(share("games/Parked"))).toBe(false);
+  expect(await moved(library("Parked.pkg"), at("data/homebrew"))).toMatchObject({ state: "done" });
+  expect(readFileSync(at("data/homebrew/Parked.pkg")).equals(Buffer.alloc(6000, 4))).toBe(true);
+  expect(existsSync(share("games/Parked.pkg"))).toBe(false);
+  expect(readdirSync(at("data/homebrew")).filter((n) => n.startsWith(".haul-"))).toEqual([]);
+  rmSync(folder, { recursive: true });
+  rmSync(at("data/homebrew/Parked.pkg"));
+});
+
+test("moves check the library's names and space first, and a file over 4 GB never goes to FAT32", async () => {
+  mkdirSync(at("data/homebrew/Game A/sce_sys"), { recursive: true });
+  writeFileSync(at("data/homebrew/Game A/sce_sys/param.json"), "{}");
+  const clash = await move(at("data/homebrew/Game A"), library());
+  expect(clash.status).toBe(409);
+  expect(await clash.json()).toEqual({ error: "exists", suggestion: "Game A (2)" });
+  // Only the share's top folder is a destination, and a library game only goes to the console.
+  expect((await move(at("data/homebrew/Game A"), library("Game A Title"))).status).toBe(404);
+  expect((await move(library("Big PPSA05555.exfat"), library())).status).toBe(404);
+  expect((await move(`smb://other/games/Big PPSA05555.exfat`, at("data/homebrew"))).status).toBe(404);
+
+  writeFileSync(share("games/Huge.exfat"), "");
+  truncateSync(share("games/Huge.exfat"), 5 * 1024 * MB);
+  const huge = await move(library("Huge.exfat"), at("data/homebrew"));
+  expect(huge.status).toBe(400);
+  expect((await huge.json()).error).toBe("a file is over 4 GB, which a FAT32 drive can't hold");
+  rmSync(share("games/Huge.exfat"));
+
+  expect((await call("POST", "/save", { host: HOST, share: "tiny", user: me }, PASSWORD)).status).toBe(200);
+  writeFileSync(at("data/homebrew/Game A/eboot.bin"), Buffer.alloc(20000));
+  const full = await move(at("data/homebrew/Game A"), `smb://${HOST}/tiny`);
+  expect(full.status).toBe(507);
+  expect(await full.json()).toMatchObject({ error: "not enough space", free: 10 * 1024 });
+  expect(readdirSync(share("tiny"))).toEqual([]);
+  expect((await call("POST", "/save", settings("games"), PASSWORD)).status).toBe(200);
+  rmSync(at("data/homebrew/Game A"), { recursive: true });
+});
+
+test("a cancelled move to the library leaves the game where it was and no temp on the share", async () => {
+  const folder = at("data/homebrew/Slow");
+  mkdirSync(join(folder, "sce_sys"), { recursive: true });
+  writeFileSync(join(folder, "sce_sys/param.json"), "{}");
+  writeFileSync(join(folder, "pack.bin"), Buffer.alloc(40 * MB, 5));
+  const r = await move(folder, library());
+  const { id } = await r.json();
+  for (let i = 0; i < 100 && !((await task(id)).done > 0); i++) await new Promise((res) => setTimeout(res, 20));
+  expect((await post(`/api/tasks/cancel?id=${id}`)).status).toBe(200);
+  expect(await finished(id)).toMatchObject({ state: "canceled" });
+  expect(statSync(join(folder, "pack.bin")).size).toBe(40 * MB);
+  expect(existsSync(share("games/Slow"))).toBe(false);
+  expect(temps()).toEqual([]);
+  expect(existsSync(at("data/haul/library-temp"))).toBe(false);
+  rmSync(folder, { recursive: true });
+});
+
+test("a share temp a cut network left behind goes on the next connection to that share", async () => {
+  mkdirSync(share("games/.haul-77/deep"), { recursive: true });
+  writeFileSync(share("games/.haul-77/deep/part.bin"), "x");
+  spawnSync("chmod", ["-R", "a+rwX", share("games/.haul-77")]);
+  mkdirSync(at("data/haul"), { recursive: true });
+  writeFileSync(at("data/haul/library-temp"), library(".haul-77"));
+  expect((await call("GET", "/games")).status).toBe(200);
+  expect(temps()).toEqual([]);
+  expect(existsSync(at("data/haul/library-temp"))).toBe(false);
 });
