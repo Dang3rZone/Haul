@@ -85,15 +85,14 @@ export function LibraryDialog({ library, onChange, onClose }: Props) {
             <strong>{t("Windows PC")}</strong> {t("Open Haul on your PC, click Set up this PC, run the file, then type in the four values it shows.")}
             {/* One script, saved under the name that picks setup or undo and its language. The PS5 can't run it. */}
             {!onPs5() && (
-              <>
-                {" "}
-                <a className="credit" href="/haul-pc.cmd" download={t("haul-setup.cmd")}>
+              <span className="setup-pc">
+                <a className="primary" href="/haul-pc.cmd" download={t("haul-setup.cmd")}>
                   {t("Set up this PC")}
                 </a>
                 <a className="credit" href="/haul-pc.cmd" download={t("haul-undo.cmd")}>
                   {t("Undo PC setup")}
                 </a>
-              </>
+              </span>
             )}
           </li>
           <li>

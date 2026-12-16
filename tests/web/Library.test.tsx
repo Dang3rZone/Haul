@@ -56,10 +56,11 @@ test("adds a library: Test names the failure, Save shows it as a drive with its 
   expect(within(dialog).getByText(/turn on file sharing \(SMB\)/)).toBeTruthy();
   expect(within(dialog).getByText(/Anyone on your network who can open Haul can reach this folder/)).toBeTruthy();
   // One script, saved under the name that picks setup or undo.
-  const links = within(dialog).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href"), a.getAttribute("download")]);
+  // Set up this PC looks like the main button, Undo is a small link apart from it.
+  const links = within(dialog).getAllByRole("link").map((a) => [a.textContent, a.className, a.getAttribute("href"), a.getAttribute("download")]);
   expect(links).toEqual([
-    ["Set up this PC", "/haul-pc.cmd", "haul-setup.cmd"],
-    ["Undo PC setup", "/haul-pc.cmd", "haul-undo.cmd"],
+    ["Set up this PC", "primary", "/haul-pc.cmd", "haul-setup.cmd"],
+    ["Undo PC setup", "credit", "/haul-pc.cmd", "haul-undo.cmd"],
   ]);
   fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: " pc " } });
   fireEvent.change(within(dialog).getByLabelText("Share"), { target: { value: "haul" } });
