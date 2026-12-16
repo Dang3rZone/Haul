@@ -10,7 +10,7 @@ const drives: Drive[] = [{ id: "internal", label: "Internal", path: "/user", roo
 const saros: Game = { drive: "internal", kind: "folder", name: "Saros", titleId: "PPSA07632", path: "/data/Saros", icon: false, size: 70 * GB };
 const parked: Game[] = [
   { drive: "library", kind: "folder", name: "Saros", titleId: "PPSA07632", path: "smb://pc/haul/Saros", icon: false, size: null, version: "01.000.000" },
-  { drive: "library", kind: "package", name: "Horizon.pkg", titleId: "PPSA01521", path: "smb://pc/haul/Horizon.pkg", icon: false, size: 134 * GB },
+  { drive: "library", kind: "package", name: "Horizon.pkg", titleId: "PPSA01521", path: "smb://pc/haul/Horizon.pkg", icon: true, size: 134 * GB },
 ];
 const saved: Library = { host: "pc", share: "haul", user: "haulshare", password: true, error: null, total: 1000 * GB, free: 400 * GB };
 
@@ -81,7 +81,7 @@ test("adds a library: Test names the failure, Save shows it as a drive with its 
   expect(screen.getByRole("button", { name: "Edit library" })).toBeTruthy();
 });
 
-test("a saved library's games load apart, its copies show in Also on and stay out of Reclaim's duplicates", async () => {
+test("a saved library's games load apart with their icons from the share, its copies show in Also on and stay out of Reclaim's duplicates", async () => {
   let answer: (r: Response) => void = () => {};
   serve(saved, { games: () => new Promise((resolve) => (answer = resolve)) });
   render(<App />);
@@ -91,6 +91,9 @@ test("a saved library's games load apart, its copies show in Also on and stay ou
   answer(reply({ games: parked }));
   await waitFor(() => expect(card("Saros", "Internal").querySelector(".also")!.textContent).toBe("Library v01.000.000"));
   expect(within(card("Saros", "Internal")).getByRole("button", { name: "Haul Saros" })).toBeTruthy();
+  // A library game's icon is read over the share.
+  fireEvent.click(screen.getByRole("tab", { name: /Library/ }));
+  expect(card("Horizon.pkg", "Library").querySelector("img")!.getAttribute("src")).toBe(`/api/library/icon?path=${encodeURIComponent("smb://pc/haul/Horizon.pkg")}`);
 
   fireEvent.click(screen.getByRole("button", { name: "Reclaim" }));
   expect(await screen.findByText("Nothing to free here.")).toBeTruthy();

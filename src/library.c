@@ -37,9 +37,11 @@ typedef struct job job_t;
 struct job {
   settings_t s;
   void (*work)(job_t *j, struct smb2_context *smb2);
-  const char *name;  /* size: the game's name in the share's top folder */
+  const char *name;  /* size and icon: the game's name in the share's top folder */
   const char *error; /* why the share failed: login, access, share, unreachable or failed */
   strbuf_t *out;     /* games: the list */
+  unsigned char *icon; /* icon: the PNG, NULL when the game has none */
+  size_t icon_len;
   uint64_t total, free, size;
   int space, sized;
 };
@@ -291,6 +293,12 @@ api_library_remove(struct MHD_Connection *conn, const drives_t *drives) {
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
 
+/* Whether `path` on the share is a regular file. */
+static int
+is_file(struct smb2_context *smb2, const char *path, struct smb2_stat_64 *st) {
+  return smb2_stat(smb2, path, st) >= 0 && st->smb2_type == SMB2_TYPE_FILE;
+}
+
 /* Reads a folder game's sce_sys/param.json over the share. -1 when it has none or it can't be read. */
 static int
 param_json(struct smb2_context *smb2, const char *folder, char *title_id, char *name, char *version) {
@@ -301,7 +309,7 @@ param_json(struct smb2_context *smb2, const char *folder, char *title_id, char *
   int len;
 
   snprintf(path, sizeof(path), "%s/eboot.bin", folder);
-  if(smb2_stat(smb2, path, &st) < 0 || st.smb2_type != SMB2_TYPE_FILE) return -1;
+  if(!is_file(smb2, path, &st)) return -1;
   snprintf(path, sizeof(path), "%s/sce_sys/param.json", folder);
   if(!(fh = smb2_open(smb2, path, O_RDONLY))) return -1;
   if((json = malloc(PARAM_MAX + 1)) && (len = smb2_pread(smb2, fh, (uint8_t *)json, PARAM_MAX, 0)) >= 0) {
@@ -330,17 +338,16 @@ share_read(void *file, unsigned long long offset, void *buf, size_t len) {
   return got;
 }
 
-/* A package's title ID, name, version and DLC or update, from its header over the share. Left empty when it can't
- * be read. */
+/* A package's title ID, name, version, DLC or update and whether it has an icon, from its header over the share.
+ * Left empty when it can't be read. */
 static void
-package(struct smb2_context *smb2, const char *file, char *title_id, char *name, char *version, int *dlc, int *update) {
+package(struct smb2_context *smb2, const char *file, char *title_id, char *name, char *version, int *dlc, int *update, int *icon) {
   share_file_t f = {smb2, smb2_open(smb2, file, O_RDONLY)};
   meta_file_t reader = {share_read, &f};
   char content_id[META_CONTENT_ID_MAX];
-  int icon;
 
   if(!f.fh) return;
-  if(!meta_package_read(&reader, content_id, dlc, update, name, version, &icon)) games_title_id(content_id, title_id);
+  if(!meta_package_read(&reader, content_id, dlc, update, name, version, icon)) games_title_id(content_id, title_id);
   smb2_close(smb2, f.fh);
 }
 
@@ -360,14 +367,17 @@ list(job_t *j, struct smb2_context *smb2) {
   while((e = smb2_readdir(smb2, dir))) {
     char title_id[16] = "", name[META_NAME_MAX] = "", version[META_VERSION_MAX] = "", path[3 * FIELD_MAX + 16];
     const char *kind = NULL;
-    int dlc = 0, update = 0;
+    struct smb2_stat_64 st;
+    int dlc = 0, update = 0, icon = 0;
 
     if(e->name[0] == '.' || strlen(e->name) >= FIELD_MAX) continue;
     if(e->st.smb2_type == SMB2_TYPE_DIRECTORY) {
       if(param_json(smb2, e->name, title_id, name, version)) continue;
       kind = "folder";
+      snprintf(path, sizeof(path), "%s/sce_sys/icon0.png", e->name);
+      icon = is_file(smb2, path, &st);
     } else if(e->st.smb2_type == SMB2_TYPE_FILE && (kind = games_file_kind(e->name)) && strcmp(kind, "payload")) {
-      if(!strcmp(kind, "package")) package(smb2, e->name, title_id, name, version, &dlc, &update);
+      if(!strcmp(kind, "package")) package(smb2, e->name, title_id, name, version, &dlc, &update, &icon);
       if(!title_id[0]) games_title_id(e->name, title_id);
       if(!name[0]) snprintf(name, sizeof(name), "%s", e->name);
     } else {
@@ -381,7 +391,7 @@ list(job_t *j, struct smb2_context *smb2) {
     strbuf_append(j->out, ",\"path\":");
     snprintf(path, sizeof(path), "smb://%s/%s/%s", j->s.host, j->s.share, e->name);
     strbuf_append_json_string(j->out, path);
-    strbuf_append(j->out, ",\"icon\":false");
+    strbuf_appendf(j->out, ",\"icon\":%s", icon ? "true" : "false");
     if(version[0]) {
       strbuf_append(j->out, ",\"version\":");
       strbuf_append_json_string(j->out, version);
@@ -476,24 +486,78 @@ measure(job_t *j, struct smb2_context *smb2) {
   }
 }
 
+/* Takes the game a size or icon request names: one of the share's top folder entries, as `smb://<host>/<share>/<name>`.
+ * Sends the error and returns -1 for anything else. */
+static int
+game_arg(struct MHD_Connection *conn, job_t *j, enum MHD_Result *ret) {
+  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
+  char base[3 * FIELD_MAX];
+
+  if(load(&j->s)) {
+    *ret = http_send_error(conn, MHD_HTTP_NOT_FOUND, "no library");
+    return -1;
+  }
+  snprintf(base, sizeof(base), "smb://%s/%s/", j->s.host, j->s.share);
+  j->name = path && !strncmp(path, base, strlen(base)) ? path + strlen(base) : NULL;
+  if(!j->name || !valid(j->name, 1) || !strcmp(j->name, ".") || !strcmp(j->name, "..")) {
+    *ret = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+    return -1;
+  }
+  return 0;
+}
+
 /* GET /api/library/size?path=smb://<host>/<share>/<name>: one game in the share's top folder. size is null when
  * something below couldn't be read. */
 enum MHD_Result
 api_library_size(struct MHD_Connection *conn, const drives_t *drives) {
-  const char *path = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "path");
-  char base[3 * FIELD_MAX];
   job_t j = {.work = measure};
   strbuf_t body = {0};
+  enum MHD_Result ret;
 
   (void)drives;
-  if(load(&j.s)) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "no library");
-  snprintf(base, sizeof(base), "smb://%s/%s/", j.s.host, j.s.share);
-  if(!path || strncmp(path, base, strlen(base))) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
-  j.name = path + strlen(base);
-  if(!valid(j.name, 1) || !strcmp(j.name, ".") || !strcmp(j.name, "..")) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path");
+  if(game_arg(conn, &j, &ret)) return ret;
   run(&j);
   if(j.error) return http_send_error(conn, MHD_HTTP_BAD_GATEWAY, j.error);
   if(j.sized) strbuf_appendf(&body, "{\"size\":%llu}", (unsigned long long)j.size);
   else strbuf_append(&body, "{\"size\":null}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+/* A game's icon: a package's icon entry, or a folder's sce_sys/icon0.png, at most ICON_MAX bytes. */
+static void
+read_icon(job_t *j, struct smb2_context *smb2) {
+  const char *kind = games_file_kind(j->name);
+  char path[FIELD_MAX + 32];
+  struct smb2_stat_64 st;
+  share_file_t f = {smb2, NULL};
+  meta_file_t reader = {share_read, &f};
+
+  if(kind && !strcmp(kind, "package")) {
+    if(!(f.fh = smb2_open(smb2, j->name, O_RDONLY))) return;
+    j->icon = meta_package_icon_read(&reader, &j->icon_len);
+  } else {
+    snprintf(path, sizeof(path), "%s/sce_sys/icon0.png", j->name);
+    if(kind || !is_file(smb2, path, &st) || !st.smb2_size || st.smb2_size > ICON_MAX || !(f.fh = smb2_open(smb2, path, O_RDONLY))) return;
+    if((j->icon = malloc(st.smb2_size)) && (j->icon_len = share_read(&f, 0, j->icon, st.smb2_size)) != st.smb2_size) {
+      free(j->icon);
+      j->icon = NULL;
+    }
+  }
+  smb2_close(smb2, f.fh);
+}
+
+enum MHD_Result
+api_library_icon(struct MHD_Connection *conn, const drives_t *drives) {
+  job_t j = {.work = read_icon};
+  enum MHD_Result ret;
+
+  (void)drives;
+  if(game_arg(conn, &j, &ret)) return ret;
+  run(&j);
+  if(j.error) {
+    free(j.icon);
+    return http_send_error(conn, MHD_HTTP_BAD_GATEWAY, j.error);
+  }
+  if(!j.icon) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not found");
+  return http_send_png(conn, j.icon, j.icon_len);
 }

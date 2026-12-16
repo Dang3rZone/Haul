@@ -11,6 +11,9 @@ import { fpkg, sfo } from "./sfo";
 const PORT = 20000 + Math.floor(Math.random() * 20000);
 const HOST = `127.0.0.1:${PORT}`;
 const PASSWORD = "s3cret-pass";
+// Not real PNGs: Haul sends the bytes as they are.
+const PACKAGE_ICON = Buffer.from("\x89PNG package icon");
+const FOLDER_ICON = Buffer.from("\x89PNG folder icon, a little longer");
 const me = userInfo().username;
 const asRoot = (args: string[]) => (process.getuid?.() === 0 ? args : ["sudo", "-n", ...args]);
 
@@ -49,12 +52,13 @@ beforeAll(async () => {
   writeFileSync(share("games/Game A/data/deep/pack.bin"), Buffer.alloc(5000));
   const param = { titleId: "PPSA01234", contentVersion: "01.002.000", defaultLanguage: "en-US", localizedParameters: { "en-US": { titleName: "Game A Title" } } };
   writeFileSync(share("games/Game A/sce_sys/param.json"), JSON.stringify(param));
+  writeFileSync(share("games/Game A/sce_sys/icon0.png"), FOLDER_ICON);
   mkdirSync(share("games/Not a game"));
   writeFileSync(share("games/Big PPSA05555.exfat"), Buffer.alloc(3000));
   writeFileSync(share("games/thing.pkg"), Buffer.alloc(2000));
   // Packages named by their header, not their file name.
   const horizon = { titleId: "PPSA01521", contentVersion: "01.040.000", defaultLanguage: "en-US", localizedParameters: { "en-US": { titleName: "Horizon Forbidden West" } } };
-  writeFileSync(share("games/PPSA01521.pkg"), fpkg("UP9000-PPSA01521_00-HORIZONFW0000000", 0x1a, true, [{ id: 0x2000, data: JSON.stringify(horizon) }]));
+  writeFileSync(share("games/PPSA01521.pkg"), fpkg("UP9000-PPSA01521_00-HORIZONFW0000000", 0x1a, true, [{ id: 0x2000, data: JSON.stringify(horizon) }, { id: 0x1200, data: PACKAGE_ICON }]));
   writeFileSync(share("games/extra.pkg"), fpkg("UP9000-CUSA00694_00-JOURNEYDLC000000", 0x21, false, [{ id: 0x1000, data: sfo({ TITLE: "Journey Soundtrack", TITLE_ID: "CUSA00694" }) }]));
   writeFileSync(share("games/payload.elf"), "x");
   mkdirSync(share("games/.hidden"));
@@ -179,11 +183,24 @@ test("the share's top folder lists its games: folders by param.json, packages by
   expect(games).toEqual([
     { drive: "library", kind: "image", name: "Big PPSA05555.exfat", titleId: "PPSA05555", path: base + "Big PPSA05555.exfat", icon: false, size: 3000 },
     { drive: "library", kind: "package", name: "Journey Soundtrack", titleId: "CUSA00694", path: base + "extra.pkg", icon: false, dlc: true, size: statSync(share("games/extra.pkg")).size },
-    { drive: "library", kind: "folder", name: "Game A Title", titleId: "PPSA01234", path: base + "Game A", icon: false, version: "01.002.000", size: null },
-    { drive: "library", kind: "package", name: "Horizon Forbidden West", titleId: "PPSA01521", path: base + "PPSA01521.pkg", icon: false, version: "01.040.000", size: statSync(share("games/PPSA01521.pkg")).size },
+    { drive: "library", kind: "folder", name: "Game A Title", titleId: "PPSA01234", path: base + "Game A", icon: true, version: "01.002.000", size: null },
+    { drive: "library", kind: "package", name: "Horizon Forbidden West", titleId: "PPSA01521", path: base + "PPSA01521.pkg", icon: true, version: "01.040.000", size: statSync(share("games/PPSA01521.pkg")).size },
     // A header that can't be read leaves the file name.
     { drive: "library", kind: "package", name: "thing.pkg", titleId: null, path: base + "thing.pkg", icon: false, size: 2000 },
   ]);
+});
+
+test("a package's or folder's icon is read over the share, and anything else has none", async () => {
+  const base = `smb://${HOST}/games/`;
+  const icon = (name: string) => fetch(`${server.base}/api/library/icon?path=${encodeURIComponent(base + name)}`);
+  for (const [name, png] of [["PPSA01521.pkg", PACKAGE_ICON], ["Game A", FOLDER_ICON]] as const) {
+    const r = await icon(name);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await r.arrayBuffer()).equals(png)).toBe(true);
+  }
+  for (const name of ["extra.pkg", "thing.pkg", "Big PPSA05555.exfat", "Not a game"]) expect((await icon(name)).status).toBe(404);
+  expect((await fetch(`${server.base}/api/library/icon?path=${encodeURIComponent(`smb://${HOST}/guest/x.pkg`)}`)).status).toBe(400);
 });
 
 test("a game's size is measured over the share and kept until its folder changes", async () => {
@@ -192,7 +209,7 @@ test("a game's size is measured over the share and kept until its folder changes
     return r.status === 200 ? json(r).size : r.status;
   };
   const base = `smb://${HOST}/games/`;
-  const first = 1000 + 5000 + statSync(share("games/Game A/sce_sys/param.json")).size;
+  const first = 1000 + 5000 + statSync(share("games/Game A/sce_sys/param.json")).size + FOLDER_ICON.length;
   expect(await size(base + "Game A")).toBe(first);
   expect(await size(base + "thing.pkg")).toBe(2000);
   // A change deep inside keeps the remembered size, a change in the game's own folder measures it again.

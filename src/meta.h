@@ -32,6 +32,8 @@ int meta_package(const char *path, char *content_id, int *dlc, int *update, char
 int meta_package_read(const meta_file_t *f, char *content_id, int *dlc, int *update, char *name, char *version, int *icon);
 /* A game package's icon0.png, at most ICON_MAX bytes, in a new heap buffer. NULL if it has none. */
 unsigned char *meta_package_icon(const char *path, size_t *len);
+/* The same from a package opened some other way. */
+unsigned char *meta_package_icon_read(const meta_file_t *f, size_t *len);
 /* A game folder: sce_sys/param.json, else sce_sys/param.sfo. */
 int meta_folder(const char *dir, char *title_id, char *name, char *version);
 /* A param.json's applicationCategoryType, -1 when it has none. 65536 is a media app or web shortcut (like Haul's
