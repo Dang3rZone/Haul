@@ -76,6 +76,8 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/loader", api_loader, 0},
   {MHD_HTTP_METHOD_GET, "/api/leftovers", api_leftovers, 1},
   {MHD_HTTP_METHOD_POST, "/api/leftovers/clean", api_leftovers_clean, 1},
+  {MHD_HTTP_METHOD_GET, "/api/probe/install", api_probe_install, 1},
+  {MHD_HTTP_METHOD_POST, "/api/probe/uninstall-install", api_probe_uninstall_install, 1},
   {MHD_HTTP_METHOD_GET, "/api/diagnostics", api_diagnostics, 1},
   {MHD_HTTP_METHOD_GET, "/api/log", api_log, 0},
   {MHD_HTTP_METHOD_GET, "/api/klog", api_klog, 0},

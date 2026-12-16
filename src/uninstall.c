@@ -367,3 +367,108 @@ api_leftovers_clean(struct MHD_Connection *conn, const drives_t *drives) {
   strbuf_append(&body, "{}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
+
+/* #68 probe, throwaway: what the console's uninstall call does to a real install. */
+
+/* Adds `path`'s size to the body as `"<key>":bytes`, or null when it isn't there. */
+static void
+probe_size(strbuf_t *body, const char *key, const char *path) {
+  struct stat st;
+  tree_size_t size = {0};
+
+  if(lstat(path, &st)) {
+    strbuf_appendf(body, "\"%s\":null", key);
+    return;
+  }
+  tree_measure(path, 1, &size);
+  strbuf_appendf(body, "\"%s\":%llu", key, size.bytes);
+}
+
+enum MHD_Result
+api_probe_install(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *title_id = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "id");
+  char id[16], path[PATH_MAX];
+  strbuf_t body = {0};
+  struct dirent *e;
+  struct stat st;
+  const char *sep = "";
+  DIR *dir;
+
+  if(!title_id) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "no id");
+  games_title_id(title_id, id);
+  if(strcmp(id, title_id)) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "not a title ID");
+  strbuf_append(&body, "{\"drives\":[");
+  for(size_t i = 0; i < drives->count; i++) {
+    strbuf_appendf(&body, "%s{\"id\":\"%s\",", i ? "," : "", drives->drive[i].id);
+    snprintf(path, sizeof(path), "%s/%s", drives->drive[i].apps, title_id);
+    strbuf_appendf(&body, "\"app\":%s,", lstat(path, &st) ? "false" : "true");
+    snprintf(path, sizeof(path), "%s/%s/app.pkg", drives->drive[i].apps, title_id);
+    probe_size(&body, "pkg", path);
+    snprintf(path, sizeof(path), "%s/%s", drives->drive[i].appmeta, title_id);
+    strbuf_appendf(&body, ",\"appmeta\":%s,\"free\":%llu}", lstat(path, &st) ? "false" : "true", drives->drive[i].free);
+  }
+  strbuf_append(&body, "],\"saves\":[");
+  snprintf(path, sizeof(path), "%s/user/home", drives_root_prefix());
+  if((dir = opendir(path))) {
+    while((e = readdir(dir))) {
+      char save[PATH_MAX];
+
+      if(e->d_name[0] == '.') continue;
+      strbuf_appendf(&body, "%s{\"user\":", sep);
+      strbuf_append_json_string(&body, e->d_name);
+      if(snprintf(save, sizeof(save), "%s/%s/savedata_prospero/%s", path, e->d_name, title_id) >= (int)sizeof(save)) save[0] = 0;
+      strbuf_append(&body, ",");
+      probe_size(&body, "ps5", save);
+      if(snprintf(save, sizeof(save), "%s/%s/savedata/%s", path, e->d_name, title_id) >= (int)sizeof(save)) save[0] = 0;
+      strbuf_append(&body, ",");
+      probe_size(&body, "ps4", save);
+      strbuf_append(&body, "}");
+      sep = ",";
+    }
+    closedir(dir);
+  }
+  strbuf_append(&body, "]}");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+enum MHD_Result
+api_probe_uninstall_install(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *title_id = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "id");
+  char id[16], app[PATH_MAX], meta[PATH_MAX], path[PATH_MAX];
+  unsigned long long before;
+  strbuf_t body = {0};
+  running_t running;
+  drives_t *after;
+  struct stat st;
+  size_t at = drives->count;
+  int s, category;
+
+  if(!title_id) return http_send_error(conn, MHD_HTTP_BAD_REQUEST, "no id");
+  games_title_id(title_id, id);
+  if(strcmp(id, title_id) || !strcmp(title_id, "HAUL00001") || !strncmp(title_id, "NPXS", 4)) {
+    return http_send_error(conn, MHD_HTTP_CONFLICT, "refused");
+  }
+  running_read(&running);
+  if(!strcmp(running.title_id, title_id)) return http_send_error(conn, MHD_HTTP_CONFLICT, "running");
+  for(size_t i = 0; i < drives->count; i++) {
+    snprintf(path, sizeof(path), "%s/%s/sce_sys/param.json", drives->drive[i].apps, title_id);
+    if((category = meta_category(path)) == 65536 || category == 66048) return http_send_error(conn, MHD_HTTP_CONFLICT, "app tile");
+    snprintf(path, sizeof(path), "%s/%s/app.pkg", drives->drive[i].apps, title_id);
+    if(at == drives->count && !lstat(path, &st) && S_ISREG(st.st_mode)) at = i;
+  }
+  if(at == drives->count) return http_send_error(conn, MHD_HTTP_CONFLICT, "no app.pkg");
+  snprintf(app, sizeof(app), "%s/%s", drives->drive[at].apps, title_id);
+  snprintf(meta, sizeof(meta), "%s/%s", drives->drive[at].appmeta, title_id);
+  before = drives->drive[at].free;
+  uninstall_call(title_id, app, meta);
+  for(s = 0; s < 120 && tree_exists(app); s++) sleep(1);
+  after = drives_read();
+  strbuf_appendf(&body, "{\"drive\":\"%s\",\"seconds\":%d,\"appGone\":%s,\"appmetaGone\":%s,\"freeBefore\":%llu,\"freeAfter\":", drives->drive[at].id, s,
+                 tree_exists(app) ? "false" : "true", tree_exists(meta) ? "false" : "true", before);
+  if(after && at < after->count && !strcmp(after->drive[at].id, drives->drive[at].id)) strbuf_appendf(&body, "%llu}", after->drive[at].free);
+  else strbuf_append(&body, "null}");
+  free(after);
+  log_line("probe uninstall-install %s on %s: %d s, app folder %s, appmeta %s", title_id, drives->drive[at].id, s,
+           tree_exists(app) ? "left" : "removed", tree_exists(meta) ? "left" : "removed");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}

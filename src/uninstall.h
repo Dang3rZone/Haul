@@ -21,3 +21,10 @@ enum MHD_Result api_leftovers(struct MHD_Connection *conn, const drives_t *drive
 /* POST /api/leftovers/clean?id=: checks the title again, then makes the uninstall call for a registration, or
  * removes the empty app folders and appmeta. {} once all of it went. */
 enum MHD_Result api_leftovers_clean(struct MHD_Connection *conn, const drives_t *drives);
+/* #68 probe, throwaway. GET /api/probe/install?id=: per drive whether user/app/<ID> and its app.pkg (size) and
+ * appmeta/<ID> exist, with the drive's free space, and each user's PS5 and PS4 save folder of the title (size). */
+enum MHD_Result api_probe_install(struct MHD_Connection *conn, const drives_t *drives);
+/* POST /api/probe/uninstall-install?id=: the uninstall call on a real install, waiting up to 120 s for its app
+ * folder to go. Refuses anything not shaped like a title ID, HAUL00001, NPXS, app tiles, the running title and
+ * titles with no app.pkg. */
+enum MHD_Result api_probe_uninstall_install(struct MHD_Connection *conn, const drives_t *drives);
