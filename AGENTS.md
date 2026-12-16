@@ -31,6 +31,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/play.c | Play: starts a game by its title ID for the signed-in user |
 | src/played.c, src/sqlite.c | when each game was last played, read from the console's app database with a small read-only SQLite reader |
 | src/quit.c | Quit Haul: stops it from the page |
+| src/library.c | the PC or NAS library: one SMB share's settings, its games and their sizes, read with libsmb2 |
 | src/notify.c, src/json.c | console notifications, JSON helpers |
 | web/src | the UI: App, GameCard, IconButton (icon only buttons, named for screen readers and on hover), MoveDialog, Play, Tasks, Files, FileActions, Viewer, LoaderWarning, Report, api.ts, close.ts (Esc closes dialogs) |
 | web/src/i18n.ts, web/src/lang | the page's languages: `t()` takes the English text, lang/es.ts has the Spanish. New UI text goes through `t()` with its Spanish |
@@ -42,7 +43,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 - `make linux`, then `npm test` and `npm run typecheck`. The C code builds with -Wall -Werror, so no warnings.
 - One test file: `npx vitest run tests/api/move.test.ts` (API tests need `make linux` first).
 - API tests run the Linux build against a fake console tree (HAUL_ROOT), with the console's small request stacks.
-- PS5 build: the PS5 Payload SDK, `scripts/install-libmicrohttpd.sh`, then `make`. CI builds the ELF (artifact haul-elf).
+- PS5 build: the PS5 Payload SDK, `scripts/install-libmicrohttpd.sh` and `scripts/install-libsmb2.sh`, then `make`. The Linux build needs libsmb2 too (`sudo scripts/install-libsmb2.sh`), and the library tests need Samba. CI builds the ELF (artifact haul-elf).
 
 ## Before reporting done
 - Run the full test suite and the type check.

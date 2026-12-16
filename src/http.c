@@ -16,6 +16,7 @@
 #include "games.h"
 #include "klog.h"
 #include "lang.h"
+#include "library.h"
 #include "repack.h"
 #include "launcher.h"
 #include "loader.h"
@@ -85,6 +86,12 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
   {MHD_HTTP_METHOD_POST, "/api/update", api_update, 0},
   {MHD_HTTP_METHOD_POST, "/api/quit", api_quit, 0},
+  {MHD_HTTP_METHOD_GET, "/api/library", api_library, 0},
+  {MHD_HTTP_METHOD_POST, "/api/library/test", api_library_test, 0},
+  {MHD_HTTP_METHOD_POST, "/api/library/save", api_library_save, 0},
+  {MHD_HTTP_METHOD_POST, "/api/library/remove", api_library_remove, 0},
+  {MHD_HTTP_METHOD_GET, "/api/library/games", api_library_games, 0},
+  {MHD_HTTP_METHOD_GET, "/api/library/size", api_library_size, 0},
 };
 
 const char *

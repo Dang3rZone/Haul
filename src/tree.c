@@ -2,20 +2,17 @@
 #include "tree.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-typedef struct {
-  char **items;
-  size_t count;
-  size_t cap;
-} list_t;
+#include "library.h"
 
-static int
-push(list_t *l, const char *text) {
+int
+tree_list_push(tree_list_t *l, const char *text) {
   if(l->count == l->cap) {
     size_t cap = l->cap ? l->cap * 2 : 16;
     char **items = realloc(l->items, cap * sizeof(char *));
@@ -28,8 +25,8 @@ push(list_t *l, const char *text) {
   return 0;
 }
 
-static void
-clear(list_t *l) {
+void
+tree_list_clear(tree_list_t *l) {
   for(size_t i = 0; i < l->count; i++) free(l->items[i]);
   free(l->items);
   memset(l, 0, sizeof(*l));
@@ -42,14 +39,14 @@ by_name(const void *a, const void *b) {
 
 /* Reads one folder's entry names, sorted. -1 if it can't be opened or memory runs out. */
 static int
-read_names(const char *dir_path, list_t *names) {
+read_names(const char *dir_path, tree_list_t *names) {
   DIR *dir = opendir(dir_path);
   struct dirent *e;
   int ret = 0;
 
   if(!dir) return -1;
   while(!ret && (e = readdir(dir))) {
-    if(strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) ret = push(names, e->d_name);
+    if(strcmp(e->d_name, ".") && strcmp(e->d_name, "..")) ret = tree_list_push(names, e->d_name);
   }
   closedir(dir);
   if(names->count) qsort(names->items, names->count, sizeof(char *), by_name);
@@ -58,7 +55,7 @@ read_names(const char *dir_path, list_t *names) {
 
 int
 tree_walk(const char *root, tree_visit_t visit, void (*leave)(const char *path), void *ctx) {
-  list_t folders = {0}, names = {0};
+  tree_list_t folders = {0}, names = {0};
   char *path = malloc(PATH_MAX);
   struct stat st;
   int ret = 0, stop = 0, v;
@@ -66,7 +63,7 @@ tree_walk(const char *root, tree_visit_t visit, void (*leave)(const char *path),
   if(!path) return -1;
   if(lstat(root, &st)) ret = -1;
   else if((v = visit(root, &st, ctx)) > 0) ret = stop = v;
-  else if(!v && S_ISDIR(st.st_mode) && push(&folders, root)) ret = stop = -1;
+  else if(!v && S_ISDIR(st.st_mode) && tree_list_push(&folders, root)) ret = stop = -1;
   /* `folders` is the queue: everything before i has been read, and it keeps them all for `leave`. */
   for(size_t i = 0; !stop && i < folders.count; i++) {
     size_t len = strlen(folders.items[i]);
@@ -78,16 +75,17 @@ tree_walk(const char *root, tree_visit_t visit, void (*leave)(const char *path),
         continue;
       }
       snprintf(path, PATH_MAX, "%s/%s", folders.items[i], names.items[n]);
+      if(library_is_settings(path)) continue;
       if(lstat(path, &st)) ret = -1;
       else if((v = visit(path, &st, ctx)) > 0) ret = stop = v;
-      else if(!v && S_ISDIR(st.st_mode) && push(&folders, path)) ret = stop = -1;
+      else if(!v && S_ISDIR(st.st_mode) && tree_list_push(&folders, path)) ret = stop = -1;
     }
-    clear(&names);
+    tree_list_clear(&names);
   }
   if(leave && !stop) {
     for(size_t i = folders.count; i > 0; i--) leave(folders.items[i - 1]);
   }
-  clear(&folders);
+  tree_list_clear(&folders);
   free(path);
   return ret;
 }
@@ -141,4 +139,21 @@ tree_exists(const char *path) {
   struct stat st;
 
   return !lstat(path, &st);
+}
+
+int
+tree_write_file(const char *path, const char *text, size_t len, mode_t mode) {
+  char temp[PATH_MAX];
+  int fd, err;
+
+  if(snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) return -1;
+  unlink(temp);
+  if((fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC, mode)) < 0) return -1;
+  err = write(fd, text, len) != (ssize_t)len || fsync(fd);
+  close(fd);
+  if(err || rename(temp, path)) {
+    unlink(temp);
+    return -1;
+  }
+  return 0;
 }

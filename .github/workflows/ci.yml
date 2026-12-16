@@ -18,7 +18,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y libmicrohttpd-dev
+      - run: sudo apt-get update && sudo apt-get install -y libmicrohttpd-dev samba
+      - run: sudo env -u PS5_PAYLOAD_SDK ./scripts/install-libsmb2.sh
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -40,6 +41,7 @@ jobs:
       - run: npm ci
       - run: curl -sSL -o sdk.zip "$SDK_URL" && sudo unzip -q sdk.zip -d /opt && sudo chown -R "$USER" "$PS5_PAYLOAD_SDK"
       - run: ./scripts/install-libmicrohttpd.sh
+      - run: ./scripts/install-libsmb2.sh
       - name: Build
         run: |
           VERSION="${GITHUB_REF_NAME#v}"

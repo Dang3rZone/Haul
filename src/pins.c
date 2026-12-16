@@ -2,17 +2,16 @@
  * so the PS5 browser and a phone share the same list. */
 #include "pins.h"
 
-#include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include "files.h"
 #include "http.h"
+#include "tree.h"
 
 #define PINS_MAX 32
 #define PINS_FILE "/data/haul/pins"
@@ -40,30 +39,20 @@ load(pins_t *pins) {
   fclose(f);
 }
 
-/* Writes a temp file, flushes it and renames it over the list, so a crash never leaves half a list. */
+/* Writes the list through a temp file, so a crash never leaves half a list. */
 static int
 save(const pins_t *pins) {
-  char file[PATH_MAX], temp[PATH_MAX];
+  char file[PATH_MAX];
   strbuf_t body = {0};
-  int fd, err;
+  int ret;
 
   snprintf(file, sizeof(file), "%s/data/haul", drives_root_prefix());
   mkdir(file, 0777);
   snprintf(file, sizeof(file), "%s" PINS_FILE, drives_root_prefix());
-  if(snprintf(temp, sizeof(temp), "%s.tmp", file) >= (int)sizeof(temp)) return -1;
   for(size_t i = 0; i < pins->count; i++) strbuf_appendf(&body, "%s\n", pins->path[i]);
-  if(body.failed || (fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0) {
-    strbuf_free(&body);
-    return -1;
-  }
-  err = write(fd, body.data ? body.data : "", body.len) != (ssize_t)body.len || fsync(fd);
-  close(fd);
+  ret = body.failed ? -1 : tree_write_file(file, body.data ? body.data : "", body.len, 0666);
   strbuf_free(&body);
-  if(err || rename(temp, file)) {
-    unlink(temp);
-    return -1;
-  }
-  return 0;
+  return ret;
 }
 
 /* The list as JSON. A pin whose folder is gone stays listed as missing, so it can be unpinned. */

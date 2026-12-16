@@ -16,6 +16,7 @@
 #include "games.h"
 #include "meta.h"
 #include "http.h"
+#include "library.h"
 #include "tasks.h"
 #include "tree.h"
 
@@ -29,13 +30,13 @@ typedef struct {
   char title[META_NAME_MAX];
 } entry_t;
 
-/* Accepts the root itself, or a path below it without empty, "." or ".." parts. */
+/* Accepts the root itself, or a path below it without empty, "." or ".." parts. Never the library's settings file. */
 int
 files_valid_path(const char *path) {
   const char *prefix = drives_root_prefix();
   size_t len = strlen(prefix);
 
-  if(strlen(path) >= PATH_MAX || strncmp(path, prefix, len) || path[len] != '/') return 0;
+  if(strlen(path) >= PATH_MAX || strncmp(path, prefix, len) || path[len] != '/' || library_is_settings(path)) return 0;
   if(!path[len + 1]) return 1;
   for(const char *p = path + len; *p; ) {
     const char *part = p + 1;
@@ -127,7 +128,7 @@ api_files(struct MHD_Connection *conn, const drives_t *drives) {
     entry_t *entry;
 
     if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-    if(snprintf(path, sizeof(path), "%s/%s", base, e->d_name) >= (int)sizeof(path) || lstat(path, &st)) continue;
+    if(snprintf(path, sizeof(path), "%s/%s", base, e->d_name) >= (int)sizeof(path) || library_is_settings(path) || lstat(path, &st)) continue;
     if(count == cap) {
       entry_t *grown = realloc(entries, sizeof(entry_t) * (cap = cap ? cap * 2 : 64));
       if(!grown) break;

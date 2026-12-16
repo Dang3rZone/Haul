@@ -34,8 +34,8 @@ read_file(const char *path, size_t max) {
 }
 
 /* Reads titleId, contentVersion and the default language's titleName from param.json text. */
-static void
-parse_param_json(const char *json, char *title_id, char *name, char *version) {
+void
+meta_param_json_text(const char *json, char *title_id, char *name, char *version) {
   char lang[32];
   const char *lang_at = NULL;
 
@@ -99,7 +99,7 @@ meta_param_json(const char *path, char *title_id, char *name, char *version) {
   char *json;
 
   if(!(json = read_file(path, PARAM_MAX))) return -1;
-  parse_param_json(json, title_id, name, version);
+  meta_param_json_text(json, title_id, name, version);
   free(json);
   return 0;
 }
@@ -283,7 +283,7 @@ meta_package(const char *path, char *content_id, int *dlc, int *update, char *na
   if(!at) {
     read_sfo_entry(f, title_id, name, version, category);
   } else if((json = read_entry(f, at, 0x2000, PARAM_MAX, &len))) {
-    parse_param_json((const char *)json, title_id, name, version);
+    meta_param_json_text((const char *)json, title_id, name, version);
     free(json);
   }
   *update = !strcmp(category, "gp");
