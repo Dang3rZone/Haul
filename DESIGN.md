@@ -181,7 +181,7 @@ Deliberate gaps, so nobody fixes them by accident.
 - PS5 update packages show as Package with the game's name, so they look like a second copy of the game. Nothing known in a PS5 package marks an update yet (PS4 ones show as Update).
 - Only direct children of the scan roots are found, not games in subfolders.
 - An image or package game mounted by a loader without the loader API is pinned to the loader's own cache mounted on `/system_ex/app/<ID>`, which no listed game matches, so it reads as not running.
-- Games measures each folder once per page load. A game folder changed from Files (a file added or deleted inside it) keeps its old size until the page is reloaded.
+- Games measures each folder once per page load, and again when a task on it or inside it ends (a move, copy, delete, restore, language removal, Put back or Confirm), showing the old size until the new one comes. A rename or new folder inside a game, which Files does without a task, keeps the old size until the page is reloaded.
 - One task at a time, and the history is lost when Haul restarts.
 - The library only looks at its share's top folder, and a folder game's size stays remembered until the game folder's own modified time changes, so a change deeper inside doesn't show until then.
 - A running delete can't be cancelled, nor can Put back.

@@ -64,9 +64,6 @@ function useLayout(): [Layout, (layout: Layout) => void] {
   return [layout, save];
 }
 
-/** Fetches folder sizes one at a time so a big scan never floods the console. A path measured once isn't
- * measured again when the games reload (after each task), so only moved or new games are walked. `measure`
- * lets the Haul to panel ask for one game ahead of the queue. */
 /** What the console runs: asked when the page shows and every 5 s while it's visible, so the Playing label
  * follows the console without a reload. Nothing is asked while the page is hidden, which is while a game is
  * in front on the PS5, and coming back asks at once. */
@@ -91,6 +88,10 @@ function useRunning() {
   return running;
 }
 
+/** Fetches folder sizes one at a time so a big scan never floods the console. A path measured once isn't
+ * measured again when the games reload, so only moved, new or forgotten games are walked. `measure` lets the
+ * Haul to panel ask for one game ahead of the queue. `forget` drops the games at or above the given paths, so
+ * the next reload measures them again while their old size stays shown. */
 function useSizes(games: Game[]) {
   const [sizes, setSizes] = useState<Record<string, number | null>>({});
   // Each path's walk, finished or running, so the queue and the panel never walk one twice. A failed one is
@@ -124,7 +125,12 @@ function useSizes(games: Game[]) {
     };
   }, [games, measure]);
 
-  return { sizes, measure };
+  const forget = useCallback((paths: string[]) => {
+    for (const walked of walks.current.keys())
+      if (paths.some((p) => p === walked || p.indexOf(walked + "/") === 0)) walks.current.delete(walked);
+  }, []);
+
+  return { sizes, measure, forget };
 }
 
 /** Each trimmable game's languages for Reclaim, asked one at a time like sizes from the first time Reclaim opens
@@ -200,7 +206,7 @@ export function App() {
   const [layout, setLayout] = useLayout();
   const [update, setUpdate] = useState<Update | null>(null);
   const running = useRunning();
-  const { sizes, measure } = useSizes(all);
+  const { sizes, measure, forget: forgetSizes } = useSizes(all);
   const { languages, forget } = useLanguages(games, view === "reclaim");
 
   const loadLibrary = useCallback(() => {
@@ -231,12 +237,17 @@ export function App() {
   const [filesRefresh, setFilesRefresh] = useState(0);
   const onTaskEnd = useCallback(
     (ended: Task[]) => {
-      // A game's languages change with any task on it. Confirm deletes the shelf, .<game folder>.languages.
-      for (const task of ended) forget(task.from.replace(/\/\.([^/]+)\.languages$/, "/$1"));
+      // A game's languages and size change with any task on it or inside it. Confirm deletes the shelf,
+      // .<game folder>.languages.
+      for (const task of ended) {
+        const from = task.from.replace(/\/\.([^/]+)\.languages$/, "/$1");
+        forget(from);
+        forgetSizes([from, task.to || from]);
+      }
       load();
       setFilesRefresh((n) => n + 1);
     },
-    [load, forget],
+    [load, forget, forgetSizes],
   );
   const [uploading, setUploading] = useState(false);
   const { tasks, refresh, dismiss, said } = useTasks(onTaskEnd, uploading);
