@@ -9,7 +9,7 @@ enum MHD_Result api_move(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_tasks(struct MHD_Connection *conn, const drives_t *drives);
 enum MHD_Result api_task_cancel(struct MHD_Connection *conn, const drives_t *drives);
 
-enum { TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD, TASK_LANGUAGES, TASK_RESTORE };
+enum { TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD, TASK_LANGUAGES, TASK_RESTORE, TASK_INSTALL };
 
 /* Queues a move or copy of `src` into the folder `root` (as `name`, or its own name), after checking
  * the name, clashes and space. Drive ids decide whether bytes are copied. Answers the request. */
@@ -18,6 +18,8 @@ enum MHD_Result tasks_queue(struct MHD_Connection *conn, int kind, const char *s
 /* Queues deleting `path` (a file or a whole folder) unless another task is using it, with `uninstall` a clean
  * uninstall too (see uninstall.h). Answers the request. */
 enum MHD_Result tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall);
+/* Queues installing the package `path` (`size` bytes) unless a task changes it, see install.h. Answers the request. */
+enum MHD_Result tasks_queue_install(struct MHD_Connection *conn, const char *path, unsigned long long size);
 /* Queues removing the languages `drop` from the game folder `game` (TASK_LANGUAGES, with `need` bytes free on
  * the drive `drive`) or putting back its shelf (TASK_RESTORE), see repack.h. Answers the request. */
 enum MHD_Result tasks_queue_languages(struct MHD_Connection *conn, int kind, const char *game, const char *shelf, uint64_t drop,

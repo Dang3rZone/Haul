@@ -387,3 +387,28 @@ test("a share temp a cut network left behind goes on the next connection to that
   expect(temps()).toEqual([]);
   expect(existsSync(at("data/haul/library-temp"))).toBe(false);
 });
+
+test("a library package installs through Haul's link, streamed from the share in the ranges the console asks for (#250)", async () => {
+  expect((await call("POST", "/save", settings("games"), PASSWORD)).status).toBe(200);
+  const param = { titleId: "PPSA25414", contentVersion: "01.000.000", defaultLanguage: "en-US", localizedParameters: { "en-US": { titleName: "Nine Sols" } } };
+  // Over one share request's worth (4 MB), with a different byte in each part.
+  const whole = Buffer.concat([fpkg("JP4443-PPSA25414_00-NINESOLS00000000", 0x1a, true, [{ id: 0x2000, data: JSON.stringify(param) }]), Buffer.alloc(5 * MB, 5), Buffer.alloc(MB + 3, 6)]);
+  writeFileSync(share("games/PPSA25414.pkg"), whole);
+  spawnSync("chmod", ["a+r", share("games/PPSA25414.pkg")]);
+  const res = await post(`/api/install?${new URLSearchParams({ path: library("PPSA25414.pkg") })}`);
+  expect(res.status).toBe(202);
+  const { id } = await res.json();
+  const read = async (range: string) => Buffer.from(await (await fetch(`${server.base}/api/install/pkg`, { headers: { Range: range } })).arrayBuffer());
+  // The link answers once the header was read over the share and the console was called.
+  await expect.poll(async () => (await fetch(`${server.base}/api/install/pkg`, { headers: { Range: "bytes=0-0" } })).status).toBe(206);
+  // A task reading the library counts as running for Quit and Update.
+  expect((await post("/api/quit")).status).toBe(409);
+  expect(await read(`bytes=${whole.length - 10}-`)).toEqual(whole.subarray(-10));
+  const split = 4 * MB + 100;
+  expect(Buffer.concat([await read(`bytes=0-${split - 1}`), await read(`bytes=${split}-${whole.length - 1}`)])).toEqual(whole);
+  mkdirSync(at("user/app/PPSA25414"), { recursive: true });
+  writeFileSync(at("user/app/PPSA25414/app.pkg"), "installed");
+  expect(await finished(id)).toMatchObject({ state: "done", done: whole.length, total: whole.length });
+  rmSync(at("user/app/PPSA25414"), { recursive: true });
+  rmSync(share("games/PPSA25414.pkg"));
+});
