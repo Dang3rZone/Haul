@@ -538,6 +538,9 @@ export function App() {
             games={games}
             languages={languages}
             onQueued={refresh}
+            packages={all.filter((g) => g.kind === "package" && !g.dlc && !g.update)}
+            onPark={library && !library.error ? setMoving : undefined}
+            onUninstalled={load}
           />
         ) : (
           <>

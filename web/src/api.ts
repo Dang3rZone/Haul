@@ -160,6 +160,8 @@ export const setPinned = (path: string, pinned: boolean) => pinsFrom(withPath(`/
 export type Leftover = { titleId: string; name: string; drive: string; kind: "registration" | "folders" | "languages"; size: number; path?: string };
 export const fetchLeftovers = () => getJson<{ leftovers: Leftover[] }>("/api/leftovers").then((r) => r.leftovers);
 export const cleanLeftover = (titleId: string) => getJson(`/api/leftovers/clean?id=${encodeURIComponent(titleId)}`, { method: "POST" });
+/** Reclaim's Uninstall of an installed game (#68): the console's own call, saves kept. */
+export const uninstallGame = (titleId: string) => getJson(`/api/uninstall?id=${encodeURIComponent(titleId)}`, { method: "POST" });
 /** True when the console's game loader registered a game at `path` or inside it. */
 export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
 /** A package or disk image, which Info reads like a game folder. Payloads aren't games. */
