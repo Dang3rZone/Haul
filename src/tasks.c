@@ -24,6 +24,7 @@
 #include "files.h"
 #include "games.h"
 #include "http.h"
+#include "install.h"
 #include "library.h"
 #include "log.h"
 #include "notify.h"
@@ -44,14 +45,14 @@
 typedef enum { QUEUED, RUNNING, DONE, FAILED, CANCELED } state_t;
 
 static const char *state_names[] = {"queued", "running", "done", "failed", "canceled"};
-static const char *kind_names[] = {"move", "copy", "delete", "upload", "remove languages", "put back languages"};
+static const char *kind_names[] = {"move", "copy", "delete", "upload", "remove languages", "put back languages", "install"};
 
 typedef struct task {
   unsigned id;
   char src[PATH_MAX];
   char dest[PATH_MAX];
   char to_drive[16];
-  int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD (src is then the file name), TASK_LANGUAGES or TASK_RESTORE */
+  int kind;  /* TASK_MOVE, TASK_COPY, TASK_DELETE, TASK_UPLOAD (src is then the file name), TASK_LANGUAGES, TASK_RESTORE or TASK_INSTALL */
   uint64_t drop; /* TASK_LANGUAGES: the languages removed */
   int copy;  /* bytes are copied (a copy, or a move between drives) */
   int uninstall; /* a delete that also uninstalls the last copy of a registered game */
@@ -188,7 +189,7 @@ plain_error(int err) {
 static void
 finish(task_t *t, state_t state, const char *error) {
   static const char *states[] = {"queued", "running", "done", "failed", "canceled"};
-  static const char *done_words[] = {"moved", "copied", "deleted", "uploaded", "trimmed", "restored"};
+  static const char *done_words[] = {"moved", "copied", "deleted", "uploaded", "trimmed", "restored", "installed"};
   const char *name = strrchr(t->src, '/') ? strrchr(t->src, '/') + 1 : t->src;
 
   pthread_mutex_lock(&lock);
@@ -303,6 +304,11 @@ run(task_t *t) {
   int err;
 
   if(t->kind == TASK_LANGUAGES || t->kind == TASK_RESTORE) return run_languages(t);
+  if(t->kind == TASK_INSTALL) {
+    const char *error = install_run(t->src, step, t);
+
+    return finish(t, !error ? DONE : canceled(t) ? CANCELED : FAILED, canceled(t) ? NULL : error);
+  }
   if(t->kind == TASK_DELETE) {
     char title_id[16];
     int clean = t->uninstall && !uninstall_prepare(t->src, title_id);
@@ -547,12 +553,12 @@ overlap(const char *a, const char *b) {
 }
 
 /* True if an active task reads or writes `path`, something inside it or a folder that holds it. With `changes`,
- * only what a task will change or delete: a copy only reads its source. Called with the lock held. */
+ * only what a task will change or delete: a copy and an install only read their source. Called with the lock held. */
 static int
 busy(const char *path, int changes) {
   for(task_t *o = tasks; o; o = o->next) {
     if(!is_active(o)) continue;
-    if((!(changes && o->kind == TASK_COPY) && overlap(o->src, path)) || (o->dest[0] && overlap(o->dest, path))) return 1;
+    if((!(changes && (o->kind == TASK_COPY || o->kind == TASK_INSTALL)) && overlap(o->src, path)) || (o->dest[0] && overlap(o->dest, path))) return 1;
   }
   return 0;
 }
@@ -697,6 +703,27 @@ tasks_queue_delete(struct MHD_Connection *conn, const char *path, int uninstall)
   t->uninstall = uninstall;
   pthread_mutex_lock(&lock);
   if(busy(path, 0)) {
+    pthread_mutex_unlock(&lock);
+    free(t);
+    return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  }
+  enqueue(t);
+  strbuf_appendf(&body, "{\"id\":%u}", t->id);
+  pthread_mutex_unlock(&lock);
+  return http_send_json(conn, MHD_HTTP_ACCEPTED, &body);
+}
+
+enum MHD_Result
+tasks_queue_install(struct MHD_Connection *conn, const char *path, unsigned long long size) {
+  strbuf_t body = {0};
+  task_t *t;
+
+  if(!(t = calloc(1, sizeof(*t)))) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
+  snprintf(t->src, sizeof(t->src), "%s", path);
+  t->kind = TASK_INSTALL;
+  t->total = size;
+  pthread_mutex_lock(&lock);
+  if(busy(path, 1)) {
     pthread_mutex_unlock(&lock);
     free(t);
     return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");

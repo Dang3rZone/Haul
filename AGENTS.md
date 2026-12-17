@@ -3,7 +3,7 @@
 Instructions for coding agents working on Haul. Read this first, then DESIGN.md.
 
 ## What this is
-Haul is a game storage manager for jailbroken PS5 consoles. A small C payload serves a React UI on port 8910, opened from the Haul tile in the Media tab or from any browser on the network. It lists the games on every drive and moves them between drives safely, and starts a game the way its home screen tile does. It doesn't install or patch games. Nothing else.
+Haul is a game storage manager for jailbroken PS5 consoles. A small C payload serves a React UI on port 8910, opened from the Haul tile in the Media tab or from any browser on the network. It lists the games on every drive and moves them between drives safely, starts a game the way its home screen tile does, and installs a game package through the console's own installer. It doesn't patch games. Nothing else.
 
 ## Layout
 | Path | What |
@@ -28,6 +28,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 | src/tree.c | the one tree walker (no recursion): sizes and space needed, copies, removal, folder downloads |
 | src/tasks.c | the task queue (move, copy, delete, upload, languages) and its worker |
 | src/launcher.c | the Media tab tile (HAUL00001) |
+| src/install.c | installing a .pkg: the console's installer gets a link Haul serves itself, from a drive or the library |
 | src/play.c | Play: starts a game by its title ID for the signed-in user |
 | src/played.c, src/sqlite.c | when each game was last played, read from the console's app database with a small read-only SQLite reader |
 | src/quit.c | Quit Haul: stops it from the page |
@@ -75,7 +76,7 @@ Haul is a game storage manager for jailbroken PS5 consoles. A small C payload se
 
 ## Scope
 Every feature serves see, move or reclaim. No new top level views (Games, Files, Reclaim).
-Not planned: installing packages, loading payloads, cheats, save management, a file editor, an FTP server, downloading games or apps from the internet, console themes.
+Not planned: loading payloads, cheats, save management, a file editor, an FTP server, downloading games or apps from the internet, console themes.
 
 ## Pull requests
 - One PR, one change. A second fix or feature goes in another PR.

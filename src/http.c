@@ -14,6 +14,7 @@
 #include "drives.h"
 #include "files.h"
 #include "games.h"
+#include "install.h"
 #include "klog.h"
 #include "lang.h"
 #include "library.h"
@@ -30,6 +31,8 @@
 #include "update.h"
 
 #define LOCAL_REPLY_MAX (8 * 1024 * 1024)
+
+static unsigned short bound;
 
 /* `drives` is read once for the request when the route needs it, else NULL. */
 typedef enum MHD_Result (*handler_t)(struct MHD_Connection *conn, const drives_t *drives);
@@ -77,6 +80,8 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/leftovers", api_leftovers, 1},
   {MHD_HTTP_METHOD_POST, "/api/leftovers/clean", api_leftovers_clean, 1},
   {MHD_HTTP_METHOD_POST, "/api/uninstall", api_uninstall, 1},
+  {MHD_HTTP_METHOD_POST, "/api/install", api_install, 1},
+  {MHD_HTTP_METHOD_GET, "/api/install/pkg", api_install_pkg, 0},
   {MHD_HTTP_METHOD_GET, "/api/diagnostics", api_diagnostics, 1},
   {MHD_HTTP_METHOD_GET, "/api/log", api_log, 0},
   {MHD_HTTP_METHOD_GET, "/api/klog", api_klog, 0},
@@ -314,6 +319,11 @@ http_start(unsigned short port, unsigned short *bound_port) {
                             MHD_OPTION_END);
   if(!daemon) return -1;
   info = MHD_get_daemon_info(daemon, MHD_DAEMON_INFO_BIND_PORT);
-  *bound_port = info ? info->port : port;
+  *bound_port = bound = info ? info->port : port;
   return 0;
+}
+
+unsigned short
+http_port(void) {
+  return bound;
 }

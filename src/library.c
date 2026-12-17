@@ -81,6 +81,10 @@ struct job {
   void *ctx;
   pipe_t pipe;
   int err, temp_left;
+  /* Installs (#250): a package handed to `read_file`, or bytes `from` to `to` of it written into the pipe `out`. */
+  const char *(*read_file)(const meta_file_t *f, unsigned long long size, void *ctx);
+  int fd;
+  uint64_t from, to;
 };
 /* A move to the share is running, so the noted temp is in use. */
 static int moving;
@@ -1009,4 +1013,102 @@ library_remove(const char *path) {
   memset(&j, 0, sizeof(j));
   j.work = remove_game;
   return run_for(&j, path) || j.err ? -1 : 0;
+}
+
+/* Hands an install's package (#250) to `j->read_file`, which says why it can't take it, or NULL. */
+static void
+read_file(job_t *j, struct smb2_context *smb2) {
+  struct smb2_stat_64 st;
+  share_file_t f = {smb2, NULL};
+  meta_file_t reader = {share_read, &f};
+
+  if(!is_file(smb2, j->name, &st) || !(f.fh = smb2_open(smb2, j->name, O_RDONLY))) {
+    j->error = "not found";
+    return;
+  }
+  j->error = j->read_file(&reader, st.smb2_size, j->ctx);
+  smb2_close(smb2, f.fh);
+}
+
+const char *
+library_read_file(const char *path, const char *(*fn)(const meta_file_t *f, unsigned long long size, void *ctx), void *ctx) {
+  job_t j;
+
+  memset(&j, 0, sizeof(j));
+  j.work = read_file;
+  j.read_file = fn;
+  j.ctx = ctx;
+  return run_for(&j, path);
+}
+
+/* An install's stream owns its job and the game's path, since it outlives the request that started it. */
+typedef struct {
+  job_t j;
+  char path[PATH_MAX];
+} stream_t;
+
+static int
+write_all(int fd, const uint8_t *buf, size_t len) {
+  for(ssize_t n; len; buf += n, len -= (size_t)n) {
+    if((n = write(fd, buf, len)) <= 0) return -1;
+  }
+  return 0;
+}
+
+/* One sync read at a time, which kept up with the share in the #250 probe. A closed pipe (the request ended) stops
+ * it, since SIGPIPE is ignored. */
+static void
+stream(job_t *j, struct smb2_context *smb2) {
+  struct smb2fh *fh = smb2_open(smb2, j->name, O_RDONLY);
+  uint8_t *buf = malloc(CHUNK_MAX);
+
+  for(uint64_t at = j->from; fh && buf && at <= j->to;) {
+    int n = smb2_pread(smb2, fh, buf, (uint32_t)(j->to - at + 1 < CHUNK_MAX ? j->to - at + 1 : CHUNK_MAX), at);
+
+    if(n <= 0 || write_all(j->fd, buf, (size_t)n)) break;
+    at += (uint64_t)n;
+  }
+  free(buf);
+  if(fh) smb2_close(smb2, fh);
+}
+
+static void *
+stream_thread(void *arg) {
+  stream_t *st = arg;
+
+  connect_and_work(&st->j);
+  close(st->j.fd);
+  memset(&st->j.s, 0, sizeof(st->j.s));
+  free(st);
+  return NULL;
+}
+
+int
+library_stream(const char *path, unsigned long long from, unsigned long long to) {
+  stream_t *st = calloc(1, sizeof(*st));
+  pthread_attr_t attr;
+  pthread_t thread;
+  int fds[2], started;
+
+  if(!st || snprintf(st->path, sizeof(st->path), "%s", path) >= (int)sizeof(st->path) || load(&st->j.s) ||
+     game_name(&st->j, st->path) || pipe(fds)) {
+    free(st);
+    return -1;
+  }
+  st->j.work = stream;
+  st->j.fd = fds[1];
+  st->j.from = from;
+  st->j.to = to;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, STACK);
+  started = !pthread_create(&thread, &attr, stream_thread, st);
+  pthread_attr_destroy(&attr);
+  if(!started) {
+    close(fds[0]);
+    close(fds[1]);
+    free(st);
+    return -1;
+  }
+  pthread_detach(thread);
+  return fds[0];
 }

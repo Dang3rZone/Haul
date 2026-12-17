@@ -178,9 +178,8 @@ read_part(void *cls, uint64_t pos, char *buf, size_t max) {
   return (ssize_t)max;
 }
 
-/* Only "bytes=a-b", "bytes=a-" and "bytes=-n". Anything else is ignored and the whole thing is sent. */
-static int
-parse_range(const char *range, unsigned long long total, unsigned long long *from, unsigned long long *to) {
+int
+download_range(const char *range, unsigned long long total, unsigned long long *from, unsigned long long *to) {
   char *end;
 
   if(!range || strncmp(range, "bytes=", 6) || strchr(range, ',')) return 0;
@@ -237,7 +236,7 @@ download_send(struct MHD_Connection *conn, const char *path, const struct stat *
   snprintf(etag, sizeof(etag), "\"%016llx\"", hash);
   to = total ? total - 1 : 0;
   ranged = if_range && strcmp(if_range, etag) ? 0
-           : parse_range(MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_RANGE), total, &from, &to);
+           : download_range(MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_RANGE), total, &from, &to);
   if(ranged < 0) {
     download_free(d);
     if(!(resp = MHD_create_response_from_buffer(0, "", MHD_RESPMEM_PERSISTENT))) return MHD_NO;
