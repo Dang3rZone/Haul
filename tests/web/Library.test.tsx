@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../../web/src/App";
 import type { Drive, Game, Library } from "../../web/src/api";
 import { reply, stubFetch } from "./stub";
@@ -241,5 +241,43 @@ test("the PS5 can't run the setup script, so its dialog only says to open Haul o
     expect(within(screen.getByRole("dialog")).getAllByRole("link").map((a) => a.getAttribute("download"))).toEqual(["haul-configurar.cmd", "haul-deshacer.cmd"]);
   } finally {
     localStorage.clear();
+  }
+});
+
+test("games added or removed on the PC show without a reload: when the page is back in view, the drive opens, and every 30 s on screen", async () => {
+  const fuga: Game = { drive: "library", kind: "folder", name: "Fuga", titleId: "PPSA05014", path: "smb://pc/haul/Fuga", icon: false, size: null };
+  const visible = (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  const lists = () => calls.filter((c) => c.url === "/api/library/games").length;
+  let shared = parked;
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    visible("visible");
+    serve(saved, { games: () => reply({ games: shared }) });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("tab", { name: /Library/ }));
+    await screen.findByText("Horizon.pkg");
+    shared = parked.concat(fuga);
+    await act(() => vi.advanceTimersByTimeAsync(30000));
+    await screen.findByText("Fuga");
+    shared = [fuga];
+    visible("hidden");
+    visible("visible");
+    await waitFor(() => expect(screen.queryByText("Horizon.pkg")).toBeNull());
+    // Another drive open: no timer, but coming back into view and opening the library still list it again.
+    fireEvent.click(screen.getByRole("tab", { name: /Internal/ }));
+    const before = lists();
+    await act(() => vi.advanceTimersByTimeAsync(60000));
+    expect(lists()).toBe(before);
+    visible("visible");
+    await waitFor(() => expect(lists()).toBe(before + 1));
+    shared = parked;
+    fireEvent.click(screen.getByRole("tab", { name: /Library/ }));
+    await screen.findByText("Horizon.pkg");
+  } finally {
+    vi.useRealTimers();
+    Object.defineProperty(document, "visibilityState", { value: "prerender", configurable: true });
   }
 });

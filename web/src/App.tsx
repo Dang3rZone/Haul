@@ -234,6 +234,24 @@ export function App() {
       })
       .catch((e: Error) => setError(e.message));
   }, [loadLibrary]);
+  // Haul can't hear changes made on the PC, so the library is listed again when the page comes back into view,
+  // when its drive is opened and every 30 s while it's on screen.
+  const libraryOpen = view === "games" && driveId === "library";
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const watch = () => {
+      clearInterval(timer);
+      if (document.visibilityState !== "visible") return;
+      loadLibrary();
+      if (libraryOpen) timer = setInterval(loadLibrary, 30000);
+    };
+    if (libraryOpen) watch();
+    document.addEventListener("visibilitychange", watch);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", watch);
+    };
+  }, [libraryOpen, loadLibrary]);
   // The library drive is gone (removed, or kept in the URL from before): back to the first drive.
   useEffect(() => {
     if (driveId === "library" && library === null && drives) setDriveId(drives[0]?.id ?? null);
