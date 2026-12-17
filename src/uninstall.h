@@ -21,3 +21,8 @@ enum MHD_Result api_leftovers(struct MHD_Connection *conn, const drives_t *drive
 /* POST /api/leftovers/clean?id=: checks the title again, then makes the uninstall call for a registration, or
  * removes the empty app folders and appmeta. {} once all of it went. */
 enum MHD_Result api_leftovers_clean(struct MHD_Connection *conn, const drives_t *drives);
+/* POST /api/uninstall?id=: Reclaim's Uninstall of an installed game (#68), with the console's own call, saves kept.
+ * Then the title's empty app folders on every drive go. {} once app.pkg is gone (waits up to 30 s). 403 for
+ * anything not a game (not a title ID, system titles, Haul's tile, apps), 404 when it isn't installed, 409 while
+ * it runs or a task uses it, 500 when the install is still there. */
+enum MHD_Result api_uninstall(struct MHD_Connection *conn, const drives_t *drives);
