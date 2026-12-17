@@ -2,6 +2,16 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.1.0] - 2026-12-17
+
+### Changed
+- The library lists again when its drive opens, when the page comes back into view and every 30 s while it's open in Games, so games added on the PC or NAS show up without a reload.
+- Share calls wait up to 30 s for a sleeping NAS instead of 10. A first library load still waiting after 3 s says "Waking the NAS. This can take up to 30 seconds." and Test and Save say the same.
+- RELEASE_CHECKLIST.md checks a move to the library and back.
+
+### Fixed
+- A game is measured again when any task on it or inside it ends (move, copy, delete, restore, languages, Put back, Confirm), so its size is right after removing its languages.
+
 ## [2.0.0] - 2026-12-16
 
 ### Added

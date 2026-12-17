@@ -1,12 +1,9 @@
-Haul 2.0.0 by Dang3rZone
+Haul 2.1.0 by Dang3rZone
 
-Park your games on your PC or NAS.
+Your library keeps up with your PC.
 
-- Add a shared folder on your PC or NAS as your library. It shows as one more drive, with each game's name, icon and size
-- Haul a game there to free space on the console, and haul it back when you want to play. Moves are as safe as ever: if the network drops, the game stays where it was
-- Over a cable it's about as fast as a USB drive. Over Wi-Fi a big game takes a while, so plug in the console if you can
-- On Windows, Set up this PC in the library window does the sharing for you in one run, and Undo PC setup takes it back. Windows asks whether to run the file, then asks for admin once
-- On a NAS or Mac, turn on file sharing (SMB), make a user, share one folder with it and type its details into Haul
-- Haul keeps the library's password on the console, and anyone on your network who can open Haul can reach that folder. The Windows setup makes a user that can only reach that one folder
+- Games you add to your PC or NAS show up in Haul on their own. The library lists again when you open it, when you come back to Haul and every 30 seconds while it's on screen
+- A NAS that's asleep now gets 30 seconds to wake up, and Haul tells you it's waking it instead of failing
+- A game's size updates as soon as a task on it ends, like removing its languages
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
