@@ -22,6 +22,7 @@
 #include "repack.h"
 #include "running.h"
 #include "sqlite.h"
+#include "tasks.h"
 #include "tree.h"
 
 #ifdef __PROSPERO__
@@ -364,6 +365,51 @@ api_leftovers_clean(struct MHD_Connection *conn, const drives_t *drives) {
   if(kind == REGISTRATION ? uninstall_now(drives, title_id) : remove_folders(drives, title_id)) {
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "could not be fully removed");
   }
+  strbuf_append(&body, "{}");
+  return http_send_json(conn, MHD_HTTP_OK, &body);
+}
+
+/* Reclaim's Uninstall (#68): an install goes through the console's own call, which takes its folder, app.pkg,
+ * appmeta and tile and keeps the saves. Then the title's empty app folders on every drive go too (rmdir only),
+ * since a loader refuses to register the title's .pkg while one is left. */
+enum MHD_Result
+api_uninstall(struct MHD_Connection *conn, const drives_t *drives) {
+  const char *title_id = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "id");
+  char id[16] = "", app[PATH_MAX], pkg[PATH_MAX], meta[PATH_MAX], param[PATH_MAX];
+  strbuf_t body = {0};
+  running_t running;
+  struct stat st;
+  size_t i;
+  int category, emptied = 0;
+
+  if(title_id) games_title_id(title_id, id);
+  if(!id[0] || strcmp(id, title_id) || !strncmp(title_id, "NPXS", 4) || !strcmp(title_id, "HAUL00001")) {
+    return http_send_error(conn, MHD_HTTP_FORBIDDEN, "not a game");
+  }
+  for(i = 0; i < drives->count; i++) {
+    part(drives, i, 1, title_id, app);
+    if(app[0] && snprintf(pkg, sizeof(pkg), "%s/app.pkg", app) < (int)sizeof(pkg) && !lstat(pkg, &st) && S_ISREG(st.st_mode)) break;
+  }
+  if(i == drives->count) return http_send_error(conn, MHD_HTTP_NOT_FOUND, "not installed");
+  /* An M.2 install keeps its appmeta on internal storage. */
+  part(drives, i, 0, title_id, meta);
+  if(!tree_exists(meta)) part(drives, 0, 0, title_id, meta);
+  if(snprintf(param, sizeof(param), "%s/param.json", meta) >= (int)sizeof(param) ||
+     (category = meta_category(param)) == 65536 || category == 66048) {
+    return http_send_error(conn, MHD_HTTP_FORBIDDEN, "it's an app");
+  }
+  running_read(&running);
+  if(!strcmp(running.title_id, title_id)) return http_send_error(conn, MHD_HTTP_CONFLICT, "close the game first");
+  if(tasks_busy(app, 0)) return http_send_error(conn, MHD_HTTP_CONFLICT, "in use by another task");
+  uninstall_call(title_id, app, meta);
+  for(int s = 0; s < WAIT_SECONDS && tree_exists(pkg); s++) sleep(1);
+  for(size_t d = 0; d < drives->count; d++) {
+    part(drives, d, 1, title_id, app);
+    if(app[0] && empty_folder(app) && !rmdir(app)) emptied++;
+  }
+  log_line("uninstall %s: install on %s %s, %d empty app folders removed", title_id, drives->drive[i].label,
+           tree_exists(pkg) ? "left" : "removed", emptied);
+  if(tree_exists(pkg)) return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "the install is still there");
   strbuf_append(&body, "{}");
   return http_send_json(conn, MHD_HTTP_OK, &body);
 }
