@@ -58,7 +58,7 @@ export type Task = {
   /** Null for a delete. */
   to: string | null;
   /** For an upload, from is the file name. */
-  kind?: "move" | "copy" | "delete" | "upload" | "remove languages" | "put back languages";
+  kind?: "move" | "copy" | "delete" | "upload" | "remove languages" | "put back languages" | "install";
   state: "queued" | "running" | "done" | "failed" | "canceled";
   done: number;
   total: number;
@@ -162,6 +162,8 @@ export const fetchLeftovers = () => getJson<{ leftovers: Leftover[] }>("/api/lef
 export const cleanLeftover = (titleId: string) => getJson(`/api/leftovers/clean?id=${encodeURIComponent(titleId)}`, { method: "POST" });
 /** Reclaim's Uninstall of an installed game (#68): the console's own call, saves kept. */
 export const uninstallGame = (titleId: string) => getJson(`/api/uninstall?id=${encodeURIComponent(titleId)}`, { method: "POST" });
+/** Queues installing a game's .pkg, on a console drive or in the library, through the console's own installer (#250). */
+export const installPackage = (path: string) => getJson(withPath("/api/install", path), { method: "POST" });
 /** True when the console's game loader registered a game at `path` or inside it. */
 export const isRegistered = (path: string) => getJson<{ registered: boolean }>(withPath("/api/loader", path)).then((r) => r.registered);
 /** A package or disk image, which Info reads like a game folder. Payloads aren't games. */

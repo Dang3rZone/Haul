@@ -323,7 +323,7 @@ function ConfirmUninstall({ game, size, pkg, placeOf, onConfirm, onClose }: Conf
       <p className="warning-text">
         {typeof size === "number" ? `${t("Frees {size}.", { size: formatBytes(size) })} ` : ""}
         {t("Saves stay.")}{" "}
-        {pkg ? t("To play again, reinstall it from the .pkg on {place}.", { place: placeOf(pkg) }) : t("Haul found no .pkg for this game, so you'd need to get it again to reinstall.")}
+        {pkg ? t("Reinstall it from Haul any time, from the .pkg on {place}.", { place: placeOf(pkg) }) : t("Haul found no .pkg for this game, so you'd need to get it again to reinstall.")}
       </p>
       {pkg && pkg.drive !== "library" && <p className="now">{t("A loader may show the game again from its .pkg.")}</p>}
       <div className="modal-buttons">

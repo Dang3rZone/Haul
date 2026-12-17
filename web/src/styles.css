@@ -872,6 +872,42 @@ p.update {
   position: static;
 }
 
+/* A game's .pkg also has Install (#250): a third button column in a list row, a row of its own on a card. */
+.games.list .game.pkg {
+  grid-template-columns: 56px minmax(0, 1fr) 100px 100px 100px;
+}
+
+.grid .pkg .info {
+  padding-bottom: 100px;
+}
+
+.grid .haul.install {
+  right: 12px;
+  bottom: 56px;
+}
+
+/* Install is steel, so Haul stays the card's copper action and Delete its red one. Pointing at the card leaves it
+   as it is, and pointing at or focusing Install lights four copper corners. */
+.haul.install,
+.game:hover .haul.install {
+  border-color: rgba(169, 186, 211, 0.25);
+  color: var(--steel);
+  background: transparent;
+}
+
+.game .haul.install:hover,
+.game .haul.install:focus {
+  color: var(--copper-hi);
+  background-image: linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi));
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+
 /* Delete shares the card's bottom row with Haul. */
 .grid .haul {
   right: calc(50% + 4px);
@@ -1625,8 +1661,9 @@ button.danger.solid svg {
     margin-right: 0;
   }
 
-  /* Haul and Delete go under a list row's details, so the row fits a phone. */
-  .games.list .game {
+  /* Haul and Delete go under a list row's details, so the row fits a phone, with Install on a row above them. */
+  .games.list .game,
+  .games.list .game.pkg {
     grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr);
   }
 
@@ -1640,6 +1677,10 @@ button.danger.solid svg {
 
   .list .haul.delete {
     grid-column: 3;
+  }
+
+  .list .haul.install {
+    grid-column: 2 / -1;
   }
 }
 
