@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDownWideNarrow, FolderTree, History, Hourglass, Gamepad2, LayoutGrid, List, Pin as PinIcon, Plus, Recycle, Settings2, Search, Truck, Upload } from "lucide-react";
 import wordmark from "./wordmark.png";
-import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchLibrary, fetchLibraryGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Library, type Pin, type Running, type Task, type Update } from "./api";
+import { deleteItem, fetchDrives, fetchGames, fetchLanguages, fetchLibrary, fetchLibraryGames, fetchPins, fetchRunning, fetchSize, fetchUpdate, fetchVersion, isNewer, isRunning, onPs5, parentOf, rootName, trimmable, type Drive, type Game, type Languages, type Library, type Pin, type Running, type Task, type Update } from "./api";
 import { formatBytes } from "./format";
 import { shoulder, useBackButton } from "./close";
 import { Files } from "./Files";
@@ -393,6 +393,9 @@ export function App() {
     setDeleteError(null);
   };
   const installedPkg = installed ? games.find((g) => g.path === installed) : undefined;
+  // The server refuses a .pkg whose title is installed in the same version, so its Install is off.
+  const installedAlike = (pkg: Game) =>
+    games.some((g) => g.kind === "installed" && g.titleId === pkg.titleId && !!g.version && !!pkg.version && !isNewer(g.version, pkg.version) && !isNewer(pkg.version, g.version));
 
   return (
     <div className="app">
@@ -626,6 +629,7 @@ export function App() {
                   onMove={() => setMoving(game)}
                   onDelete={() => setDeleting(game)}
                   onInstall={game.kind === "package" && !game.dlc && !game.update ? () => setInstalling(game) : undefined}
+                  installed={installedAlike(game)}
                 />
               ))}
             </ul>

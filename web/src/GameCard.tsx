@@ -34,11 +34,12 @@ const initials = (name: string) =>
     .join("");
 
 /** alsoOn: where the other copies of this title ID are, with their versions. play: an install's Play button.
- * onInstall: a game's .pkg gets Install (#250). */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void; onInstall?: () => void };
+ * onInstall: a game's .pkg gets Install (#250), off while `installed`: the title is installed in the same version. */
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void; onInstall?: () => void; installed?: boolean };
 
-export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete, onInstall }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete, onInstall, installed = false }: Props) {
   const why = useId();
+  const same = useId();
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
@@ -100,6 +101,11 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
           )}
           {/* Loaders mount from the console's own drives, so a parked game moves back first. */}
           {game.drive === "library" && <span className="running-hint">{t("Haul it to a console drive to play")}</span>}
+          {onInstall && installed && (
+            <span id={same} className="running-hint">
+              {t("Installed in this version")}
+            </span>
+          )}
         </div>
       </div>
       {/* Installed games are tracked by the console's own database, so their files are never moved or deleted.
@@ -109,7 +115,7 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
         <>
           {/* Off but still focusable while the game runs, so the controller and screen readers reach the reason. */}
           {onInstall && (
-            <button className="haul install" onClick={running ? undefined : onInstall} aria-label={t("Install {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
+            <button className="haul install" onClick={running || installed ? undefined : onInstall} aria-label={t("Install {name}", { name: game.name })} aria-disabled={running || installed || undefined} aria-describedby={running ? why : installed ? same : undefined}>
               {t("Install")}
             </button>
           )}

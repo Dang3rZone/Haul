@@ -263,6 +263,7 @@ export const es: Record<string, string> = {
   "Keep .pkg": "Conservar .pkg",
   "Haul to library": "Llevar a la biblioteca",
   "Delete .pkg": "Borrar .pkg",
+  "Installed in this version": "Instalado en esta versión",
   "Remove languages: {name}": "Quitar idiomas: {name}",
   "Library": "Biblioteca",
   "Add a PC or NAS library": "Añadir una biblioteca de PC o NAS",

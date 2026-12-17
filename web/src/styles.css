@@ -886,6 +886,28 @@ p.update {
   bottom: 56px;
 }
 
+/* Install is steel, so Haul stays the card's copper action and Delete its red one. Pointing at the card leaves it
+   as it is, and pointing at or focusing Install lights four copper corners. */
+.haul.install,
+.game:hover .haul.install {
+  border-color: rgba(169, 186, 211, 0.25);
+  color: var(--steel);
+  background: transparent;
+}
+
+.game .haul.install:hover,
+.game .haul.install:focus {
+  color: var(--copper-hi);
+  background-image: linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi)),
+    linear-gradient(var(--copper-hi), var(--copper-hi)), linear-gradient(var(--copper-hi), var(--copper-hi));
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+
 /* Delete shares the card's bottom row with Haul. */
 .grid .haul {
   right: calc(50% + 4px);

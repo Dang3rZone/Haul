@@ -14,6 +14,10 @@ const games: Game[] = [
   pkg("Nine Sols DLC", "/mnt/usb0/dlc.pkg", { dlc: true }),
   pkg("Nine Sols", "/mnt/usb0/update.pkg", { update: true }),
   { drive: "usb0", kind: "folder", name: "Folder", titleId: "PPSA00002", path: "/mnt/usb0/Folder", icon: false, size: null, packing: "plain" },
+  // Installed in 1.0, so the same version (written another way) is off and a newer one isn't.
+  pkg("Sols 1.0", "/mnt/usb0/sols-1.0.pkg", { titleId: "PPSA00004", version: "01.000.000" }),
+  pkg("Sols 1.1", "/mnt/usb0/sols-1.1.pkg", { titleId: "PPSA00004", version: "01.001.000" }),
+  { drive: "internal", kind: "installed", name: "Sols", titleId: "PPSA00004", path: "/user/app/PPSA00004", icon: false, size: null, version: "1.0" },
 ];
 const parked: Game[] = [pkg("Parked", "smb://pc/haul/parked.pkg", { drive: "library", titleId: "PPSA00003" })];
 const saved: Library = { host: "pc", share: "haul", user: "haul", password: true, error: null, total: 2000 * GB, free: 500 * GB };
@@ -51,7 +55,8 @@ afterEach(() => {
 test("a game's .pkg has Install, on a console drive and in the library, and DLC, updates and folders don't", async () => {
   render(<App />);
   await screen.findByRole("button", { name: "Install Nine Sols" });
-  expect(screen.getAllByRole("button", { name: /^Install / }).map((b) => b.closest(".game")!.className)).toEqual(["game pkg"]);
+  expect(screen.getAllByRole("button", { name: /^Install / }).map((b) => b.getAttribute("aria-label"))).toEqual(["Install Nine Sols", "Install Sols 1.0", "Install Sols 1.1"]);
+  expect(screen.getByRole("button", { name: "Install Nine Sols" }).closest(".game")!.className).toBe("game pkg");
   expect(screen.getByRole("button", { name: "Delete Folder" }).closest(".game")!.className).toBe("game");
   window.history.replaceState(null, "", "/#drive=library");
   cleanup();
@@ -101,4 +106,17 @@ test("a library .pkg's install just ends in the dock", async () => {
   render(<App />);
   await waitFor(() => expect(document.querySelector(".task.done")).not.toBeNull(), { timeout: 3000 });
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("Install is off for a .pkg whose title is installed in the same version, and says so", async () => {
+  render(<App />);
+  const off = await screen.findByRole("button", { name: "Install Sols 1.0" });
+  expect(off.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(off.getAttribute("aria-describedby")!)!.textContent).toBe("Installed in this version");
+  fireEvent.click(off);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const on = screen.getByRole("button", { name: "Install Sols 1.1" });
+  expect(on.getAttribute("aria-disabled")).toBeNull();
+  fireEvent.click(on);
+  screen.getByRole("dialog", { name: "Install Sols 1.1" });
 });

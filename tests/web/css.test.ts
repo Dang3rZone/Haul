@@ -116,3 +116,15 @@ test("Quit Haul is quieter than Report a bug: small borderless text, red when po
   expect(red).toContain(".quit:hover");
   expect(red).toContain(".quit:focus");
 });
+
+test("Install is steel beside copper Haul: pointing at the card leaves it alone, pointing at or focusing it lights four corners (#250)", () => {
+  document.head.innerHTML = `<style>${readFileSync(join(dir, "styles.css"), "utf8")}</style>`;
+  const rules = Array.from(document.styleSheets[0].cssRules) as CSSStyleRule[];
+  const steel = rules.filter((r) => r.style?.color === "var(--steel)").map((r) => r.selectorText).join(",");
+  expect(steel).toContain(".game:hover .haul.install");
+  const lit = rules.find((r) => r.selectorText?.includes(".haul.install:hover"))!;
+  expect(lit.selectorText).toContain(".haul.install:focus");
+  expect(lit.style.color).toBe("var(--copper-hi)");
+  expect(lit.style.backgroundImage.match(/linear-gradient/g)).toHaveLength(8);
+  expect(lit.style.backgroundPosition.split(",")).toHaveLength(8);
+});
