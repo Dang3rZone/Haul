@@ -544,12 +544,12 @@ enqueue(task_t *t) {
   pthread_cond_signal(&wake);
 }
 
-/* True when one path is the other or inside it. */
+/* True when one path is the other or inside it. "" holds every path, a library one (smb://) too. */
 static int
 overlap(const char *a, const char *b) {
   size_t la = strlen(a), lb = strlen(b);
 
-  return !strncmp(a, b, la < lb ? la : lb) && (la == lb || (la < lb ? b[la] : a[lb]) == '/');
+  return !strncmp(a, b, la < lb ? la : lb) && (!la || !lb || la == lb || (la < lb ? b[la] : a[lb]) == '/');
 }
 
 /* True if an active task reads or writes `path`, something inside it or a folder that holds it. With `changes`,

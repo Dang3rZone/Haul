@@ -401,6 +401,8 @@ test("a library package installs through Haul's link, streamed from the share in
   const read = async (range: string) => Buffer.from(await (await fetch(`${server.base}/api/install/pkg`, { headers: { Range: range } })).arrayBuffer());
   // The link answers once the header was read over the share and the console was called.
   await expect.poll(async () => (await fetch(`${server.base}/api/install/pkg`, { headers: { Range: "bytes=0-0" } })).status).toBe(206);
+  // A task reading the library counts as running for Quit and Update.
+  expect((await post("/api/quit")).status).toBe(409);
   expect(await read(`bytes=${whole.length - 10}-`)).toEqual(whole.subarray(-10));
   const split = 4 * MB + 100;
   expect(Buffer.concat([await read(`bytes=0-${split - 1}`), await read(`bytes=${split}-${whole.length - 1}`)])).toEqual(whole);
