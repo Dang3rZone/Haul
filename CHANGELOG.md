@@ -2,6 +2,13 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.2.0] - 2026-12-17
+
+### Added
+- Reclaim lists installs not played in the last month, biggest first, each with Uninstall. It uses the console's own uninstall call, keeps the saves, removes the title's empty app folders and says where to reinstall from. Park .pkg hauls the game's .pkg to the library first.
+- Install on a game's .pkg, on a console drive or in the library, through the console's own installer reading a link Haul serves. It checks the space first (the package on Internal or the M.2, with 3 GB left on Internal), refuses DLC, updates, the running game and a version already installed, and follows the bytes served in the dock. Quit and Update wait for it.
+- Once a console drive's .pkg is installed, Haul offers to keep it, haul it to the library or delete it, so a loader doesn't play the .pkg instead of the install.
+
 ## [2.1.0] - 2026-12-17
 
 ### Changed
