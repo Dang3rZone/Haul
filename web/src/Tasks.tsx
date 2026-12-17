@@ -78,10 +78,11 @@ export function useTasks(onFinished: (ended: Task[]) => void, uploading = false)
 
 type Props = { tasks: Shown[]; onCancel: () => void; onDismiss: (id: number) => void };
 
-/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data", "Delete Game" or "Remove languages Game". */
+const NAMED: Record<string, string> = { "remove languages": "Remove languages {name}", "put back languages": "Put back languages {name}", install: "Install {name}" };
+/** "Game → /mnt/usb0", "Copy Game → /mnt/usb0", "Upload Game.pkg → /data", "Delete Game", "Remove languages Game" or "Install Game.pkg". */
 const title = (task: Task) =>
-  task.kind === "remove languages" || task.kind === "put back languages"
-    ? t(task.kind === "remove languages" ? "Remove languages {name}" : "Put back languages {name}", { name: baseName(task.from) })
+  task.kind && NAMED[task.kind]
+    ? t(NAMED[task.kind], { name: baseName(task.from) })
     : task.kind === "delete" || !task.to
     ? t("Delete {name}", { name: baseName(task.from) })
     : `${task.kind === "copy" ? `${t("Copy")} ` : task.kind === "upload" ? `${t("Upload")} ` : ""}${baseName(task.from)} → ${task.to.slice(0, task.to.lastIndexOf("/"))}`;

@@ -872,6 +872,20 @@ p.update {
   position: static;
 }
 
+/* A game's .pkg also has Install (#250): a third button column in a list row, a row of its own on a card. */
+.games.list .game.pkg {
+  grid-template-columns: 56px minmax(0, 1fr) 100px 100px 100px;
+}
+
+.grid .pkg .info {
+  padding-bottom: 100px;
+}
+
+.grid .haul.install {
+  right: 12px;
+  bottom: 56px;
+}
+
 /* Delete shares the card's bottom row with Haul. */
 .grid .haul {
   right: calc(50% + 4px);
@@ -1625,8 +1639,9 @@ button.danger.solid svg {
     margin-right: 0;
   }
 
-  /* Haul and Delete go under a list row's details, so the row fits a phone. */
-  .games.list .game {
+  /* Haul and Delete go under a list row's details, so the row fits a phone, with Install on a row above them. */
+  .games.list .game,
+  .games.list .game.pkg {
     grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr);
   }
 
@@ -1640,6 +1655,10 @@ button.danger.solid svg {
 
   .list .haul.delete {
     grid-column: 3;
+  }
+
+  .list .haul.install {
+    grid-column: 2 / -1;
   }
 }
 

@@ -33,16 +33,17 @@ const initials = (name: string) =>
     .map((word) => word[0].toUpperCase())
     .join("");
 
-/** alsoOn: where the other copies of this title ID are, with their versions. play: an install's Play button. */
-type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void };
+/** alsoOn: where the other copies of this title ID are, with their versions. play: an install's Play button.
+ * onInstall: a game's .pkg gets Install (#250). */
+type Props = { game: Game; size: number | null | undefined; place: string; alsoOn?: string[]; index: number; running?: boolean; play?: ReactNode; onMove: () => void; onDelete: () => void; onInstall?: () => void };
 
-export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete }: Props) {
+export function GameCard({ game, size, place, alsoOn = [], index, running = false, play, onMove, onDelete, onInstall }: Props) {
   const why = useId();
   const h = hue(game.titleId ?? game.name);
   const style = { "--i": Math.min(index, 20), "--hue": h, "--hue2": (h + 40) % 360 } as CSSProperties;
 
   return (
-    <li className={game.kind === "installed" ? "game installed" : "game"} style={style}>
+    <li className={game.kind === "installed" ? "game installed" : onInstall ? "game pkg" : "game"} style={style}>
       <div className="cover">
         {game.icon ? (
           <img src={iconUrl(game)} alt="" loading="lazy" />
@@ -107,6 +108,11 @@ export function GameCard({ game, size, place, alsoOn = [], index, running = fals
       {game.kind !== "installed" && (
         <>
           {/* Off but still focusable while the game runs, so the controller and screen readers reach the reason. */}
+          {onInstall && (
+            <button className="haul install" onClick={running ? undefined : onInstall} aria-label={t("Install {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
+              {t("Install")}
+            </button>
+          )}
           <button className="haul" onClick={running ? undefined : onMove} aria-label={t("Haul {name}", { name: game.name })} aria-disabled={running || undefined} aria-describedby={running ? why : undefined}>
             Haul
           </button>

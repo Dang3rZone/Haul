@@ -96,13 +96,13 @@ test("the confirm says where the .pkg to reinstall from is, or that there's none
   await section();
   fireEvent.click(await screen.findByRole("button", { name: "Uninstall Big" }));
   let dialog = screen.getByRole("dialog", { name: "Uninstall Big" });
-  await waitFor(() => expect(dialog.textContent).toContain("Frees 80.0 GB. Saves stay. To play again, reinstall it from the .pkg on USB 1 › root."));
+  await waitFor(() => expect(dialog.textContent).toContain("Frees 80.0 GB. Saves stay. Reinstall it from Haul any time, from the .pkg on USB 1 › root."));
   expect(dialog.textContent).toContain("A loader may show the game again from its .pkg.");
   fireEvent.click(within(dialog).getByRole("button", { name: "Keep it" }));
 
   fireEvent.click(screen.getByRole("button", { name: "Uninstall Small" }));
   dialog = screen.getByRole("dialog", { name: "Uninstall Small" });
-  expect(dialog.textContent).toContain("To play again, reinstall it from the .pkg on Library.");
+  expect(dialog.textContent).toContain("Reinstall it from Haul any time, from the .pkg on Library.");
   expect(dialog.textContent).not.toContain("A loader");
   fireEvent.click(within(dialog).getByRole("button", { name: "Keep it" }));
 

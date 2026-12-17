@@ -9,6 +9,7 @@ import { readPlace, writePlace, type Place } from "./place";
 import { GameCard } from "./GameCard";
 import { IconButton } from "./IconButton";
 import { ConfirmDelete, DownloadFrame } from "./FileActions";
+import { AfterInstall, ConfirmInstall } from "./Install";
 import { failure, LibraryDialog, WAKING_AFTER_MS } from "./Library";
 import { MoveDialog } from "./MoveDialog";
 import { PlayGame } from "./Play";
@@ -198,6 +199,10 @@ export function App() {
   const [restoring, setRestoring] = useState(false);
   const [moving, setMoving] = useState<Game | null>(null);
   const [deleting, setDeleting] = useState<Game | null>(null);
+  const [installing, setInstalling] = useState<Game | null>(null);
+  /** The .pkg whose install just finished, to ask what becomes of it. Only a console drive's is asked about (it's
+   * looked up in `games`), since a library .pkg is out of a loader's reach already. */
+  const [installed, setInstalled] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // The Report a bug dialog, with the log search it opens on ("" opens the report).
   const [reporting, setReporting] = useState<string | null>(null);
@@ -266,6 +271,8 @@ export function App() {
         forget(from);
         forgetSizes([from, task.to || from]);
       }
+      const pkg = ended.find((task) => task.kind === "install" && task.state === "done");
+      if (pkg) setInstalled(pkg.from);
       load();
       setFilesRefresh((n) => n + 1);
     },
@@ -385,6 +392,7 @@ export function App() {
     setDeleting(null);
     setDeleteError(null);
   };
+  const installedPkg = installed ? games.find((g) => g.path === installed) : undefined;
 
   return (
     <div className="app">
@@ -617,6 +625,7 @@ export function App() {
                   play={game.kind === "installed" && <PlayGame game={game} games={games} running={running} onLog={setReporting} />}
                   onMove={() => setMoving(game)}
                   onDelete={() => setDeleting(game)}
+                  onInstall={game.kind === "package" && !game.dlc && !game.update ? () => setInstalling(game) : undefined}
                 />
               ))}
             </ul>
@@ -670,6 +679,24 @@ export function App() {
               refresh();
             }, (e: Error) => setDeleteError(e.message))
           }
+        />
+      )}
+      {installing && (
+        <ConfirmInstall
+          pkg={installing}
+          onClose={() => setInstalling(null)}
+          onQueued={() => {
+            setInstalling(null);
+            refresh();
+          }}
+        />
+      )}
+      {installedPkg && (
+        <AfterInstall
+          pkg={installedPkg}
+          onHaul={library && !library.error ? () => (setInstalled(null), setMoving(installedPkg)) : undefined}
+          onDelete={() => (setInstalled(null), setDeleting(installedPkg))}
+          onClose={() => setInstalled(null)}
         />
       )}
       {restoring && (
