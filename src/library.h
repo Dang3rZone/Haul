@@ -32,3 +32,7 @@ int library_copy_in(const char *src, const char *dest, unsigned id, library_step
 int library_copy_out(const char *src, const char *temp, library_step_t step, void *ctx);
 /* Removes a library game. 0 when it's gone. */
 int library_remove(const char *path);
+/* Probe (#250): streams a file in the share's top folder. Returns a pipe to read it from and sets its size and
+ * `ctl`, where the caller writes the first and last byte to send (two u64) and then closes it. -1 when it can't
+ * be opened. */
+int library_stream(const char *name, unsigned long long *size, int *ctl);

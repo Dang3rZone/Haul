@@ -1010,3 +1010,94 @@ library_remove(const char *path) {
   j.work = remove_game;
   return run_for(&j, path) || j.err ? -1 : 0;
 }
+
+/* Probe (#250): a share file in the top folder streamed through pipes by a thread of its own (libsmb2 needs more
+ * stack than a request thread has). The thread writes the file's size to `data` (8 bytes, 0 when it can't be
+ * opened), reads the range to send from `ctl` (two u64, first and last byte), writes those bytes and closes. */
+typedef struct {
+  settings_t s;
+  char name[FIELD_MAX];
+  int data, ctl;
+} stream_t;
+
+static int
+fd_io(int fd, void *buf, size_t len, int write_it) {
+  for(size_t done = 0; done < len;) {
+    ssize_t n = write_it ? write(fd, (char *)buf + done, len - done) : read(fd, (char *)buf + done, len - done);
+    if(n <= 0) return -1;
+    done += (size_t)n;
+  }
+  return 0;
+}
+
+static void *
+stream_work(void *arg) {
+  stream_t *st = arg;
+  struct smb2_context *smb2 = smb2_init_context();
+  struct smb2fh *fh = NULL;
+  struct smb2_stat_64 info;
+  uint64_t size = 0, range[2];
+  uint8_t *buf = malloc(CHUNK_MAX);
+  int connected = 0;
+
+  if(smb2 && buf) {
+    smb2_set_security_mode(smb2, SMB2_NEGOTIATE_SIGNING_ENABLED);
+    smb2_set_timeout(smb2, TIMEOUT);
+    if(st->s.pass[0]) smb2_set_password(smb2, st->s.pass);
+    connected = smb2_connect_share(smb2, st->s.host, st->s.share, st->s.user[0] ? st->s.user : NULL) >= 0;
+    if(connected && is_file(smb2, st->name, &info) && (fh = smb2_open(smb2, st->name, O_RDONLY))) size = info.smb2_size;
+  }
+  if(!fd_io(st->data, &size, sizeof(size), 1) && size && !fd_io(st->ctl, range, sizeof(range), 0)) {
+    for(uint64_t at = range[0]; at <= range[1];) {
+      int n = smb2_pread(smb2, fh, buf, (uint32_t)(range[1] - at + 1 < CHUNK_MAX ? range[1] - at + 1 : CHUNK_MAX), at);
+      if(n <= 0 || fd_io(st->data, buf, (size_t)n, 1)) break;
+      at += (uint64_t)n;
+    }
+  }
+  if(fh) smb2_close(smb2, fh);
+  if(connected) smb2_disconnect_share(smb2);
+  if(smb2) smb2_destroy_context(smb2);
+  free(buf);
+  close(st->data);
+  close(st->ctl);
+  memset(&st->s, 0, sizeof(st->s));
+  free(st);
+  return NULL;
+}
+
+int
+library_stream(const char *name, unsigned long long *size, int *ctl) {
+  stream_t *st = calloc(1, sizeof(*st));
+  int data[2] = {-1, -1}, control[2] = {-1, -1};
+  pthread_attr_t attr;
+  pthread_t thread;
+  uint64_t got = 0;
+  int started = 0;
+
+  if(!st || load(&st->s) || snprintf(st->name, sizeof(st->name), "%s", name) >= (int)sizeof(st->name) || pipe(data) || pipe(control)) {
+    if(data[0] >= 0) close(data[0]), close(data[1]);
+    free(st);
+    return -1;
+  }
+  st->data = data[1];
+  st->ctl = control[0];
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, STACK);
+  started = !pthread_create(&thread, &attr, stream_work, st);
+  pthread_attr_destroy(&attr);
+  if(!started) {
+    close(data[1]);
+    close(control[0]);
+    free(st);
+  } else {
+    pthread_detach(thread);
+  }
+  if(!started || fd_io(data[0], &got, sizeof(got), 0) || !got) {
+    close(data[0]);
+    close(control[1]);
+    return -1;
+  }
+  *size = got;
+  *ctl = control[1];
+  return data[0];
+}

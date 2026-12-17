@@ -23,6 +23,7 @@
 #include "log.h"
 #include "pins.h"
 #include "play.h"
+#include "probe.h"
 #include "quit.h"
 #include "running.h"
 #include "tasks.h"
@@ -86,6 +87,10 @@ static const route_t routes[] = {
   {MHD_HTTP_METHOD_POST, "/api/tasks/cancel", api_task_cancel, 0},
   {MHD_HTTP_METHOD_POST, "/api/update", api_update, 0},
   {MHD_HTTP_METHOD_POST, "/api/quit", api_quit, 0},
+  {MHD_HTTP_METHOD_POST, "/api/probe/install", api_probe_install, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe/install/status", api_probe_status, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe/pkg", api_probe_pkg, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe/libpkg", api_probe_libpkg, 0},
   {MHD_HTTP_METHOD_GET, "/api/library", api_library, 0},
   {MHD_HTTP_METHOD_POST, "/api/library/test", api_library_test, 0},
   {MHD_HTTP_METHOD_POST, "/api/library/save", api_library_save, 0},
