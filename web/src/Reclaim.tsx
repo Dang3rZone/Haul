@@ -32,7 +32,7 @@ type Props = {
 const MIN_TRIM = 100 * 1024 * 1024;
 
 /** An install last played longer ago than this is suggested for uninstalling (#68). */
-const STALE_DAYS = 90;
+const STALE_DAYS = 30;
 
 /** A copy with why it has to stay, or null when it's free to go. */
 type Copy = { game: Game; why: string | null };
@@ -44,7 +44,7 @@ const versionOrder = (a?: string | null, b?: string | null) => (a && b ? (isNewe
  * loader. When every copy of a title is free, the newest one is kept, so the game itself never goes. A title
  * with nothing free is left out. Languages: what removing a game's languages frees (all with files but the
  * default and the console's), or the removed ones waiting for Confirm. Leftovers: what's left of games that are
- * gone, from the server, one press each. Not played lately: installs last played over STALE_DAYS ago, to uninstall
+ * gone, from the server, one press each. Not played in the last month: installs last played over STALE_DAYS ago, to uninstall
  * (saves stay). One with no last played record may be new, so it's left out. */
 export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, games, languages, onQueued, packages, onPark, onUninstalled }: Props) {
   const [driveId, setDriveId] = useState<string | null>(null);
@@ -153,7 +153,7 @@ export function Reclaim({ drives, groups, sizeOf, placeOf, running, onDelete, ga
       </div>
       {shownStale.length > 0 && (
         <>
-          <h2 className="section-title">{t("Not played lately")}</h2>
+          <h2 className="section-title">{t("Not played in the last month")}</h2>
           <ul className="dupes">
             <li className="dupe">
               <ul>

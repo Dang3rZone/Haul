@@ -240,7 +240,7 @@ export const es: Record<string, string> = {
   "Delete what's left of {name}": "Borrar lo que queda de {name}",
   "Deleting…": "Borrando…",
   "Nothing to free here.": "Nada que liberar aquí.",
-  "Not played lately": "Sin jugar últimamente",
+  "Not played in the last month": "Sin jugar en el último mes",
   "{place}, last played {when}": "{place}, última partida: {when}",
   "{place}, last played {when}, played {time}": "{place}, última partida: {when}, jugado {time}",
   "Park .pkg": "Llevar .pkg",
