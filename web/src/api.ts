@@ -175,7 +175,7 @@ export const fetchFolderInfo = (path: string) => getJson<FolderInfo>(withPath("/
 /** A game folder's declared languages, plus any it holds without declaring, each with the bytes of the files that
  * name it alone, packed ones at what they take inside zstd or LZ4 packs (null when something below or the pack index
  * couldn't be read). Empty for a folder that declares none. Its `packing`: zstd and plain games' languages can be
- * removed (#172, #164), LZ4 ones not yet. `console` is the console's language tag, and `shelf` the removed
+ * removed (#172, #164), LZ4 removal isn't planned. `console` is the console's language tag, and `shelf` the removed
  * languages kept aside until Confirm or Put back. */
 export type Language = { tag: string; name: string; declared: boolean; size: number | null; default: boolean };
 export type Languages = { languages: Language[]; packing: Packing; console: string | null; shelf: { languages: string[]; size: number } | null };
