@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2, Search } from "lucide-react";
-import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, parentOf, pasteItem, renameItem, searchDrives, setPinned, uploadFile, type FileEntry, type Found, type Listing, type Pin } from "./api";
+import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, parentOf, pasteItem, renameItem, folderTar, searchDrives, setPinned, uploadFile, type FileEntry, type Found, type Listing, type Pin } from "./api";
 import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
@@ -12,6 +12,8 @@ import { IconButton } from "./IconButton";
 const day = (mtime: number) => new Date(mtime * 1000).toISOString().slice(0, 10);
 const join = (folder: string, name: string) => (folder === "/" ? "" : folder) + "/" + name;
 const nameOf = (listing: Listing) => (listing.path === listing.root ? "/" : listing.path.slice(listing.path.lastIndexOf("/") + 1));
+/** A picked file's name, or a picked folder's ("" when the browser gave no folder). */
+const uploadName = (item: File | File[]) => (Array.isArray(item) ? (item[0]?.webkitRelativePath ?? "").split("/")[0] : item.name);
 
 /** Moves focus to the next or previous row in the same column. */
 function step(e: KeyboardEvent<HTMLButtonElement>, by: number) {
@@ -44,7 +46,7 @@ type Props = {
 type Search = { path: string; text: string; every: boolean; found: Found | "searching" | null };
 const blank = (path: string): Search => ({ path, text: "", every: false, found: null });
 
-type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File };
+type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File | File[] };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
@@ -181,18 +183,22 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
     }
   }
 
-  async function upload(dest: string, file: File, name?: string) {
+  /** Uploads a picked file, or a picked folder's files as one tar of the folder. */
+  async function upload(dest: string, item: File | File[], name?: string) {
+    const folder = Array.isArray(item);
+    const as = name ?? uploadName(item);
     let started = false;
+    if (!as) return setError(t("Nothing to upload: the folder is empty or this browser can't pick folders."));
     try {
-      await uploadFile(dest, file, name, () => {
+      await uploadFile(dest, folder ? folderTar(item, as) : item, as, () => {
         started = true;
         closeDialog();
         onUploading?.(true);
         onQueued?.();
-      });
+      }, folder);
     } catch (e) {
       // Once the data is on its way, the task dock says how the upload ended.
-      if (!started || e instanceof ApiError) refused(e, t("Could not upload {name}", { name: name ?? file.name }), (suggestion) => ({ kind: "uploadas", suggestion, dest, file }), name);
+      if (!started || e instanceof ApiError) refused(e, t("Could not upload {name}", { name: as }), (suggestion) => ({ kind: "uploadas", suggestion, dest, file: item }), name);
     }
     if (started) {
       onUploading?.(false);
@@ -253,7 +259,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
         canAdd={!!last?.writable}
         clipboard={clipboard}
         onNewFolder={() => setDialog({ kind: "mkdir" })}
-        onUpload={(file) => last && upload(last.path, file)}
+        onUpload={(item) => last && upload(last.path, item)}
         onRename={() => selected && setDialog({ kind: "rename", target: selected })}
         onInfo={() => selected && setDialog({ kind: "info", target: selected })}
         onCopy={() => setClipboard(selected && { ...selected, cut: false })}
@@ -415,7 +421,7 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
       )}
       {dialog?.kind === "uploadas" && (
         <NamePrompt
-          title={t("{name} is already there", { name: dialog.file.name })}
+          title={t("{name} is already there", { name: uploadName(dialog.file) })}
           label={t("Upload as")}
           initial={dialog.suggestion}
           action={t("Upload")}

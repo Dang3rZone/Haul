@@ -3,6 +3,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { folderTar } from "../../web/src/api";
 import { startServer, type Server } from "./server";
 
 // Every way an upload can end leaves no .haul- temp behind, and the dock (the task list) says what happened.
@@ -282,6 +283,16 @@ test("restore: pax size records and ustar prefixes are read", async () => {
   const data = tar(entry("Game/", "", "5"), pax({ size: "5", mtime: "1.5" }), entry("Game/a.txt", "hello", "0", 0), entry(`Game/${"b".repeat(90)}`, "", "5"), entry(deep, "", "5"), entry(`${deep}/d.txt`, "deep"));
   expect(await (await restore("data", "Game", data)).json()).toEqual({ path: at("data/Game") });
   expect(tree(at("data/Game"))).toEqual({ "a.txt": "hello", [deep.slice(5).split("/")[0]]: null, [deep.slice(5)]: null, [`${deep.slice(5)}/d.txt`]: "deep" });
+});
+
+test("upload folder: the tar the page builds from a picked folder comes in as that folder, under the name asked for, long names, big files and accents included", async () => {
+  const long = `${"l".repeat(120)}é`;
+  const big = Buffer.from(Array.from({ length: 2 * MB + 3 }, (_, i) => i % 251));
+  const picked = (path: string, data: Buffer | string) => Object.defineProperty(new File([new Uint8Array(Buffer.from(data))], "x"), "webkitRelativePath", { value: path });
+  const file = folderTar([picked("Tool/eboot.bin", big), picked(`Tool/${long}/a.txt`, "a"), picked("Tool/sce_sys/param.json", "{}"), picked("Tool/empty.txt", "")], "Tool 2");
+  const response = await restore("data", "Tool 2", Buffer.from(await file.arrayBuffer()));
+  expect([response.status, await response.json()]).toEqual([201, { path: at("data/Tool 2") }]);
+  expect(tree(at("data/Tool 2"))).toEqual({ "eboot.bin": big.toString("latin1"), [long]: null, [`${long}/a.txt`]: "a", sce_sys: null, "sce_sys/param.json": "{}", "empty.txt": "" });
 });
 
 test("restore is refused before any data: a folder of that name already there, or a name Files wouldn't take", async () => {
