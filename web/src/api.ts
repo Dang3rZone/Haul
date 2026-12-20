@@ -301,3 +301,60 @@ export async function tarFolder(file: File): Promise<string | null> {
   if (!path) path = [text(at + 345, 155), text(at, 100)].filter(Boolean).join("/");
   return path.split("/")[0] || null;
 }
+
+const USTAR_SIZE_MAX = 0o77777777777;
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+/** One ustar header block. */
+function ustar(name: Uint8Array, type: string, size: number) {
+  const h = new Uint8Array(512);
+  const put = (at: number, text: string) => h.set(bytes(text), at);
+
+  h.set(name.subarray(0, 99));
+  put(100, type === "5" ? "0000755" : "0000644");
+  put(124, (size > USTAR_SIZE_MAX ? 0 : size).toString(8).padStart(11, "0"));
+  put(148, " ".repeat(8));
+  put(156, type);
+  put(257, "ustar\u000000");
+  put(148, `${h.reduce((sum, b) => sum + b, 0).toString(8).padStart(6, "0")}\0`);
+  return h;
+}
+
+const padding = (size: number) => new Uint8Array((512 - (size % 512)) % 512);
+
+/** An entry's header blocks, with a pax header first when the path is 100 bytes or more or the size over
+ * ustar's 8 GB, like Haul's folder downloads. */
+function tarHeader(path: string, type: "0" | "5", size: number) {
+  const name = bytes(path);
+  const records = [name.length >= 100 && `path=${path}`, size > USTAR_SIZE_MAX && `size=${size}`]
+    .filter((record): record is string => !!record)
+    .map((record) => {
+      const rest = bytes(` ${record}\n`).length;
+      let length = rest + 1;
+      while (String(length).length + rest !== length) length++;
+      return `${length} ${record}\n`;
+    })
+    .join("");
+  const pax = bytes(records);
+
+  return pax.length ? [ustar(bytes("PaxHeader"), "x", pax.length), pax, padding(pax.length), ustar(name, type, size)] : [ustar(name, type, size)];
+}
+
+/** A tar of a folder picked on this device (each file's webkitRelativePath starts with the folder's name), as
+ * the folder `name`, for uploadFile with `tar`. Built from the picked files without reading them, each folder
+ * before what it holds, as Haul's reader needs. Browsers pick no empty folders, so none come along. */
+export function folderTar(files: File[], name: string): File {
+  const parts: BlobPart[] = [];
+  const folders = new Set<string>();
+
+  for (const file of files) {
+    const path = [name, ...file.webkitRelativePath.split("/").slice(1)];
+    for (let i = 1; i < path.length; i++) {
+      const folder = path.slice(0, i).join("/");
+      if (!folders.has(folder)) parts.push(...tarHeader(`${folder}/`, "5", 0));
+      folders.add(folder);
+    }
+    parts.push(...tarHeader(path.join("/"), "0", file.size), file, padding(file.size));
+  }
+  return new File([...parts, new Uint8Array(1024)], `${name}.tar`);
+}

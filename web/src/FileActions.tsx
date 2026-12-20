@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ClipboardPaste, Copy, Download, Eye, FolderPlus, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
+import { ClipboardPaste, Copy, Download, Eye, FolderPlus, FolderUp, Info, Pencil, Pin as PinIcon, PinOff, Scissors, Trash2, Upload, X } from "lucide-react";
 import {
   ApiError,
   confirmLanguages,
@@ -32,8 +32,8 @@ type BarProps = {
   canAdd: boolean;
   clipboard: Clip | null;
   onNewFolder: () => void;
-  /** A file picked from this device, to upload into the open folder. */
-  onUpload: (file: File) => void;
+  /** A file picked from this device, or a folder's files, to upload into the open folder. */
+  onUpload: (item: File | File[]) => void;
   onRename: () => void;
   onCopy: () => void;
   onCut: () => void;
@@ -53,6 +53,13 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
   const canChange = !!selected?.entry.writable;
   const isFile = !!selected && !selected.entry.folder && !selected.entry.link;
   const picker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const picked = (e: ChangeEvent<HTMLInputElement>, take: (files: File[]) => void) => {
+    const files = Array.from(e.target.files ?? []);
+    // Cleared, so picking the same file or folder again (to resume it) fires again.
+    e.target.value = "";
+    take(files);
+  };
   return (
     <div className="actions" role="toolbar" aria-label={t("File actions")}>
       <button onClick={onView} disabled={!isFile}>
@@ -81,20 +88,14 @@ export function ActionBar({ selected, canAdd, clipboard, onNewFolder, onUpload, 
         <>
           <button onClick={() => picker.current?.click()} disabled={!canAdd}>
             <Upload aria-hidden="true" />
-            {t("Upload")}
+            {t("Upload file")}
           </button>
-          <input
-            ref={picker}
-            type="file"
-            hidden
-            aria-label={t("File to upload")}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              // Cleared, so picking the same file again (to resume it) fires again.
-              e.target.value = "";
-              if (file) onUpload(file);
-            }}
-          />
+          <button onClick={() => folderPicker.current?.click()} disabled={!canAdd}>
+            <FolderUp aria-hidden="true" />
+            {t("Upload folder")}
+          </button>
+          <input ref={picker} type="file" hidden aria-label={t("File to upload")} onChange={(e) => picked(e, (files) => files[0] && onUpload(files[0]))} />
+          <input ref={folderPicker} type="file" hidden {...{ webkitdirectory: "" }} aria-label={t("Folder to upload")} onChange={(e) => picked(e, onUpload)} />
         </>
       )}
       {/* Pins the open folder, where New folder and Paste go, as a paste destination. */}

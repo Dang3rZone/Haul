@@ -227,6 +227,26 @@ test("upload sends a picked file into the open folder, shows it in the dock, say
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("upload folder sends the picked folder as one tar, asks for a new name when taken, and says when there's nothing to send", async () => {
+  await openData();
+  const picker = screen.getByLabelText("Folder to upload") as HTMLInputElement;
+  const picked = (path: string, data: string) => Object.defineProperty(new File([data], path.split("/").pop()!), "webkitRelativePath", { value: path });
+  fireEvent.change(picker, { target: { files: [picked("Tool/bin/run.elf", "elf"), picked("Tool/readme.txt", "hi")] } });
+  await vi.waitFor(() => expect(uploads).toHaveLength(1));
+  expect(picker.hasAttribute("webkitdirectory")).toBe(true);
+  expect(uploads[0].url).toBe(`/api/files/upload?path=%2Fdata&name=Tool&size=${6 * 512 + 1024}&tar=1`);
+  expect(uploads[0].body.match(/(?<=^|\0)Tool\/[\w/.]*/g)).toEqual(["Tool/", "Tool/bin/", "Tool/bin/run.elf", "Tool/readme.txt"]);
+
+  fireEvent.change(picker, { target: { files: [picked("notes.txt/a", "a")] } });
+  const dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+  await vi.waitFor(() => expect(uploads[1].url).toMatch(/name=notes%20\(2\).txt&size=\d+&tar=1$/));
+  expect(uploads[1].body).toContain("notes (2).txt/a");
+
+  fireEvent.change(picker, { target: { files: [] } });
+  expect((await screen.findByRole("alert")).textContent).toBe("Nothing to upload: the folder is empty or this browser can't pick folders.");
+});
+
 test("the dock follows an upload even when its task reaches Haul after the first look, and refreshes when it ends", async () => {
   await openData();
   let sent = () => {};
@@ -293,14 +313,16 @@ test("upload is off where nothing can be added, and hidden in the PS5's browser"
   render(<App />);
   fireEvent.click(await screen.findByRole("button", { name: "Files" }));
   await column("/");
-  expect(action("Upload").disabled).toBe(true);
+  expect(action("Upload file").disabled).toBe(true);
+  expect(action("Upload folder").disabled).toBe(true);
   cleanup();
   const ua = Object.getOwnPropertyDescriptor(window.navigator, "userAgent");
   Object.defineProperty(window.navigator, "userAgent", { value: "Mozilla/5.0 (PlayStation; PlayStation 5/13.00) AppleWebKit/605.1.15", configurable: true });
   try {
     await openData();
-    expect(within(bar()).queryByRole("button", { name: "Upload" })).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: /Upload/ })).toBeNull();
     expect(screen.queryByLabelText("File to upload")).toBeNull();
+    expect(screen.queryByLabelText("Folder to upload")).toBeNull();
   } finally {
     if (ua) Object.defineProperty(window.navigator, "userAgent", ua);
     else delete (window.navigator as { userAgent?: string }).userAgent;
