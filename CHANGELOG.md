@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.3.0] - 2026-12-20
+
+### Added
+- Upload folder in Files sends a whole folder from your device, such as a homebrew app for `/data/homebrew`. It comes in like a restore: checked for its name and space before any data is sent, unpacked on the way in and put in place once complete. Upload is now Upload file. Empty folders inside it don't come along.
+
 ## [2.2.0] - 2026-12-17
 
 ### Added

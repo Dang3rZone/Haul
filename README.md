@@ -34,7 +34,7 @@
 - **Park games on your PC or NAS.** Keep the games you aren't playing in a shared folder on your PC or NAS and haul them back when you want to play. On Windows, **Set up this PC** in Haul does the sharing for you in one run, and Undo takes it all back. A NAS or Mac works with any SMB share.
 - **Install and uninstall.** Install a game from its `.pkg` on a console drive or your PC or NAS, through the console's own installer. Reclaim suggests uninstalling the games you haven't played in a month, keeps your saves and tells you where to reinstall from.
 - **Back up to your PC.** From your phone or PC, download a game as one file and put it back later with Restore. Folders come down as one `.tar`, packages and images as themselves.
-- **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload or download with resume. Pin the folders you use most and paste into them with one press.
+- **Files for everything else.** Browse the whole console, see folder sizes, and copy, move, rename, delete, upload files and folders, or download with resume. Pin the folders you use most and paste into them with one press.
 - **Use it from anywhere.** Open it from the Media tab on your PS5, or from the browser on your phone or PC. On the controller, O goes back and L1 and R1 switch drives.
 - **Play from Haul.** Start an installed game, or the copy a loader mounted, from its card or panel.
 - **See what you play.** Each game shows when you last played it and for how long. Sort by either to find what you haven't touched in months.
