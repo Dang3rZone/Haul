@@ -855,7 +855,7 @@ copy_out_entry(struct smb2_context *smb2, const char *path, const struct smb2_st
   if(snprintf(dst, sizeof(dst), "%s%s", j->local, path + strlen(j->name)) >= (int)sizeof(dst)) return j->err = -ENAMETOOLONG, 1;
   if(st->smb2_type == SMB2_TYPE_DIRECTORY) return mkdir(dst, 0777) ? (j->err = -errno, 1) : 0;
   if(st->smb2_type != SMB2_TYPE_FILE) return 0;
-  if((fd = open(dst, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) return j->err = -errno, 1;
+  if((fd = open(dst, O_WRONLY | O_CREAT | O_EXCL, 0777)) < 0) return j->err = -errno, 1;
   pipe_file(j, smb2, fd, path, st->smb2_size, 0);
   if(close(fd) && !j->err) j->err = -errno;
   return j->err ? 1 : 0;

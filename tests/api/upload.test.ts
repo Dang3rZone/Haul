@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,6 +58,8 @@ const taskFor = (path: string, ended = false, s = server) =>
 /** Waits until Haul has written `bytes` of the upload to `path`. */
 const wrote = (path: string, bytes: number, s = server) => until(async () => (await tasks(s)).find((t) => t.to === path && t.done >= bytes));
 const temps = (dir: string) => readdirSync(at(dir)).filter((n) => n.startsWith(".haul-"));
+/** The console refuses to run a file nobody may execute (#267). */
+const runs = (path: string) => (statSync(at(path)).mode & 0o100) !== 0;
 const lastNotification = () => readFileSync(at("notify.log"), "utf8").trim().split("\n").pop();
 const MB = 1024 ** 2;
 
@@ -85,6 +87,7 @@ test("finished: the file is in place, the temp is gone, the dock says done and t
   expect(response.status).toBe(201);
   expect(await response.json()).toEqual({ path: at("mnt/ext1/homebrew/Game.exfat") });
   expect(readFileSync(at("mnt/ext1/homebrew/Game.exfat")).equals(data)).toBe(true);
+  expect(runs("mnt/ext1/homebrew/Game.exfat")).toBe(true);
   expect(temps("mnt/ext1/homebrew")).toEqual([]);
   expect(await taskFor(at("mnt/ext1/homebrew/Game.exfat"))).toMatchObject({ kind: "upload", from: "Game.exfat", state: "done", done: data.length, total: data.length });
   expect(lastNotification()).toBe("Haul: Game.exfat uploaded");
@@ -293,6 +296,7 @@ test("upload folder: the tar the page builds from a picked folder comes in as th
   const response = await restore("data", "Tool 2", Buffer.from(await file.arrayBuffer()));
   expect([response.status, await response.json()]).toEqual([201, { path: at("data/Tool 2") }]);
   expect(tree(at("data/Tool 2"))).toEqual({ "eboot.bin": big.toString("latin1"), [long]: null, [`${long}/a.txt`]: "a", sce_sys: null, "sce_sys/param.json": "{}", "empty.txt": "" });
+  expect(runs("data/Tool 2/eboot.bin")).toBe(true);
 });
 
 test("restore is refused before any data: a folder of that name already there, or a name Files wouldn't take", async () => {
