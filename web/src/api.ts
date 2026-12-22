@@ -265,10 +265,10 @@ export const removeLanguages = (path: string, tags: string[]) => post("languages
 export const restoreLanguages = (path: string) => post("languages/restore", { path });
 export const confirmLanguages = (path: string) => post("languages/confirm", { path });
 /** Uploads `file` into the folder `dir`. Haul checks it first, so a refusal comes before any data is sent.
- * `onStart` runs once Haul accepted it, while the data is sent. With `tar`, the file is a tar of the folder
- * `name` (see tarFolder), unpacked as it arrives. */
-export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void, tar = false) {
-  const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}${tar ? "&tar=1" : ""}`;
+ * `onStart` runs once Haul accepted it, while the data is sent. With `tar`, the file is a tar of one folder,
+ * unpacked as it arrives as the folder `name`. With `replace`, it replaces what has the name once complete (#265). */
+export async function uploadFile(dir: string, file: File, name = file.name, onStart?: () => void, tar = false, replace = false) {
+  const query = `${withPath("/api/files/upload", dir)}&name=${encodeURIComponent(name)}&size=${file.size}${tar ? "&tar=1" : ""}${replace ? "&replace=1" : ""}`;
   await getJson(query);
   // Haul answers a cancelled or failed upload only once the body ends, so stop sending when its task ends.
   const before = Math.max(0, ...(await fetchTasks()).map((t) => t.id));

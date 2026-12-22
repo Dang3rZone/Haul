@@ -98,7 +98,7 @@ test("any other file restores as itself", async () => {
   await vi.waitFor(() => expect(posts).toEqual(["/api/files/upload?path=%2Fdata%2Fhomebrew&name=Saros.exfat&size=3"]));
 });
 
-test("a .tar that isn't one is refused before anything is sent, and a clash keeps the dialog open with where", async () => {
+test("a .tar that isn't one is refused before anything is sent, and a clash offers Keep both or Replace (#265)", async () => {
   const dialog = await openRestore();
   pick(dialog, new File(["not a tar"], "bad.tar"));
   expect((await within(dialog).findByRole("alert")).textContent).toBe("bad.tar isn't a tar Haul can restore.");
@@ -107,8 +107,21 @@ test("a .tar that isn't one is refused before anything is sent, and a clash keep
   check = { status: 409, body: { error: "exists", suggestion: "Saros (2)" } };
   pick(dialog, tarFile("Saros.tar", block("Saros/", "5")));
   fireEvent.click(await within(dialog).findByRole("button", { name: /^USB 1 › root/ }));
-  expect((await within(dialog).findByRole("alert")).textContent).toBe("Saros is already in USB 1 › root.");
+  let clash = await screen.findByRole("dialog", { name: "Saros is already there" });
   expect(posts).toEqual([]);
+  check = { status: 200, body: {} };
+  fireEvent.click(within(clash).getByRole("button", { name: "Keep both as Saros (2)" }));
+  await vi.waitFor(() => expect(posts).toEqual([`/api/files/upload?path=%2Fmnt%2Fusb0&name=Saros%20(2)&size=1536&tar=1`]));
+  // The restore started, so the dialog closed: Replace from a fresh one.
+  check = { status: 409, body: { error: "exists", suggestion: "Saros (2)" } };
+  cleanup();
+  const again = await openRestore();
+  pick(again, tarFile("Saros.tar", block("Saros/", "5")));
+  fireEvent.click(await within(again).findByRole("button", { name: /^USB 1 › root/ }));
+  clash = await screen.findByRole("dialog", { name: "Saros is already there" });
+  check = { status: 200, body: {} };
+  fireEvent.click(within(clash).getByRole("button", { name: "Replace" }));
+  await vi.waitFor(() => expect(posts[1]).toBe(`/api/files/upload?path=%2Fmnt%2Fusb0&name=Saros&size=1536&tar=1&replace=1`));
 });
 
 test("Restore is hidden on the PS5, which has nothing to restore from", async () => {

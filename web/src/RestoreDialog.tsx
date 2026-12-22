@@ -3,11 +3,13 @@ import { Upload, X } from "lucide-react";
 import { ApiError, tarFolder, uploadFile, type Drive } from "./api";
 import { formatBytes } from "./format";
 import { useClose, useDialogFocus } from "./close";
-import { Destination, placeLabel } from "./MoveDialog";
+import { UploadClash } from "./FileActions";
+import { Destination } from "./MoveDialog";
 import { t } from "./i18n";
 import { IconButton } from "./IconButton";
 
 type Picked = { file: File; name: string; tar: boolean };
+type Clash = { root: string; suggestion: string };
 
 type Props = {
   drives: Drive[];
@@ -23,6 +25,7 @@ type Props = {
 export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [clash, setClash] = useState<Clash | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const box = useRef<HTMLElement>(null);
@@ -37,20 +40,22 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
     setError(name ? null : t("{name} isn't a tar Haul can restore.", { name: file.name }));
   }
 
-  async function send(drive: Drive, root: string) {
+  /** Restores as `name`, replacing what has it with `replace`. A taken name asks Replace or Keep both. */
+  async function send(root: string, name = picked?.name ?? "", replace = false) {
     let started = false;
 
     if (!picked) return;
     setError(null);
+    setClash(null);
     try {
-      await uploadFile(root, picked.file, picked.name, () => {
+      await uploadFile(root, picked.file, name, () => {
         started = true;
         onStart();
-      }, picked.tar);
+      }, picked.tar, replace);
     } catch (e) {
       // Once the data is on its way, the dock says how the restore ended.
       if (started) return;
-      if (e instanceof ApiError && e.body.error === "exists") setError(t("{name} is already in {place}.", { name: picked.name, place: placeLabel(drive, root) }));
+      if (e instanceof ApiError && e.body.error === "exists") setClash({ root, suggestion: e.body.suggestion ?? "" });
       else if (e instanceof ApiError && e.body.error === "not enough space") setError(t("Not enough space: needs {need}, {free} free.", { need: formatBytes(e.body.need ?? 0), free: formatBytes(e.body.free ?? 0) }));
       else setError((e as Error).message);
     } finally {
@@ -95,12 +100,22 @@ export function RestoreDialog({ drives, onStart, onEnd, onClose }: Props) {
               </h3>
               <ul className="places">
                 {drive.roots.map((root) => (
-                  <Destination key={root} drive={drive} root={root} size={picked.file.size} onPick={() => send(drive, root)} />
+                  <Destination key={root} drive={drive} root={root} size={picked.file.size} onPick={() => send(root)} />
                 ))}
               </ul>
             </section>
           ))}
         {error && <p role="alert">{error}</p>}
+        {clash && picked && (
+          <UploadClash
+            name={picked.name}
+            suggestion={clash.suggestion}
+            error={null}
+            onClose={() => setClash(null)}
+            onKeep={() => send(clash.root, clash.suggestion)}
+            onReplace={() => send(clash.root, picked.name, true)}
+          />
+        )}
       </aside>
     </div>
   );

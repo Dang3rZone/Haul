@@ -413,6 +413,29 @@ export function NamePrompt({ title, label, initial, action, error, onSubmit, onC
   );
 }
 
+type ClashProps = { name: string; suggestion: string; error: string | null; onReplace: () => void; onKeep: () => void; onClose: () => void };
+
+/** An upload or restore whose name is taken (#265). Replace swaps the new one in only once it's complete, Keep both
+ * sends it as `suggestion`. */
+export function UploadClash({ name, suggestion, error, onReplace, onKeep, onClose }: ClashProps) {
+  return (
+    <Modal label={t("{name} is already there", { name })} onClose={onClose}>
+      <h2>{t("{name} is already there", { name })}</h2>
+      <p className="warning-text">{t("Replace swaps the new one in once it's all there, so it needs room for both until then.")}</p>
+      {error && <p role="alert">{error}</p>}
+      <div className="modal-buttons">
+        <button onClick={onClose} autoFocus>
+          {t("Cancel")}
+        </button>
+        <button onClick={onKeep}>{t("Keep both as {name}", { name: suggestion })}</button>
+        <button className="danger solid" onClick={onReplace}>
+          {t("Replace")}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 type ConfirmProps = { name: string; path: string; folder: boolean; size: string | null; lastCopy?: boolean; error: string | null; onConfirm: () => void; onClose: () => void };
 
 /** Names exactly what goes before anything is deleted. */

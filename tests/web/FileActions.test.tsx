@@ -54,7 +54,7 @@ beforeEach(() => {
         });
         return reply({ path: `${path}/${params.get("name")}` }, 201);
       }
-      if (params.get("name") === "notes.txt") return reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
+      if (params.get("name") === "notes.txt" && !params.get("replace")) return reply({ error: "exists", suggestion: "notes (2).txt" }, 409);
       if (params.get("name") === "busy.bin") return reply({ error: "wait for the running task" }, 409);
       return reply({});
     }
@@ -206,7 +206,7 @@ test("cut then paste moves it, with a new name when one is taken, and the cut is
   expect(posts).toEqual(["/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata", "/api/files/move?path=%2Fdata%2FGame&dest=%2Fdata&name=Game+%282%29"]);
 });
 
-test("upload sends a picked file into the open folder, shows it in the dock, says why when refused and asks for a new name when taken", async () => {
+test("upload sends a picked file into the open folder, shows it in the dock, says why when refused, and offers Replace or Keep both when taken (#265)", async () => {
   await openData();
   const picker = screen.getByLabelText("File to upload") as HTMLInputElement;
   tasks = [{ id: 1, kind: "upload", from: "game.bin", to: "/data/game.bin", state: "running", done: 3, total: 6, error: null }];
@@ -220,14 +220,21 @@ test("upload sends a picked file into the open folder, shows it in the dock, say
   expect(uploads).toHaveLength(1);
 
   fireEvent.change(picker, { target: { files: [new File(["xy"], "notes.txt")] } });
-  const dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
-  expect((within(dialog).getByRole("textbox", { name: "Upload as" }) as HTMLInputElement).value).toBe("notes (2).txt");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+  let dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cancel", "Keep both as notes (2).txt", "Replace"]);
+  expect(dialog.textContent).toContain("needs room for both");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep both as notes (2).txt" }));
   await vi.waitFor(() => expect(uploads[1]).toEqual({ url: "/api/files/upload?path=%2Fdata&name=notes%20(2).txt&size=2", body: "xy" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.change(picker, { target: { files: [new File(["new"], "notes.txt")] } });
+  dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+  await vi.waitFor(() => expect(uploads[2]).toEqual({ url: "/api/files/upload?path=%2Fdata&name=notes.txt&size=3&replace=1", body: "new" }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("upload folder sends the picked folder as one tar, asks for a new name when taken, and says when there's nothing to send", async () => {
+test("upload folder sends the picked folder as one tar, keeps both or replaces when taken, and says when there's nothing to send", async () => {
   await openData();
   const picker = screen.getByLabelText("Folder to upload") as HTMLInputElement;
   const picked = (path: string, data: string) => Object.defineProperty(new File([data], path.split("/").pop()!), "webkitRelativePath", { value: path });
@@ -238,10 +245,14 @@ test("upload folder sends the picked folder as one tar, asks for a new name when
   expect(uploads[0].body.match(/(?<=^|\0)Tool\/[\w/.]*/g)).toEqual(["Tool/", "Tool/bin/", "Tool/bin/run.elf", "Tool/readme.txt"]);
 
   fireEvent.change(picker, { target: { files: [picked("notes.txt/a", "a")] } });
-  const dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Upload" }));
+  let dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep both as notes (2).txt" }));
   await vi.waitFor(() => expect(uploads[1].url).toMatch(/name=notes%20\(2\).txt&size=\d+&tar=1$/));
   expect(uploads[1].body).toContain("notes (2).txt/a");
+  fireEvent.change(picker, { target: { files: [picked("notes.txt/a", "a")] } });
+  dialog = await screen.findByRole("dialog", { name: "notes.txt is already there" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Replace" }));
+  await vi.waitFor(() => expect(uploads[2].url).toMatch(/name=notes.txt&size=\d+&tar=1&replace=1$/));
 
   fireEvent.change(picker, { target: { files: [] } });
   expect((await screen.findByRole("alert")).textContent).toBe("Nothing to upload: the folder is empty or this browser can't pick folders.");

@@ -38,6 +38,9 @@
 #define HISTORY_MAX 20
 #define TEMP_PREFIX ".haul-"
 #define TEMP_LIST "/data/haul/temp"
+/* An upload's Replace while it swaps: the old copy's aside path, a NUL, then its own path. */
+#define REPLACE_STATE "/data/haul/replace"
+#define ASIDE_PREFIX ".replaced"
 #define AVAIL(vfs) ((unsigned long long)(vfs).f_bavail * (vfs).f_frsize)
 #define WORKER_STACK (64 * 1024)
 #define FAT32_FILE_MAX 0xFFFFFFFFULL
@@ -211,21 +214,28 @@ free_space(const char *path) {
   return statvfs(path, &vfs) ? 0 : (unsigned long long)vfs.f_bavail * vfs.f_frsize;
 }
 
+/* Writes `data` to the file `file` in Haul's own folder (a drive root prefix in front) and syncs it. Returns 0
+ * once it's on disk. */
+static int
+note(const char *file, const char *data, size_t len) {
+  char path[PATH_MAX];
+  int fd, failed;
+
+  snprintf(path, sizeof(path), "%s/data/haul", drives_root_prefix());
+  mkdir(path, 0777);
+  snprintf(path, sizeof(path), "%s%s", drives_root_prefix(), file);
+  if((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0) return -1;
+  failed = write(fd, data, len) != (ssize_t)len || fsync(fd);
+  return close(fd) || failed ? -1 : 0;
+}
+
 /* Writes the temp copy's path to Haul's own folder before copying, so the next start removes it even
  * outside the scan roots. One worker means one temp at a time, so the list is one line. It isn't cleared
  * after the rename: at start nothing runs, so a listed path that still exists is a leftover. Best effort,
  * a failed write doesn't stop the copy. */
 static void
 note_temp(const char *temp) {
-  char path[PATH_MAX];
-  int fd;
-
-  snprintf(path, sizeof(path), "%s/data/haul", drives_root_prefix());
-  mkdir(path, 0777);
-  snprintf(path, sizeof(path), "%s" TEMP_LIST, drives_root_prefix());
-  if((fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666)) < 0) return;
-  if(write(fd, temp, strlen(temp)) == (ssize_t)strlen(temp)) fsync(fd);
-  close(fd);
+  note(TEMP_LIST, temp, strlen(temp));
 }
 
 /* Creates `dir` and its missing parents (a drive's etaHEN/games before the first move into it). Folders
@@ -822,6 +832,7 @@ typedef struct {
   untar_t *untar; /* a restore's tar, unpacked as it comes in, else NULL */
   char *buf;
   size_t used;
+  int replace;
   char temp[PATH_MAX];
 } upload_t;
 
@@ -832,10 +843,12 @@ typedef struct {
   unsigned long long size;
   unsigned long long need;
   int tar;
+  int replace; /* the name is taken and the upload replaces what has it */
 } upload_args_t;
 
 /* Checks an upload of `name` (`size` bytes) into the folder `path`, which Files must be able to change. With
- * `tar=1` the body is a tar of the folder `name`, unpacked as it comes in. Called with the lock held.
+ * `tar=1` the body is a tar of one folder, unpacked as it comes in as the folder `name`. With `replace=1` a taken
+ * name is fine: the upload replaces what has it once complete (see replace_swap). Called with the lock held.
  * Returns 0, or answers the request and returns -1. */
 static int
 upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t *a, enum MHD_Result *answer) {
@@ -843,12 +856,14 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   const char *name = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "name");
   const char *size = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "size");
   const char *tar = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "tar");
+  const char *replace = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "replace");
   unsigned long long bsize, avail;
   struct statvfs vfs;
   struct stat st;
   char *end;
 
   a->tar = tar && !strcmp(tar, "1");
+  a->replace = replace && !strcmp(replace, "1");
   if(!dir || !size || !files_valid_path(dir) || !tasks_valid_name(name) ||
      snprintf(a->dest, sizeof(a->dest), "%s/%s", dir, name) >= (int)sizeof(a->dest)) {
     return *answer = http_send_error(conn, MHD_HTTP_BAD_REQUEST, "bad path or name"), -1;
@@ -868,8 +883,13 @@ upload_check(struct MHD_Connection *conn, const drives_t *drives, upload_args_t 
   for(task_t *t = tasks; t; t = t->next) {
     if(is_active(t)) return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "wait for the running task"), -1;
   }
-  if(taken(a->dest, NULL)) return *answer = answer_exists(conn, dir, name, !a->tar, NULL), -1;
-  /* Rounded up to the drive's cluster size, like a copy. */
+  /* No task runs, so a taken name is one that exists. The running game was refused above. */
+  if(taken(a->dest, NULL) && !a->replace) return *answer = answer_exists(conn, dir, name, !a->tar, NULL), -1;
+  if(a->replace && repack_shelved(a->dest)) {
+    return *answer = http_send_error(conn, MHD_HTTP_CONFLICT, "confirm or put back the removed languages first"), -1;
+  }
+  /* A replaced copy stays until the new one is complete, so free space is room for both. Rounded up to the drive's
+   * cluster size, like a copy. */
   bsize = vfs.f_bsize ? vfs.f_bsize : 4096;
   a->need = (a->size + bsize - 1) / bsize * bsize;
   avail = (unsigned long long)vfs.f_bavail * vfs.f_frsize;
@@ -915,6 +935,34 @@ upload_error(const upload_t *u) {
   const char *error = u->untar ? untar_error(u->untar) : NULL;
 
   return error ? error : plain_error(errno);
+}
+
+/* Replace: the old copy at `dest` goes aside, the complete new one at `temp` into place, and the old one is deleted
+ * under the temp's name, which the next start removes if Haul stops meanwhile. REPLACE_STATE lets that start put
+ * the old copy back if it stopped between the two renames (replace_recover). Returns NULL, or what went wrong with
+ * the old copy back in place. */
+static const char *
+replace_swap(const char *temp, const char *dest) {
+  char aside[PATH_MAX], state[2 * PATH_MAX];
+  const char *slash = strrchr(temp, '/');
+  int len;
+
+  if(snprintf(aside, sizeof(aside), "%.*s/" ASIDE_PREFIX "%s", (int)(slash - temp), temp, slash + 1) >= (int)sizeof(aside)) {
+    return "path too long";
+  }
+  len = snprintf(state, sizeof(state), "%s%c%s", aside, 0, dest);
+  if(note(REPLACE_STATE, state, (size_t)len)) return "Haul's state could not be saved";
+  if(rename(dest, aside)) return plain_error(errno);
+  if(rename(temp, dest)) {
+    const char *error = plain_error(errno);
+
+    rename(aside, dest);
+    return error;
+  }
+  tree_remove(rename(aside, temp) ? aside : temp);
+  snprintf(state, sizeof(state), "%s" REPLACE_STATE, drives_root_prefix());
+  unlink(state);
+  return NULL;
 }
 
 /* Ends an upload that won't complete and deletes the half file: a cancel, a failure or a lost connection. The
@@ -980,6 +1028,7 @@ upload_start(struct MHD_Connection *conn, void **state) {
     add(t);
     u->task = t;
     u->fd = -1;
+    u->replace = a.replace;
     fat32 = a.tar && is_fat32(a.dir);
     *state = u;
   }
@@ -994,7 +1043,7 @@ upload_start(struct MHD_Connection *conn, void **state) {
   keep_alive(conn);
   note_temp(u->temp);
   tree_remove(u->temp);
-  if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, t->src, fat32 ? FAT32_FILE_MAX : 0, flush))
+  if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, fat32 ? FAT32_FILE_MAX : 0, flush))
            : (u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
     upload_stop(u, FAILED, plain_error(errno));
   }
@@ -1018,9 +1067,12 @@ upload_finish(struct MHD_Connection *conn, void **state) {
   if(upload_write(u) || (u->untar ? untar_end(u->untar) : flush(u->fd))) error = upload_error(u);
   if(u->fd >= 0 && close(u->fd) && !error) error = plain_error(errno);
   u->fd = -1;
-  /* rename() would replace a file that took the name meanwhile. */
-  if(!error && !lstat(t->dest, &st)) error = "something else took the name meanwhile";
-  if(!error && rename(u->temp, t->dest)) error = plain_error(errno);
+  if(!error && !lstat(t->dest, &st)) {
+    /* rename() would replace a file that took the name meanwhile. */
+    error = u->replace ? replace_swap(u->temp, t->dest) : "something else took the name meanwhile";
+  } else if(!error && rename(u->temp, t->dest)) {
+    error = plain_error(errno);
+  }
   if(error) {
     upload_stop(u, FAILED, error);
     return upload_finish(conn, state);
@@ -1085,6 +1137,35 @@ tasks_busy(const char *path, int changes) {
   return ret;
 }
 
+/* A Replace that Haul stopped in the middle of (see replace_swap): with the new copy in place the old one is
+ * deleted, without it the old one goes back. */
+static void
+replace_recover(void) {
+  char path[PATH_MAX], state[2 * PATH_MAX + 1];
+  const char *slash;
+  ssize_t n;
+  int fd;
+  struct stat st;
+
+  snprintf(path, sizeof(path), "%s" REPLACE_STATE, drives_root_prefix());
+  if((fd = open(path, O_RDONLY)) < 0) return;
+  n = read(fd, state, sizeof(state) - 1);
+  close(fd);
+  state[n > 0 ? n : 0] = 0;
+  /* Only ever an aside copy and a name beside it, whatever the file holds. */
+  if(n > 0 && (size_t)n > strlen(state) + 1 && (slash = strrchr(state, '/'))) {
+    const char *dest = state + strlen(state) + 1;
+    size_t dir = (size_t)(slash - state) + 1;
+
+    if(!strncmp(slash + 1, ASIDE_PREFIX TEMP_PREFIX, strlen(ASIDE_PREFIX TEMP_PREFIX)) && !strncmp(dest, state, dir) &&
+       tasks_valid_name(dest + dir) && !lstat(state, &st)) {
+      if(lstat(dest, &st)) rename(state, dest);
+      else tree_remove(state);
+    }
+  }
+  unlink(path);
+}
+
 size_t
 tasks_clean_leftovers(void) {
   drives_t *drives;
@@ -1095,6 +1176,7 @@ tasks_clean_leftovers(void) {
   ssize_t n;
 
   repack_recover();
+  replace_recover();
   drives = drives_read();
   snprintf(list, sizeof(list), "%s" TEMP_LIST, drives_root_prefix());
   if((fd = open(list, O_RDONLY)) >= 0) {
