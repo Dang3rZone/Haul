@@ -305,7 +305,6 @@ test.each([
   ["not a tar", Buffer.alloc(2048, 1), "not a tar"],
   ["a bad checksum", Buffer.concat([Buffer.from("@"), tar(entry("A/x", "1")).subarray(1)]), "not a tar"],
   ["two folders", tar(entry("A/x", "1"), entry("B/y", "2")), "the tar must hold exactly one folder"],
-  ["a folder of another name", tar(entry("B/x", "1")), "the tar's folder has another name"],
   ["a file at the top", tar(entry("A", "1")), "the tar must hold exactly one folder"],
   ["a path up and out", tar(entry("A/../../evil", "1")), "the tar holds a path Haul won't restore"],
   ["an absolute path", tar(pax({ path: "/tmp/evil" }), entry("A/x", "1")), "the tar holds a path Haul won't restore"],
@@ -322,6 +321,73 @@ test.each([
   expect(temps("data")).toEqual([]);
   expect(existsSync(at("data/A"))).toBe(false);
   expect(existsSync(at("evil"))).toBe(false);
+});
+
+test("restore: Keep both restores a tar's one folder under the name asked for, whatever the tar calls it", async () => {
+  const response = await restore("data", "Kept (2)", tar(entry("Kept/", "", "5"), entry("Kept/eboot.bin", "new")));
+  expect([response.status, await response.json()]).toEqual([201, { path: at("data/Kept (2)") }]);
+  expect(tree(at("data/Kept (2)"))).toEqual({ "eboot.bin": "new" });
+});
+
+// Replace (#265): a taken name with replace=1. The old copy stays until the new one is complete.
+
+const replace = (dir: string, name: string, data: Buffer, folder = false) => upload(dir, name, data, server, `&replace=1${folder ? "&tar=1" : ""}`);
+const hidden = (dir: string) => readdirSync(at(dir)).filter((n) => n.startsWith("."));
+
+test("replace: a file and a folder are swapped in once complete, the old copies are gone and nothing hidden is left", async () => {
+  mkdirSync(at("data/swap"));
+  writeFileSync(at("data/swap/App.pkg"), "old");
+  expect(await (await fetch(`${server.base}/api/files/upload?${query("data/swap", "App.pkg", 3)}&replace=1`)).json()).toEqual({});
+  expect([(await replace("data/swap", "App.pkg", Buffer.from("new"))).status, readFileSync(at("data/swap/App.pkg"), "utf8")]).toEqual([201, "new"]);
+  mkdirSync(at("data/swap/Tool/old"), { recursive: true });
+  writeFileSync(at("data/swap/Tool/old/stale.txt"), "stale");
+  const response = await replace("data/swap", "Tool", tar(entry("Tool/", "", "5"), entry("Tool/eboot.bin", "v2")), true);
+  expect([response.status, await response.json()]).toEqual([201, { path: at("data/swap/Tool") }]);
+  // No merge: the old version's files are gone.
+  expect(tree(at("data/swap/Tool"))).toEqual({ "eboot.bin": "v2" });
+  expect(hidden("data/swap")).toEqual([]);
+  expect(existsSync(at("data/haul/replace"))).toBe(false);
+});
+
+test("replace cancelled halfway: the old copy is untouched and the half new one is deleted", async () => {
+  mkdirSync(at("data/keep"));
+  writeFileSync(at("data/keep/Big.pkg"), "old");
+  const req = request(`${server.base}/api/files/upload?${query("data/keep", "Big.pkg", 4 * MB)}&replace=1`, { method: "POST", headers: { "X-Haul": "1", "Content-Length": 4 * MB } });
+  const answer = new Promise<number>((done) => req.on("response", (res) => (res.resume(), done(res.statusCode!))));
+  req.write(Buffer.alloc(2 * MB, 9));
+  const task = await wrote(at("data/keep/Big.pkg"), MB);
+  await fetch(`${server.base}/api/tasks/cancel?id=${task.id}`, { method: "POST", headers: { "X-Haul": "1" } });
+  req.write(Buffer.alloc(1024, 9));
+  await taskFor(at("data/keep/Big.pkg"), true);
+  req.end(Buffer.alloc(2 * MB - 1024, 9));
+  expect(await answer).toBe(409);
+  expect(readFileSync(at("data/keep/Big.pkg"), "utf8")).toBe("old");
+  expect(hidden("data/keep")).toEqual([]);
+});
+
+test("replace is refused for a game with languages waiting for Confirm, and for the running game", async () => {
+  mkdirSync(at("data/shelved/Game"), { recursive: true });
+  mkdirSync(at("data/shelved/.Game.languages"));
+  expect(await (await fetch(`${server.base}/api/files/upload?${query("data/shelved", "Game", 1)}&tar=1&replace=1`)).json()).toEqual({ error: "confirm or put back the removed languages first" });
+  mkdirSync(at("mnt/ext1/homebrew/Playing/sce_sys"), { recursive: true });
+  writeFileSync(at("mnt/ext1/homebrew/Playing/sce_sys/param.json"), '{"titleId":"PPSA07778"}');
+  other = await startServer(root, { ...env(), HAUL_RUNNING: "PPSA07778" });
+  expect(await (await fetch(`${other.base}/api/files/upload?${query("mnt/ext1/homebrew", "Playing", 1)}&tar=1&replace=1`)).json()).toEqual({ error: "close the game first" });
+});
+
+test("replace stopped between its renames: the next start puts the old copy back, or deletes it once the new one is in place", async () => {
+  const state = (aside: string, dest: string) => writeFileSync(at("data/haul/replace"), `${at(aside)}\0${at(dest)}`);
+  mkdirSync(at("data/crash/.replaced.haul-41"), { recursive: true });
+  writeFileSync(at("data/crash/.replaced.haul-41/eboot.bin"), "old");
+  state("data/crash/.replaced.haul-41", "data/crash/Game");
+  other = await startServer(root, env());
+  expect(tree(at("data/crash"))).toEqual({ Game: null, "Game/eboot.bin": "old" });
+  await other.stop();
+  mkdirSync(at("data/crash/.replaced.haul-42"));
+  state("data/crash/.replaced.haul-42", "data/crash/Game");
+  other = await startServer(root, env());
+  expect(tree(at("data/crash"))).toEqual({ Game: null, "Game/eboot.bin": "old" });
+  expect(existsSync(at("data/haul/replace"))).toBe(false);
 });
 
 test("restore onto FAT32 takes a big tar of small files, but fails at the header of a file over 4 GB", async () => {

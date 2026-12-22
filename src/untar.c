@@ -167,9 +167,9 @@ header(untar_t *x) {
   if(unsafe(x->path)) return fail(x, "the tar holds a path Haul won't restore");
   slash = strchr(x->path, '/');
   first = slash ? (size_t)(slash - x->path) : len;
-  if(strlen(x->top) != first || memcmp(x->top, x->path, first)) {
-    return fail(x, x->seen ? ONE_FOLDER : "the tar's folder has another name");
-  }
+  /* The first entry names the one folder. */
+  if(!x->seen) snprintf(x->top, sizeof(x->top), "%.*s", (int)first, x->path);
+  if(strlen(x->top) != first || memcmp(x->top, x->path, first)) return fail(x, ONE_FOLDER);
   x->seen = 1;
   rest = slash ? slash + 1 : "";
   if(!*rest && type != '5') return fail(x, ONE_FOLDER);
@@ -186,12 +186,11 @@ header(untar_t *x) {
 }
 
 untar_t *
-untar_open(const char *root, const char *top, unsigned long long max_file, int (*flush)(int fd)) {
+untar_open(const char *root, unsigned long long max_file, int (*flush)(int fd)) {
   untar_t *x = calloc(1, sizeof(*x));
 
   if(!x) return NULL;
   snprintf(x->root, sizeof(x->root), "%s", root);
-  snprintf(x->top, sizeof(x->top), "%s", top);
   x->max_file = max_file;
   x->flush = flush;
   x->fd = -1;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ArrowUp, File, Folder, FolderSymlink, Gamepad2, Search } from "lucide-react";
 import { ApiError, deleteItem, fetchFiles, fetchFolderInfo, makeFolder, parentOf, pasteItem, renameItem, folderTar, searchDrives, setPinned, uploadFile, type FileEntry, type Found, type Listing, type Pin } from "./api";
-import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, type Clip, type Selected } from "./FileActions";
+import { ActionBar, ConfirmDelete, InfoDialog, NamePrompt, PinnedFolders, UploadClash, type Clip, type Selected } from "./FileActions";
 import { useBack } from "./close";
 import { LoaderWarning } from "./LoaderWarning";
 import { formatBytes } from "./format";
@@ -46,7 +46,7 @@ type Props = {
 type Search = { path: string; text: string; every: boolean; found: Found | "searching" | null };
 const blank = (path: string): Search => ({ path, text: "", every: false, found: null });
 
-type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File | File[] };
+type Dialog = { kind: "mkdir" } | { kind: "info"; target: Selected } | { kind: "rename"; target: Selected } | { kind: "delete"; target: Selected } | { kind: "copyas"; suggestion: string; dest: string } | { kind: "uploadas"; suggestion: string; dest: string; file: File | File[]; name: string };
 
 export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading, jump = 0, pins = [], onPins }: Props) {
   const [columns, setColumns] = useState<Listing[]>([]);
@@ -183,8 +183,8 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
     }
   }
 
-  /** Uploads a picked file, or a picked folder's files as one tar of the folder. */
-  async function upload(dest: string, item: File | File[], name?: string) {
+  /** Uploads a picked file, or a picked folder's files as one tar of the folder, replacing what has the name with `replace`. */
+  async function upload(dest: string, item: File | File[], name?: string, replace = false) {
     const folder = Array.isArray(item);
     const as = name ?? uploadName(item);
     let started = false;
@@ -195,10 +195,10 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
         closeDialog();
         onUploading?.(true);
         onQueued?.();
-      }, folder);
+      }, folder, replace);
     } catch (e) {
       // Once the data is on its way, the task dock says how the upload ended.
-      if (!started || e instanceof ApiError) refused(e, t("Could not upload {name}", { name: as }), (suggestion) => ({ kind: "uploadas", suggestion, dest, file: item }), name);
+      if (!started || e instanceof ApiError) refused(e, t("Could not upload {name}", { name: as }), (suggestion) => ({ kind: "uploadas", suggestion, dest, file: item, name: as }), name);
     }
     if (started) {
       onUploading?.(false);
@@ -420,14 +420,13 @@ export function Files({ start = null, onPath, refresh = 0, onQueued, onUploading
         />
       )}
       {dialog?.kind === "uploadas" && (
-        <NamePrompt
-          title={t("{name} is already there", { name: uploadName(dialog.file) })}
-          label={t("Upload as")}
-          initial={dialog.suggestion}
-          action={t("Upload")}
+        <UploadClash
+          name={dialog.name}
+          suggestion={dialog.suggestion}
           error={dialogError}
           onClose={closeDialog}
-          onSubmit={(name) => upload(dialog.dest, dialog.file, name)}
+          onKeep={() => upload(dialog.dest, dialog.file, dialog.suggestion)}
+          onReplace={() => upload(dialog.dest, dialog.file, dialog.name, true)}
         />
       )}
       {dialog?.kind === "info" && <InfoDialog target={dialog.target} onClose={closeDialog} onQueued={onQueued} />}

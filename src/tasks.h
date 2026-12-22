@@ -38,6 +38,6 @@ int tasks_valid_name(const char *name);
 int tasks_busy(const char *path, int changes);
 /* Removes the hidden .haul-<task id> copies an interrupted move or copy left behind (Haul relaunched
  * mid-move, a crash, rest mode, a pulled drive): any in the scan roots, and the one listed in
- * /data/haul/temp. Puts back a languages removal stopped mid-swap first (repack.h). Call at start, before any
- * task can run. Returns how many. */
+ * /data/haul/temp. Puts back a languages removal stopped mid-swap first (repack.h), and finishes or undoes an
+ * upload's Replace stopped mid-swap. Call at start, before any task can run. Returns how many. */
 size_t tasks_clean_leftovers(void);
