@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.4.1] - 2026-12-22
+
+### Fixed
+- Games and apps uploaded, restored or moved out of the library to internal storage or the M.2 didn't launch, because their files had no execute permission. Copies made before this version need uploading again, or a move to a USB drive and back.
+
 ## [2.4.0] - 2026-12-22
 
 ### Added

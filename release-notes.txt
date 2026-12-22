@@ -1,10 +1,8 @@
-Haul 2.4.0 by Dang3rZone
+Haul 2.4.1 by Dang3rZone
 
-Replace or keep both when a name is taken.
+Games and apps you upload now launch from any drive.
 
-- Uploading a file or folder whose name is already there now asks Replace, Keep both or Cancel. Restore asks the same
-- Replace sends the new one first and swaps it in only once it's all there. If you cancel or something fails, the old one stays as it was
-- Keep both puts the new one next to it as Game (2)
-- Replace needs room for both while it uploads, and it's refused for the game you're playing
+- Games and apps you upload, restore or move out of your library to internal storage or the M.2 now launch
+- If one you put there before still won't start, upload it again, or move it to a USB drive and back
 
 Found a bug? Open Report a bug in Haul's sidebar and paste the report into a new issue.
