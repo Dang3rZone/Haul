@@ -180,7 +180,7 @@ header(untar_t *x) {
     if(*rest && mkdir(x->out, 0777) && errno != EEXIST) return -1;
   } else {
     if(x->max_file && size > x->max_file) return fail(x, "a file in the tar is over 4 GB, which a FAT32 drive can't hold");
-    if((x->fd = open(x->out, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) return -1;
+    if((x->fd = open(x->out, O_WRONLY | O_CREAT | O_EXCL, 0777)) < 0) return -1;
   }
   return begin(x, size);
 }

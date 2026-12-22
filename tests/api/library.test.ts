@@ -323,6 +323,8 @@ test("a folder game and a package move to the library and back, through a temp, 
 
   expect(await moved(library("Parked"), at("data/homebrew"))).toMatchObject({ state: "done", error: null });
   expect(files(folder)).toEqual(before);
+  // The console refuses to run a file nobody may execute (#267).
+  expect(statSync(join(folder, "eboot.bin")).mode & 0o100).toBe(0o100);
   expect(existsSync(share("games/Parked"))).toBe(false);
   expect(await moved(library("Parked.pkg"), at("data/homebrew"))).toMatchObject({ state: "done" });
   expect(readFileSync(at("data/homebrew/Parked.pkg")).equals(Buffer.alloc(6000, 4))).toBe(true);

@@ -1044,7 +1044,7 @@ upload_start(struct MHD_Connection *conn, void **state) {
   note_temp(u->temp);
   tree_remove(u->temp);
   if(a.tar ? mkdir(u->temp, 0777) || !(u->untar = untar_open(u->temp, fat32 ? FAT32_FILE_MAX : 0, flush))
-           : (u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0666)) < 0) {
+           : (u->fd = open(u->temp, O_WRONLY | O_CREAT | O_EXCL, 0777)) < 0) {
     upload_stop(u, FAILED, plain_error(errno));
   }
   return MHD_YES;
