@@ -2,6 +2,14 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.4.0] - 2026-12-22
+
+### Added
+- Upload and Restore offer Replace, Keep both or Cancel when the name is taken, for files and folders alike. Replace uploads the new copy first and swaps it in only once it's complete, so a cancel or failure leaves the old one untouched, and a start after a crash mid-swap puts the old copy back or finishes the job. It needs room for both while it uploads, and it's refused for the running game and a game with languages waiting for Confirm. Keep both uses the next free name, such as "Game (2)".
+
+### Changed
+- A restore's tar may hold its one folder under any name. The folder is named by the restore, so Keep both can restore a backup as "Game (2)".
+
 ## [2.3.0] - 2026-12-20
 
 ### Added
