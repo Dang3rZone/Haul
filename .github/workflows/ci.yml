@@ -11,7 +11,8 @@ permissions:
 
 env:
   PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
-  SDK_URL: https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip
+  # v0.50 plus firmware 14.23, 14.40 and 14.42 (#269). Go back to the release zip once v0.51 is out.
+  SDK_COMMIT: dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0
 
 jobs:
   test:
@@ -39,7 +40,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: curl -sSL -o sdk.zip "$SDK_URL" && sudo unzip -q sdk.zip -d /opt && sudo chown -R "$USER" "$PS5_PAYLOAD_SDK"
+      - name: Build the PS5 Payload SDK
+        run: |
+          git init -q "$RUNNER_TEMP/sdk"
+          cd "$RUNNER_TEMP/sdk"
+          git fetch -q --depth 1 https://github.com/ps5-payload-dev/sdk "$SDK_COMMIT"
+          git checkout -q FETCH_HEAD
+          sudo install -d -o "$USER" "$PS5_PAYLOAD_SDK"
+          make DESTDIR="$PS5_PAYLOAD_SDK" install
       # libmicrohttpd's tarball stays in the cache, so a run needs no download (#257). The script checks its checksum.
       - uses: actions/cache@v5
         with:
