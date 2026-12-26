@@ -2,6 +2,11 @@
 
 All notable changes to Haul are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.4.3] - 2026-12-26
+
+### Fixed
+- Haul closed as soon as it was loaded on firmware 14.23, 14.40 and 14.42. It's now built with a PS5 SDK that knows them.
+
 ## [2.4.2] - 2026-12-22
 
 ### Fixed
