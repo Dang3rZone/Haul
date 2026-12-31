@@ -10,15 +10,19 @@
     </style>
   </head>
   <body>
+    <div id="native"></div>
     <div id="files"></div>
     <div id="actions"></div>
+    <audio id="audio"></audio>
+    <video id="video" width="160" height="90"></video>
     <pre id="out"></pre>
     <script>
       const DIR = "/data/audio-probe";
-      const TYPES = { m4b: "audio/mp4", m4a: "audio/mp4", mp3: "audio/mpeg" };
+      const AAC = 'audio/mp4; codecs="mp4a.40.2"';
+      const CHUNK = 512 * 1024;
       const byId = (id) => document.getElementById(id);
-      const audio = new Audio();
-      let url = "";
+      const players = { audio: byId("audio"), video: byId("video") };
+      let media = players.audio;
       let loads = 0;
 
       // An error answer to a request with X-Haul is written to Haul's log, so every line can be read from /api/log.
@@ -33,108 +37,129 @@
         b.onclick = run;
         byId(parent).appendChild(b);
       }
-      const at = () => "t=" + audio.currentTime.toFixed(2) + " of " + (audio.duration || 0).toFixed(1);
+      const at = () => "t=" + media.currentTime.toFixed(2) + " of " + (media.duration || 0).toFixed(1);
       const play = () => {
-        const p = audio.play();
+        const p = media.play();
         if (p) p.catch((e) => log("play refused: " + e.name + " " + e.message));
       };
+      const fileUrl = (name) => "/api/files/download?path=" + encodeURIComponent(DIR + "/" + name) + "&type=audio/mp4";
 
-      function open(name) {
-        const type = TYPES[name.split(".").pop().toLowerCase()];
+      function open(name, kind, stream) {
         const started = Date.now();
         const load = ++loads;
-        url = "/api/files/download?path=" + encodeURIComponent(DIR + "/" + name) + "&type=" + type;
-        log("open " + name);
-        audio.onplaying = () => {
-          if (load === loads) log("playing after " + (Date.now() - started) + " ms, " + at());
-          audio.onplaying = null;
+        media.pause();
+        media = players[kind];
+        log("open " + name + " in <" + kind + ">" + (stream ? " through MediaSource" : ""));
+        media.onplaying = () => {
+          media.onplaying = null;
+          log("playing after " + (Date.now() - started) + " ms, " + at());
         };
-        audio.src = url;
+        media.src = stream ? URL.createObjectURL(source(name, () => load === loads)) : fileUrl(name);
         play();
+      }
+      // Feeds a fragmented file in order and keeps about a minute ready ahead of the sound.
+      function source(name, current) {
+        const from = new MediaSource();
+        const failed = (e) => log("MediaSource failed: " + (e ? e.name + " " + e.message : "append error"));
+        from.addEventListener("sourceopen", () => {
+          let pos = 0;
+          let total = Infinity;
+          let buffer;
+          try {
+            buffer = from.addSourceBuffer(AAC);
+          } catch (e) {
+            return failed(e);
+          }
+          const next = () => {
+            if (!current()) return;
+            const ranges = media.buffered;
+            const ahead = ranges.length ? ranges.end(ranges.length - 1) - media.currentTime : 0;
+            if (ahead > 60) return setTimeout(next, 1000);
+            if (pos >= total) return from.endOfStream();
+            fetch(fileUrl(name), { headers: { Range: "bytes=" + pos + "-" + (pos + CHUNK - 1) } })
+              .then((r) => {
+                total = Number(r.headers.get("Content-Range").split("/")[1]);
+                return r.arrayBuffer();
+              })
+              .then((data) => {
+                if (!pos) log("MediaSource: first " + data.byteLength + " of " + total + " bytes");
+                pos += data.byteLength;
+                buffer.appendBuffer(data);
+              })
+              .catch(failed);
+          };
+          buffer.addEventListener("updateend", next);
+          buffer.addEventListener("error", () => failed());
+          next();
+        });
+        return from;
       }
       function seek(to) {
         const started = Date.now();
-        audio.onseeked = () => log("seek to " + to.toFixed(1) + " took " + (Date.now() - started) + " ms, " + at());
-        audio.currentTime = to;
+        media.onseeked = () => log("seek to " + to + " took " + (Date.now() - started) + " ms, " + at());
+        media.currentTime = to;
       }
       // How finely the page can follow the sound: a highlight needs steps well under a sentence.
       function measure() {
         const started = performance.now();
-        const from = audio.currentTime;
+        const from = media.currentTime;
         let last = from;
         let changed = started;
         let gap = 0;
         let steps = 0;
         const frame = (now) => {
-          if (audio.currentTime !== last) {
+          if (media.currentTime !== last) {
             gap = Math.max(gap, now - changed);
             changed = now;
-            last = audio.currentTime;
+            last = media.currentTime;
             steps++;
           }
           if (now - started < 5000) return requestAnimationFrame(frame);
-          log("clock: " + steps + " steps in 5 s, longest gap " + Math.round(gap) + " ms, moved " + (last - from).toFixed(2) + " s at speed " + audio.playbackRate);
+          log("clock: " + steps + " steps in 5 s, longest gap " + Math.round(gap) + " ms, moved " + (last - from).toFixed(2) + " s at speed " + media.playbackRate);
         };
         requestAnimationFrame(frame);
       }
-      // The fallback if <audio> doesn't work. Decodes the whole file in memory, so only for the small test files.
-      function webAudio() {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (!Context) return log("web audio: missing");
-        if (!url) return log("web audio: open a file first");
-        audio.pause();
-        const context = new Context();
-        context.resume();
-        fetch(url)
-          .then((r) => r.arrayBuffer())
-          .then((data) => new Promise((done, fail) => context.decodeAudioData(data, done, fail)))
-          .then((buffer) => {
-            const source = context.createBufferSource();
-            source.buffer = buffer;
-            source.connect(context.destination);
-            source.start(0, 0, 5);
-            log("web audio: playing 5 s of " + buffer.duration.toFixed(1) + ", state " + context.state);
-          })
-          .catch((e) => log("web audio failed: " + (e ? e.name + " " + e.message : "decode error")));
-      }
+      const tone = (seconds) => fetch("/api/probe/tone?seconds=" + seconds).then(() => log("native beeps: " + seconds + " s"));
 
-      audio.onerror = () => log("audio error " + (audio.error ? audio.error.code + " " + audio.error.message : ""));
-      audio.onended = () => log("ended, " + at());
+      [players.audio, players.video].forEach((el) => {
+        el.onerror = () => log("media error " + (el.error ? el.error.code + " " + el.error.message : ""));
+        el.onended = () => log("ended, " + at());
+      });
       document.addEventListener("visibilitychange", () => log("page " + document.visibilityState + ", " + at()));
       setInterval(() => {
-        if (!audio.paused) log("still playing, page " + document.visibilityState + ", " + at());
+        if (!media.paused && media.currentTime > 0) log("still playing, page " + document.visibilityState + ", " + at());
       }, 10000);
 
+      button("native", "Native beeps, 2 min", () => tone(120));
+      button("native", "Stop beeps", () => tone(0));
       button("actions", "Play / Pause", () => {
-        if (audio.paused) return play();
-        audio.pause();
+        if (media.paused) return play();
+        media.pause();
         log("paused, " + at());
       });
       button("actions", "Seek to 58 s", () => seek(58));
-      button("actions", "Seek near the end", () => seek(audio.duration - 30));
       [1, 1.5, 2].forEach((rate) =>
         button("actions", rate + "x", () => {
-          audio.playbackRate = rate;
-          log("speed " + audio.playbackRate);
+          media.playbackRate = rate;
+          log("speed " + media.playbackRate);
         }),
       );
       button("actions", "Measure clock", measure);
-      button("actions", "Web Audio", webAudio);
 
-      log("browser " + navigator.userAgent);
       log(
-        ["audio/mp4; codecs=\"mp4a.40.2\"", "audio/mpeg", "audio/ogg; codecs=\"opus\"", "audio/flac"]
-          .map((type) => type + "=" + (audio.canPlayType(type) || "no"))
-          .concat(["MediaSource", "webkitAudioContext", "AudioContext"].map((name) => name + "=" + (name in window)))
-          .concat("preservesPitch=" + ("preservesPitch" in audio || "webkitPreservesPitch" in audio))
+        [AAC, 'audio/mp4; codecs="mp4a.40.5"', 'audio/mp4; codecs="mp3"', "audio/mpeg", 'audio/mp4; codecs="ac-3"', 'video/mp4; codecs="avc1.42E01E,mp4a.40.2"']
+          .map((type) => type + "=" + (window.MediaSource && MediaSource.isTypeSupported(type)))
+          .concat("hls=" + (players.video.canPlayType("application/vnd.apple.mpegurl") || "no"))
+          .concat("wav=" + (players.audio.canPlayType("audio/wav") || "no"))
           .join(", "),
       );
       fetch("/api/files?path=" + DIR)
         .then((r) => r.json())
         .then((list) => {
-          const names = (list.entries || []).map((e) => e.name).filter((name) => TYPES[name.split(".").pop().toLowerCase()]);
-          log(names.length + " files in " + DIR);
-          names.forEach((name) => button("files", name, () => open(name)));
+          list.entries
+            .map((e) => e.name)
+            .filter((name) => /\.m4[ab]$/.test(name))
+            .forEach((name) => ["audio", "video"].forEach((kind) => button("files", name + " <" + kind + ">", () => open(name, kind, /-frag\./.test(name)))));
         })
         .catch((e) => log("no file list: " + e.message));
     </script>

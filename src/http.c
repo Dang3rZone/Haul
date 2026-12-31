@@ -24,6 +24,7 @@
 #include "log.h"
 #include "pins.h"
 #include "play.h"
+#include "probe.h"
 #include "quit.h"
 #include "running.h"
 #include "tasks.h"
@@ -54,6 +55,7 @@ api_version(struct MHD_Connection *conn, const drives_t *drives) {
 
 static const route_t routes[] = {
   {MHD_HTTP_METHOD_GET, "/api/version", api_version, 0},
+  {MHD_HTTP_METHOD_GET, "/api/probe/tone", api_probe_tone, 0},
   {MHD_HTTP_METHOD_GET, "/api/drives", api_drives, 1},
   {MHD_HTTP_METHOD_GET, "/api/games", api_games, 1},
   {MHD_HTTP_METHOD_GET, "/api/running", api_running, 0},
