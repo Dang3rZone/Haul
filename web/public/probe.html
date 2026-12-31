@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Audio probe</title>
+    <style>
+      body { background: #111; color: #eee; font: 24px sans-serif; margin: 40px; }
+      button { font: inherit; min-height: 60px; margin: 0 12px 12px 0; padding: 0 20px; }
+      pre { font-size: 20px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="files"></div>
+    <div id="actions"></div>
+    <pre id="out"></pre>
+    <script>
+      const DIR = "/data/audio-probe";
+      const TYPES = { m4b: "audio/mp4", m4a: "audio/mp4", mp3: "audio/mpeg" };
+      const byId = (id) => document.getElementById(id);
+      const audio = new Audio();
+      let url = "";
+      let loads = 0;
+
+      // An error answer to a request with X-Haul is written to Haul's log, so every line can be read from /api/log.
+      function log(text) {
+        const out = byId("out");
+        out.textContent = text + "\n" + out.textContent;
+        fetch("/api/probe?path=" + encodeURIComponent("PROBE " + text), { headers: { "X-Haul": "1" } }).catch(() => {});
+      }
+      function button(parent, label, run) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.onclick = run;
+        byId(parent).appendChild(b);
+      }
+      const at = () => "t=" + audio.currentTime.toFixed(2) + " of " + (audio.duration || 0).toFixed(1);
+      const play = () => {
+        const p = audio.play();
+        if (p) p.catch((e) => log("play refused: " + e.name + " " + e.message));
+      };
+
+      function open(name) {
+        const type = TYPES[name.split(".").pop().toLowerCase()];
+        const started = Date.now();
+        const load = ++loads;
+        url = "/api/files/download?path=" + encodeURIComponent(DIR + "/" + name) + "&type=" + type;
+        log("open " + name);
+        audio.onplaying = () => {
+          if (load === loads) log("playing after " + (Date.now() - started) + " ms, " + at());
+          audio.onplaying = null;
+        };
+        audio.src = url;
+        play();
+      }
+      function seek(to) {
+        const started = Date.now();
+        audio.onseeked = () => log("seek to " + to.toFixed(1) + " took " + (Date.now() - started) + " ms, " + at());
+        audio.currentTime = to;
+      }
+      // How finely the page can follow the sound: a highlight needs steps well under a sentence.
+      function measure() {
+        const started = performance.now();
+        const from = audio.currentTime;
+        let last = from;
+        let changed = started;
+        let gap = 0;
+        let steps = 0;
+        const frame = (now) => {
+          if (audio.currentTime !== last) {
+            gap = Math.max(gap, now - changed);
+            changed = now;
+            last = audio.currentTime;
+            steps++;
+          }
+          if (now - started < 5000) return requestAnimationFrame(frame);
+          log("clock: " + steps + " steps in 5 s, longest gap " + Math.round(gap) + " ms, moved " + (last - from).toFixed(2) + " s at speed " + audio.playbackRate);
+        };
+        requestAnimationFrame(frame);
+      }
+      // The fallback if <audio> doesn't work. Decodes the whole file in memory, so only for the small test files.
+      function webAudio() {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!Context) return log("web audio: missing");
+        if (!url) return log("web audio: open a file first");
+        audio.pause();
+        const context = new Context();
+        context.resume();
+        fetch(url)
+          .then((r) => r.arrayBuffer())
+          .then((data) => new Promise((done, fail) => context.decodeAudioData(data, done, fail)))
+          .then((buffer) => {
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(context.destination);
+            source.start(0, 0, 5);
+            log("web audio: playing 5 s of " + buffer.duration.toFixed(1) + ", state " + context.state);
+          })
+          .catch((e) => log("web audio failed: " + (e ? e.name + " " + e.message : "decode error")));
+      }
+
+      audio.onerror = () => log("audio error " + (audio.error ? audio.error.code + " " + audio.error.message : ""));
+      audio.onended = () => log("ended, " + at());
+      document.addEventListener("visibilitychange", () => log("page " + document.visibilityState + ", " + at()));
+      setInterval(() => {
+        if (!audio.paused) log("still playing, page " + document.visibilityState + ", " + at());
+      }, 10000);
+
+      button("actions", "Play / Pause", () => {
+        if (audio.paused) return play();
+        audio.pause();
+        log("paused, " + at());
+      });
+      button("actions", "Seek to 58 s", () => seek(58));
+      button("actions", "Seek near the end", () => seek(audio.duration - 30));
+      [1, 1.5, 2].forEach((rate) =>
+        button("actions", rate + "x", () => {
+          audio.playbackRate = rate;
+          log("speed " + audio.playbackRate);
+        }),
+      );
+      button("actions", "Measure clock", measure);
+      button("actions", "Web Audio", webAudio);
+
+      log("browser " + navigator.userAgent);
+      log(
+        ["audio/mp4; codecs=\"mp4a.40.2\"", "audio/mpeg", "audio/ogg; codecs=\"opus\"", "audio/flac"]
+          .map((type) => type + "=" + (audio.canPlayType(type) || "no"))
+          .concat(["MediaSource", "webkitAudioContext", "AudioContext"].map((name) => name + "=" + (name in window)))
+          .concat("preservesPitch=" + ("preservesPitch" in audio || "webkitPreservesPitch" in audio))
+          .join(", "),
+      );
+      fetch("/api/files?path=" + DIR)
+        .then((r) => r.json())
+        .then((list) => {
+          const names = (list.entries || []).map((e) => e.name).filter((name) => TYPES[name.split(".").pop().toLowerCase()]);
+          log(names.length + " files in " + DIR);
+          names.forEach((name) => button("files", name, () => open(name)));
+        })
+        .catch((e) => log("no file list: " + e.message));
+    </script>
+  </body>
+</html>

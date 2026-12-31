@@ -205,6 +205,7 @@ download_range(const char *range, unsigned long long total, unsigned long long *
 enum MHD_Result
 download_send(struct MHD_Connection *conn, const char *path, const struct stat *st) {
   const char *name = strrchr(path, '/') + 1;
+  const char *type = MHD_lookup_connection_value(conn, MHD_GET_ARGUMENT_KIND, "type");
   const char *if_range = MHD_lookup_connection_value(conn, MHD_HEADER_KIND, MHD_HTTP_HEADER_IF_RANGE);
   const union MHD_ConnectionInfo *info = MHD_get_connection_info(conn, MHD_CONNECTION_INFO_CONNECTION_FD);
   download_t *d = calloc(1, sizeof(download_t));
@@ -251,7 +252,7 @@ download_send(struct MHD_Connection *conn, const char *path, const struct stat *
     download_free(d);
     return http_send_error(conn, MHD_HTTP_INTERNAL_SERVER_ERROR, "out of memory");
   }
-  if((disposition = malloc(3 * strlen(name) + 64))) {
+  if(!type && (disposition = malloc(3 * strlen(name) + 64))) {
     char *o = disposition + sprintf(disposition, "attachment; filename*=UTF-8''");
     for(const unsigned char *c = (const unsigned char *)name; *c; c++) {
       o += strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_", *c) ? sprintf(o, "%c", *c)
@@ -261,7 +262,7 @@ download_send(struct MHD_Connection *conn, const char *path, const struct stat *
     MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_DISPOSITION, disposition);
     free(disposition);
   }
-  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, d->tar ? "application/x-tar" : "application/octet-stream");
+  MHD_add_response_header(resp, MHD_HTTP_HEADER_CONTENT_TYPE, type ? type : d->tar ? "application/x-tar" : "application/octet-stream");
   MHD_add_response_header(resp, MHD_HTTP_HEADER_ACCEPT_RANGES, "bytes");
   MHD_add_response_header(resp, MHD_HTTP_HEADER_ETAG, etag);
   if(ranged) {
